@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, FileCode2, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileCode2, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import type { AgentBackend, PlaybookDefinition } from "../../gen/podium/agent/v1/agent_pb";
 import type { SandboxProvider } from "../../gen/podium/v1/sandbox_pb";
@@ -21,6 +21,7 @@ import {
   SANDBOX_PROVIDERS,
   sidecarProblem,
 } from "../../lib/sandboxProviders";
+import { checkRepo, cleanRepo } from "../../lib/routines";
 import { problemText } from "../../lib/yaml";
 import { cn } from "../../lib/utils";
 import { Chip } from "../Badge";
@@ -38,6 +39,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { TagInput } from "../ui/tag-input";
 import { Switch } from "../ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Textarea } from "../ui/textarea";
@@ -169,14 +171,14 @@ export function PlaybookEditor({
   const [choice, setChoice] = useState<AgentChoice>(() =>
     playbook ? { agent: playbook.agent, model: playbook.model, effort: playbook.effort } : INHERIT,
   );
-  const [labels, setLabels] = useState((playbook?.labels ?? []).join(", "));
+  const [labels, setLabels] = useState<string[]>(() => [...(playbook?.labels ?? [])]);
   const [priority, setPriority] = useState(String(playbook?.priority ?? 0));
-  const [channels, setChannels] = useState((playbook?.slackChannels ?? []).join(", "));
+  const [channels, setChannels] = useState<string[]>(() => [...(playbook?.slackChannels ?? [])]);
   const [linear, setLinear] = useState(playbook?.linear ?? false);
   const [linearTeams, setLinearTeams] = useState<string[]>(() => [...(playbook?.linearTeams ?? [])]);
   const [linearLabels, setLinearLabels] = useState<string[]>(() => [...(playbook?.linearLabels ?? [])]);
   const [github, setGithub] = useState(playbook?.github ?? false);
-  const [githubRepos, setGithubRepos] = useState((playbook?.githubRepos ?? []).join(", "));
+  const [githubRepos, setGithubRepos] = useState<string[]>(() => [...(playbook?.githubRepos ?? [])]);
   const [githubRequires, setGithubRequires] = useState(playbook?.githubRequires ?? "");
   const [interactive, setInteractive] = useState(playbook?.interactive ?? false);
   const [docker, setDocker] = useState(playbook?.docker ?? false);
@@ -245,7 +247,7 @@ export function PlaybookEditor({
     model: choice.model.trim(),
     agent: choice.agent,
     effort: choice.effort,
-    labels: splitList(labels),
+    labels,
     priority: Number(priority) || 0,
     resources: { cpu: Number(cpu) || 0, memoryMb: Number(memoryMb) || 0, pids: Number(pids) || 0 },
     secrets: secretRows
@@ -258,13 +260,13 @@ export function PlaybookEditor({
       .filter((r) => r.a.trim() !== "" || r.b.trim() !== "")
       .map((r) => ({ name: r.a.trim(), url: r.b.trim(), defaultBranch: r.c.trim() })),
     git: persona,
-    slackChannels: splitList(channels),
+    slackChannels: channels,
     linear,
     linearTeams,
     linearLabels,
     github,
-    githubRepos: splitList(githubRepos),
-    githubRequires: github || splitList(githubRepos).length > 0 ? "" : githubRequires,
+    githubRepos,
+    githubRequires: github || githubRepos.length > 0 ? "" : githubRequires,
     interactive,
     docker,
     browser,
@@ -531,14 +533,17 @@ export function PlaybookEditor({
             <Field
               id={`${uid}-labels`}
               label="Node labels"
-              hint="Comma separated. A turn only runs on a node with them; leave it empty to run anywhere."
+              hint="A turn only runs on a node with all of them; leave it empty to run anywhere."
             >
-              <Input
+              <TagInput
+                noun="label"
                 id={`${uid}-labels`}
-                value={labels}
-                onChange={(e) => setLabels(e.target.value)}
-                placeholder="linux, amd64"
-                className="font-mono text-xs"
+                testId="playbook-node-labels"
+                values={labels}
+                onChange={setLabels}
+                validate={checkNodeLabel}
+                mono
+                placeholder="linux"
               />
             </Field>
             <Field
@@ -964,12 +969,16 @@ export function PlaybookEditor({
             label="Slack channels"
             hint="Channel ids this playbook is the default for. Two playbooks may not claim one channel."
           >
-            <Input
+            <TagInput
+              noun="channel"
               id={`${uid}-channels`}
-              value={channels}
-              onChange={(e) => setChannels(e.target.value)}
+              testId="playbook-slack-channels"
+              values={channels}
+              onChange={setChannels}
+              clean={(v) => v.trim().toUpperCase()}
+              validate={checkSlackChannel}
+              mono
               placeholder="C01ABCDEF"
-              className="font-mono text-xs"
             />
           </Field>
 
@@ -978,7 +987,8 @@ export function PlaybookEditor({
             label="Linear teams"
             hint="Team keys. Leave empty for every team."
           >
-            <TagPicker
+            <TagInput
+              noun="team"
               id={`${uid}-linear-teams`}
               testId="playbook-linear-teams"
               values={linearTeams}
@@ -991,7 +1001,8 @@ export function PlaybookEditor({
           </Field>
 
           <Field id={`${uid}-linear-labels`} label="Linear labels" hint="Label names, compared without case. Leave empty for any label.">
-            <TagPicker
+            <TagInput
+              noun="label"
               id={`${uid}-linear-labels`}
               testId="playbook-linear-labels"
               values={linearLabels}
@@ -1122,7 +1133,7 @@ export function PlaybookEditor({
               </Label>
               <p className="text-2xs leading-relaxed text-faint">
                 At most one playbook may set it. It reviews every repository no playbook names
-                below. Only a review playbook&rsquo;s answer becomes the review, and it is always
+                below. Its prompt posts the review itself, with <code>gh</code>, and it is always
                 offered on the pull requests it reviews.
               </p>
             </div>
@@ -1131,17 +1142,22 @@ export function PlaybookEditor({
           <Field
             id={`${uid}-github-repos`}
             label="Reviews pull requests in"
-            hint="Repositories, owner/name and comma-separated, whose pull requests this playbook reviews in place of the default one. A repository may be named by one playbook only."
+            hint="Repositories, owner/name, whose pull requests this playbook reviews in place of the default one. A repository may be named by one playbook only."
           >
-            <Input
+            <TagInput
+              noun="repository"
               id={`${uid}-github-repos`}
-              value={githubRepos}
-              onChange={(e) => setGithubRepos(e.target.value)}
-              placeholder="acme/api, acme/billing"
+              testId="playbook-github-repos"
+              values={githubRepos}
+              onChange={setGithubRepos}
+              clean={cleanRepo}
+              validate={checkRepo}
+              mono
+              placeholder="owner/name"
             />
           </Field>
 
-          {github || splitList(githubRepos).length > 0 ? null : (
+          {github || githubRepos.length > 0 ? null : (
             <Field
               id={`${uid}-github-requires`}
               label="Offered on pull requests to"
@@ -1398,106 +1414,6 @@ function labelOptions(catalog: { name: string; teamKey: string }[], teams: strin
     out.push({ value: l.name, label: l.teamKey ? `${l.name} · ${l.teamKey}` : l.name });
   }
   return out;
-}
-
-/**
- * TagPicker is a list of short values: chips for what is chosen, and an input that adds one on
- * Enter, a comma or leaving it. options fill its suggestions; with offer, the ones not yet
- * chosen are also shown as buttons, which suits a short list such as a workspace's teams.
- */
-function TagPicker({
-  id,
-  testId,
-  values,
-  onChange,
-  options,
-  offer,
-  mono,
-  placeholder,
-}: {
-  id: string;
-  testId: string;
-  values: string[];
-  onChange: (values: string[]) => void;
-  options: { value: string; label: string }[];
-  offer?: boolean;
-  mono?: boolean;
-  placeholder?: string;
-}) {
-  const [text, setText] = useState("");
-  const has = (v: string) => values.some((x) => x.toLowerCase() === v.toLowerCase());
-  const add = (raw: string) => {
-    const v = raw.replace(/,+$/, "").trim();
-    setText("");
-    if (v === "" || has(v)) return;
-    onChange([...values, v]);
-  };
-  const remaining = options.filter((o) => !has(o.value));
-  return (
-    <div data-testid={testId} className="space-y-2">
-      {values.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {values.map((v) => (
-            <span
-              key={v}
-              className="inline-flex items-center gap-1 rounded-md border border-hairline bg-panel py-0.5 pl-2 pr-1 text-xs text-fg"
-            >
-              <span className={mono ? "font-mono" : undefined}>{v}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${v}`}
-                onClick={() => onChange(values.filter((x) => x !== v))}
-                className="rounded p-0.5 text-faint hover:text-fg"
-              >
-                <X className="size-3" aria-hidden />
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
-      <Input
-        id={id}
-        list={`${id}-options`}
-        value={text}
-        placeholder={placeholder}
-        className={cn("text-xs", mono && "font-mono")}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v.includes(",")) add(v);
-          else setText(v);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            add(text);
-          }
-        }}
-        onBlur={() => add(text)}
-      />
-      <datalist id={`${id}-options`}>
-        {remaining.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </datalist>
-      {offer && remaining.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {remaining.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              onClick={() => onChange([...values, o.value])}
-              className="inline-flex items-center gap-1 rounded-md border border-dashed border-hairline px-2 py-0.5 text-xs text-muted hover:border-fg/40 hover:text-fg"
-            >
-              <Plus className="size-3" aria-hidden />
-              {o.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 function Field({
@@ -1771,9 +1687,16 @@ function splitLines(text: string): string[] {
     .filter(Boolean);
 }
 
-function splitList(text: string): string[] {
-  return text
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+/** checkNodeLabel is why a node label cannot be added, or nothing: a label is one word. */
+function checkNodeLabel(v: string): string | undefined {
+  return /\s/.test(v) ? `“${v}” is not a label: one word, such as linux or backend=sandbox.` : undefined;
+}
+
+/**
+ * checkSlackChannel is why a Slack channel cannot be added, or nothing. It is the channel's id;
+ * a name with # in front is what people type first, and it names no channel here.
+ */
+function checkSlackChannel(v: string): string | undefined {
+  if (v.startsWith("#")) return `Use the channel’s id, not its name: in Slack, the channel’s details end with it.`;
+  return /^[A-Z0-9]+$/.test(v) ? undefined : `“${v}” is not a Slack channel id, such as C01ABCDEF.`;
 }

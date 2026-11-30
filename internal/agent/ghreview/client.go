@@ -203,26 +203,6 @@ func (c *restClient) EditIssueComment(ctx context.Context, installID int64, owne
 		map[string]string{"body": body}, nil)
 }
 
-// CreateReview submits one pull-request review. event is APPROVE or COMMENT.
-// comments are the inline notes on that same review; GitHub requires the head
-// commit when any are set, and rejects the whole review if one line is not in
-// the diff. A body-only review sends no commit id.
-func (c *restClient) CreateReview(ctx context.Context, installID int64, owner, repo string, number int, event, body, commit string, comments []pullComment) (Review, error) {
-	if event == "" {
-		event = eventComment
-	}
-	payload := map[string]any{"body": body, "event": event}
-	if len(comments) > 0 {
-		payload["commit_id"] = commit
-		payload["comments"] = comments
-	}
-	var out Review
-	err := c.do(ctx, installID, http.MethodPost,
-		fmt.Sprintf("/repos/%s/%s/pulls/%d/reviews", owner, repo, number),
-		payload, &out)
-	return out, err
-}
-
 // pullInfo is the pull request as the status comment and the inline notes need it.
 type pullInfo struct {
 	OK        bool
@@ -241,6 +221,8 @@ type pullInfo struct {
 	// Author is who opened the pull request: its login and account type ("User", "Bot").
 	Author     string
 	AuthorType string
+	// Draft is a pull request not yet marked ready for review.
+	Draft bool
 }
 
 // Pull reads the pull request. The head commit is what inline comments pin to,
@@ -253,6 +235,7 @@ func (c *restClient) Pull(ctx context.Context, installID int64, owner, repo stri
 		Deletions           int    `json:"deletions"`
 		ChangedFiles        int    `json:"changed_files"`
 		MaintainerCanModify bool   `json:"maintainer_can_modify"`
+		Draft               bool   `json:"draft"`
 		User                User   `json:"user"`
 		Head                struct {
 			Ref  string `json:"ref"`
@@ -289,6 +272,7 @@ func (c *restClient) Pull(ctx context.Context, installID int64, owner, repo stri
 		Locked:     fork && (out.Head.Repo == nil || !out.MaintainerCanModify),
 		Author:     out.User.Login,
 		AuthorType: out.User.Type,
+		Draft:      out.Draft,
 	}, nil
 }
 
@@ -333,104 +317,6 @@ func (c *restClient) Role(ctx context.Context, installID int64, owner, repo, log
 		}
 	}
 	return "", nil
-}
-
-// graphqlURL is where GraphQL is: /graphql beside the REST root, and /api/graphql on a GitHub
-// Enterprise Server whose REST root is /api/v3.
-func (c *restClient) graphqlURL() string {
-	if base, ok := strings.CutSuffix(c.baseURL, "/api/v3"); ok {
-		return base + "/api/graphql"
-	}
-	return c.baseURL + "/graphql"
-}
-
-// graphql runs one query. GitHub answers a GraphQL error with 200 and an errors array.
-func (c *restClient) graphql(ctx context.Context, installID int64, query string, vars map[string]any, out any) error {
-	var res struct {
-		Data   json.RawMessage `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
-	}
-	if err := c.do(ctx, installID, http.MethodPost, c.graphqlURL(),
-		map[string]any{"query": query, "variables": vars}, &res); err != nil {
-		return err
-	}
-	if len(res.Errors) > 0 {
-		return fmt.Errorf("github: graphql: %s", res.Errors[0].Message)
-	}
-	if out == nil || len(res.Data) == 0 {
-		return nil
-	}
-	return json.Unmarshal(res.Data, out)
-}
-
-const reviewThreadsQuery = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
-  repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) {
-      reviewThreads(first: 100, after: $after) {
-        nodes { id isResolved comments(first: 1) { nodes { databaseId } } }
-        pageInfo { hasNextPage endCursor }
-      }
-    }
-  }
-}`
-
-const resolveThreadMutation = `mutation($id: ID!) {
-  resolveReviewThread(input: {threadId: $id}) { thread { id } }
-}`
-
-// maxThreadPages bounds the thread walk: a pull request with more than this many hundred
-// review threads leaves the rest unresolved rather than paging for ever.
-const maxThreadPages = 5
-
-// ResolveThread resolves the review thread whose first comment is rootID. A thread already
-// resolved is left alone; one that cannot be found is an error.
-func (c *restClient) ResolveThread(ctx context.Context, installID int64, owner, repo string, number int, rootID int64) error {
-	var after any
-	for range maxThreadPages {
-		var page struct {
-			Repository struct {
-				PullRequest struct {
-					ReviewThreads struct {
-						Nodes []struct {
-							ID         string `json:"id"`
-							IsResolved bool   `json:"isResolved"`
-							Comments   struct {
-								Nodes []struct {
-									DatabaseID int64 `json:"databaseId"`
-								} `json:"nodes"`
-							} `json:"comments"`
-						} `json:"nodes"`
-						PageInfo struct {
-							HasNextPage bool   `json:"hasNextPage"`
-							EndCursor   string `json:"endCursor"`
-						} `json:"pageInfo"`
-					} `json:"reviewThreads"`
-				} `json:"pullRequest"`
-			} `json:"repository"`
-		}
-		err := c.graphql(ctx, installID, reviewThreadsQuery,
-			map[string]any{"owner": owner, "repo": repo, "number": number, "after": after}, &page)
-		if err != nil {
-			return err
-		}
-		threads := page.Repository.PullRequest.ReviewThreads
-		for _, t := range threads.Nodes {
-			if len(t.Comments.Nodes) == 0 || t.Comments.Nodes[0].DatabaseID != rootID {
-				continue
-			}
-			if t.IsResolved {
-				return nil
-			}
-			return c.graphql(ctx, installID, resolveThreadMutation, map[string]any{"id": t.ID}, nil)
-		}
-		if !threads.PageInfo.HasNextPage {
-			break
-		}
-		after = threads.PageInfo.EndCursor
-	}
-	return fmt.Errorf("github: no review thread starts with comment %d", rootID)
 }
 
 // reactionSeen is the reaction a comment gets when a turn starts on it.
