@@ -24,6 +24,14 @@ features:
   bot_user:
     display_name: Podium
     always_online: false
+  # Declares Podium as an agent. Only an agent may create Slack's agent sessions, and a session
+  # is what puts Slack's own Stop button beside a thread while a turn works (with the
+  # agent_session_stopped event below). Slack: switching an existing app from assistant_view
+  # to agent_view cannot be reversed. An app without it still works, without the Stop button.
+  agent_view:
+    agent_description: >-
+      The engineering team's agent. Tag it in a thread and it answers there; press Stop to end
+      the work it is doing.
 
 oauth_config:
   scopes:
@@ -36,8 +44,12 @@ oauth_config:
       - groups:history
       - im:history
       - mpim:history
-      # Post the placeholder, the progress edits and the answer.
+      # Post the placeholder, the progress edits and the answer, and set the thread's agent
+      # session (agents.sessions.setStatus).
       - chat:write
+      # What declaring the app as an agent adds: the session that carries the Stop button,
+      # and the "is thinking…" status on a workspace without sessions.
+      - assistant:write
       # Upload a screenshot or a diff the turn produced as an artifact.
       - files:write
       # The ⏳ / ✅ / ❌ on the triggering message.
@@ -52,10 +64,13 @@ oauth_config:
       # Resolve a channel ID to its human name (conversations.info / conversations.list)
       # so the Podium chat window can show #support instead of C0123, and so an operator
       # can attach a description the bot is briefed with. Reinstall the app after adding
-      # these; existing tokens keep the old scopes until then.
+      # these; existing tokens keep the old scopes until then. The same four list a
+      # conversation's members (conversations.members), which is how a Slack thread somebody
+      # links is checked against who will read the answer before the assistant is given it.
       - channels:read
       - groups:read
       - im:read
+      - mpim:read
 
 settings:
   event_subscriptions:
@@ -72,6 +87,9 @@ settings:
       - message.groups
       - message.im
       - message.mpim
+      # Somebody pressed Stop on a thread's agent session: the conductor stops that
+      # conversation's work. Without it Slack shows a loading indicator and no Stop.
+      - agent_session_stopped
   interactivity:
     is_enabled: false
   org_deploy_enabled: false

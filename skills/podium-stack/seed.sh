@@ -79,9 +79,9 @@ seed "playbook inventory-reorder" CreatePlaybook '{"playbook":{
              {"name":"fernhill.warehouse_db_password","target":"env","key":"WAREHOUSE_DB_PASSWORD"}]}}'
 seed "playbook refund-review" CreatePlaybook "$(jq -n --arg p "$(printf 'Review each refund request against the returns policy: within 30 days, unused, original packaging; damaged-in-transit claims need a photo. %.0s' 1 2 3 4 5 6)Escalate anything over CA\$500 to finance." \
   '{playbook:{name:"refund-review",image:"podium-agent-runtime:dev",system_prompt:$p,allowed_tools:["read","bash"],max_turns:40,timeout:"30m"}}')"
-# Only files a turn's final message names are attached, so the prompt makes it repeat the list
-# the command prints — every name, exactly, including the 120-character one.
-charts_prompt='You make Fernhill Cycle Co. charts. Run exactly this command with bash, once: node -e "$CHARTS_JS" — it prints the files it wrote, one per line. Then reply with one short sentence followed by every one of those file names, exactly as printed, one per line. Only files you name are attached, so name every one. Do nothing else.'
+# Only files a turn's final message asks for with an `attach:` line are attached, so the prompt
+# makes it write one for every name the command prints, exactly, including the 120-character one.
+charts_prompt='You make Fernhill Cycle Co. charts. Run exactly this command with bash, once: node -e "$CHARTS_JS" — it prints the files it wrote, one per line. Then reply with one short sentence, followed by one line `attach: <file name>` for every one of those file names, exactly as printed. Only files with an attach line are attached, so write one for every file. Do nothing else.'
 # The playbook the attachments conversation delegates to: a real turn in the branch's runtime
 # image that writes three PNG charts of different shapes and a CSV as its artifacts.
 seed "playbook sales-charts" CreatePlaybook "$(jq -n --rawfile js "$skill/charts.js" --arg prompt "$charts_prompt" '{playbook:{

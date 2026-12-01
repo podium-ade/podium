@@ -83,5 +83,5 @@ if (process.env.CHARTS_PACK === "quarterly") {
     "day,orders,total_cad\nMon,41,3120.50\nTue,38,2890.10\nWed,52,4011.75\nThu,47,3560.00\nFri,63,5122.40\n",
   );
 }
-// One name per line, so the turn can repeat them exactly: only files its reply names are attached.
+// One name per line, so the turn can repeat them exactly: only files its reply has an attach line for are attached.
 console.log(files.join("\n"));

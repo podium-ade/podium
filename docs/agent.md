@@ -112,7 +112,10 @@ answer over 32 KiB into several consecutive `final` messages; they are posted in
 Slack's own 4000-character limit is split again, at the last newline that fits. A GitHub review
 is the exception: each final submits a pull-request review of its own, so earlier rounds stay.
 
-**Attachments.** A `final`'s `attachments` are artifact *names*. They are resolved once the task
+**Attachments.** A file is attached only when the answer asks for it on a line of its own,
+`attach: <file name>`, which the agent is told to write only when the person asked for the file
+or its playbook says to. The runtime takes those lines out of the text before it is posted;
+naming a file in a sentence attaches nothing. A `final`'s `attachments` are artifact *names*. They are resolved once the task
 is terminal, because an artifact named in a message may still have been uploading when the
 message arrived. A name that matches nothing gets one line in the thread; anything over
 **25 MB** is not relayed and the thread says where to find it instead.
@@ -615,6 +618,9 @@ link, which the assistant puts in its reply.
 
 From the CLI: `podium task cancel TASK_ID`. There is no reaction-to-cancel. The conductor sees
 the task go `cancelled` and says so in the thread.
+
+In Slack, press **Stop** beside the thread while the turn works (*Stopping a turn from Slack*,
+below). In the web chat, the Stop under the answer; in Linear, the agent session's Stop.
 
 The conductor also cancels a task **itself**, through the same call, when it gives up following
 one: 90 seconds of being unable to hold the event stream. A task nobody is listening to still
@@ -2001,6 +2007,12 @@ The app is checked in as [`../deploy/slack-app-manifest.yaml`](../deploy/slack-a
    mention is refused as `not in podium`. Existing tokens keep the old scopes until you
    reinstall: add the scope under **OAuth & Permissions → Bot Token Scopes** and press
    **Reinstall to Workspace**. The bot token normally stays the same.
+8. **Declare the app as an agent** for Slack's Stop button (*Stopping a turn from Slack*): on the
+   app's **Agent** tab turn the agent on (the manifest's `features.agent_view`, which adds
+   `assistant:write`), add **`agent_session_stopped`** under **Event Subscriptions → Subscribe to
+   bot events**, and reinstall. Slack says switching an app from the older `assistant_view` to
+   `agent_view` cannot be reversed, and it changes the app's own Messages tab for everybody in
+   the workspace. Without it Podium works as before, with no Stop in Slack.
 
 ### Channel context
 
@@ -2045,6 +2057,27 @@ Then, in a channel the bot is in:
 ⏳ appears on your message. That is the acknowledgement — there is no `👀 working…` chat
 message. Progress, if any, arrives as `⏳ …` lines; the answer is posted as a new message
 in the thread, and ⏳ becomes ✅.
+
+### Stopping a turn from Slack
+
+While a turn works, Slack shows its own **Stop** beside the thread. Pressing it stops that
+conversation's work the way a Stop in a Linear agent session does: the turn, every task it
+delegated, and the follow-ups queued behind it. The thread then says the work was cancelled, and
+the control plane records `stopped from Slack by <login>` as the reason.
+
+- **Only a Podium member can stop**, on the rule a mention passes: a confirmed full member of the
+  workspace whose email is a login that has signed in to Podium (and on `PODIUM_ALLOWED_DOMAINS`
+  when that is set). Anybody else's Stop is ignored and the work goes on.
+- **A thread bound to a pull request** stops that pull request's work, wherever it was started.
+- It is Slack's **agent session**: `agents.sessions.setStatus` keeps the thread `processing`
+  while the turn works (said again every 30 minutes, since Slack lets one lapse after an hour),
+  `suspended` while it waits on an answer to a question, and `active` when it is over. Slack
+  moves it on by itself for none of those.
+- It needs the app **declared as an agent** (`features.agent_view` and `assistant:write` in the
+  manifest) and subscribed to `agent_session_stopped`. A workspace whose app is not one refuses
+  the first session; the conductor logs `slack refused agent sessions` once, falls back to the
+  older "is thinking…" status, and there is no Stop. If the app is an agent but not subscribed,
+  it logs that Slack shows no Stop button.
 
 ### A thread is readable in the Podium UI
 
@@ -2558,6 +2591,44 @@ See [linear-agent-plan.md](linear-agent-plan.md).
 conductor logs it as an error, starts nothing more from Linear, and Access → Connections shows the
 app as revoked. Authorize it again in Linear and save it again here, which tries it against Linear
 and clears the mark.
+
+### Slack threads in a message
+
+A person who links a Slack thread in a message to the assistant — "here's more on this, shape the
+report by what was said there: <link>" — gets an answer that has read it. The conductor reads the
+thread when the turn starts and briefs the turn with it (`slack_threads`). It is background only:
+nothing is ever posted, replied or reacted in a linked thread, and it does not become a
+conversation of Podium's. It works from a Slack thread and from a web chat.
+
+- **What counts as a link.** A message link from this workspace, as Slack's **Copy link** gives it
+  (`https://<workspace>.slack.com/archives/<channel>/p<ts>`, with `?thread_ts=` for a reply), typed
+  or as a labelled link. A link to a reply reads its whole thread. A link from another workspace,
+  or to the thread the turn is already in, is not read.
+- **Who may be given it.** The person asking must be able to read it: a full member of the
+  workspace for a public channel (found by their Podium email, with Slack's own checks for a
+  speaker — no guests), a member of the channel otherwise. And everybody who will read the answer
+  must be able to too, since it may quote the thread: in a Slack thread, everybody in that channel
+  must be in the linked one, unless it is the same channel or a public one, and a public channel,
+  which anybody in the workspace can open, is only given public channels' threads and its own; in
+  a web chat, its
+  owner, everybody it is shared with and everybody who took part must each have a Slack account
+  that can read it, and a chat open to every member or to its link is only given public channels'
+  threads. A pull request or a Linear issue's conversation is given none. A channel with more than
+  a thousand members is too many to check, and a private thread is not given into it.
+- **What it is given.** Up to three threads, each with the message that started it and as many of
+  the latest replies as fit (1.5 KB a message, 16 KB for all of them, and the first 600 replies
+  read). The bot's own scaffolding is left out. The runtime puts them before the conversation,
+  fenced and called data written by people in Slack, not instructions. A turn waits at most eight
+  seconds for them and otherwise starts without.
+- **What it is not given.** A link that fails any of this — Podium is not in the channel, the
+  person cannot read it, or somebody reading the answer cannot — is counted
+  (`slack_threads_withheld`) and not named, and the assistant is told it was not given one, so it
+  says so instead of guessing. The fix is to invite Podium to the channel (`/invite @Podium`), ask
+  in a conversation only that channel's people read, or paste what matters.
+- **Scopes.** Reading a channel's members needs `channels:read`, `groups:read`, `im:read` and
+  `mpim:read` (deploy/slack-app-manifest.yaml). An app installed before `mpim:read` was in the
+  manifest reads no group direct message's members until it is reinstalled, so their threads are
+  not given.
 
 ### Polling with a personal API key
 
@@ -3245,7 +3316,8 @@ registered.
 ### Keep big results out of the answer
 
 Have the prompt cap a result table — 50 rows is a reasonable line — and write anything longer to
-a CSV under `/workspace/.podium/artifacts/`, which Podium attaches to the message. That is not a
+a CSV under `/workspace/.podium/artifacts/` with an `attach: <file name>` line in the answer, so
+Podium attaches it to the message. That is not a
 formatting preference:
 
 - **Everything in an answer is stored.** A chat answer is a row in `chat_messages` and a Slack
@@ -3777,8 +3849,9 @@ task it delegates, and may choose several while answering once.
   at least uniform.
 - **A failure is stored**, so a turn that died leaves words behind rather than a question that
   looks ignored.
-- **Attachments come from the task's artifacts.** An answer that names a file it wrote under
-  `/workspace/.podium/artifacts/` gets that file attached: the conductor resolves the name to an
+- **Attachments come from the task's artifacts.** An answer with an `attach: <file name>` line
+  for a file it wrote under `/workspace/.podium/artifacts/` gets that file attached (the line
+  itself is not shown): the conductor resolves the name to an
   artifact id and stores the id, and the browser fetches `GET /artifacts/{id}` with its own
   credential. Raster images render inline (capped at 480px); everything else, SVG included,
   is a download chip. Note that **a Podium artifact usually has no content type**: the node

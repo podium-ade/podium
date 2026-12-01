@@ -47,6 +47,9 @@ type runtimeActivity struct {
 	Text   string `json:"text"`
 }
 
+// VerbBrowser is how a browser tool call is said: "Using the browser: take screenshot".
+const VerbBrowser = "Using the browser:"
+
 // toolAction is how one harness tool is said: the verb, and the field of its input that
 // names what it was pointed at. The fields are the ones the web chat summarises a tool call
 // by (web/src/lib/activity.ts), so every surface says the same thing about one call.
@@ -57,6 +60,7 @@ type toolAction struct {
 
 var toolActions = map[string]toolAction{
 	"bash":     {"Running", []string{"command"}},
+	"shell":    {"Running", []string{"command"}},
 	"read":     {"Reading", []string{"filePath", "path"}},
 	"edit":     {"Editing", []string{"filePath", "path"}},
 	"patch":    {"Editing", []string{"filePath", "path"}},
@@ -66,7 +70,18 @@ var toolActions = map[string]toolAction{
 	"glob":     {"Finding", []string{"pattern"}},
 	"webfetch": {"Fetching", []string{"url"}},
 	"task":     {"Delegating", []string{"description"}},
+	// The runtime's own tools: loading a skill, and a host turn handing work to a playbook.
+	"skill":           {"Loading skill", []string{"name"}},
+	"podium_delegate": {"Delegating to", []string{"playbook"}},
 }
+
+// hiddenTools are calls nobody watching a turn needs to see: the runtime naming the chat it
+// is answering is bookkeeping, not work on the question.
+var hiddenTools = map[string]bool{"title_set": true}
+
+// browserPrefix is the browser MCP's tools (browser_click, browser_take_screenshot, …), said
+// as one verb so a run of them reads as using the browser rather than as a dozen tool names.
+const browserPrefix = "browser_"
 
 // DescribeActivity is the step one activity document becomes, or false for one no source
 // shows: a document that does not parse, or a kind not known here.
@@ -92,10 +107,14 @@ func DescribeActivity(text string) (ActivityStep, bool) {
 		}
 		return ActivityStep{Thought: true, Target: line}, true
 	case "tool":
-		if a.Tool == "" {
+		if a.Tool == "" || hiddenTools[a.Tool] {
 			return ActivityStep{}, false
 		}
 		out := ActivityStep{Verb: "Using", Target: a.Tool, Failed: a.Status == "error"}
+		if action, ok := strings.CutPrefix(a.Tool, browserPrefix); ok && action != "" {
+			out.Verb = VerbBrowser
+			out.Target = strings.ReplaceAll(action, "_", " ")
+		}
 		if known, ok := toolActions[a.Tool]; ok {
 			out.Verb = known.verb
 			out.Target = Clip(FirstLine(inputField(a.Input, known.field)), MaxStepTargetRunes)

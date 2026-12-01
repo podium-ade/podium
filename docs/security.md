@@ -633,6 +633,24 @@ know before you write one.
   one who is a named reader is checked by the member rule, which can only leave a ticket out. This
   does not stop the asker's turn from reading a ticket some other way (their own Linear MCP server)
   and quoting it; the brief only stops Podium handing it over unasked.
+- **A Slack thread a person's message links is read into their turn** (`slack_threads`,
+  internal/agent/slack/threads.go), so what anybody in that channel wrote reaches the model on that
+  person's turn, with their secrets and MCP servers. It is fenced and called data, not
+  instructions — guidance to the model, not a boundary. The bot reads every channel it is in, so
+  what it can read is no guide: a thread is read only when the person asking could read it (a full
+  member of the workspace, found by their verified Podium email, for a public channel; a member of
+  the channel otherwise), **and everybody who will read the answer could too**. In a Slack thread
+  that is every member of the channel the answer is posted in, who must all be members of the
+  linked channel unless it is that channel or a public one — and when the answer's channel is
+  public, or Slack will not say, anybody in the workspace can read it, so it is given only public
+  channels' threads and its own; in a web chat, the owner, everybody it
+  is shared with and everybody who took part, each by their Slack account, and only public
+  channels when the chat is open to every member or to its link or names more than twenty
+  readers. A pull request, a Linear issue and anything else is given none. Membership is read when
+  the turn starts (`conversations.members`); somebody added to a chat or a channel later reads what
+  was said before they were. A public channel's thread is given into any channel of the workspace,
+  including one with a guest in it who could not open that public channel themselves. A link that
+  is not read is counted, never named. Nothing is ever posted in a linked thread.
 - **A question in a Linear issue's conversation goes to the inbox of whoever it is asked of**
   (0051): the person whose turn asked it, or a routine's owner for its run — never anybody else on
   the issue, and nobody for a system routine's. The item quotes the question; it shows nothing the
