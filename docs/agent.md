@@ -112,7 +112,10 @@ answer over 32 KiB into several consecutive `final` messages; they are posted in
 Slack's own 4000-character limit is split again, at the last newline that fits. A GitHub review
 is the exception: each final submits a pull-request review of its own, so earlier rounds stay.
 
-**Attachments.** A `final`'s `attachments` are artifact *names*. They are resolved once the task
+**Attachments.** A file is attached only when the answer asks for it on a line of its own,
+`attach: <file name>`, which the agent is told to write only when the person asked for the file
+or its playbook says to. The runtime takes those lines out of the text before it is posted;
+naming a file in a sentence attaches nothing. A `final`'s `attachments` are artifact *names*. They are resolved once the task
 is terminal, because an artifact named in a message may still have been uploading when the
 message arrived. A name that matches nothing gets one line in the thread; anything over
 **25 MB** is not relayed and the thread says where to find it instead.
@@ -3245,7 +3248,8 @@ registered.
 ### Keep big results out of the answer
 
 Have the prompt cap a result table — 50 rows is a reasonable line — and write anything longer to
-a CSV under `/workspace/.podium/artifacts/`, which Podium attaches to the message. That is not a
+a CSV under `/workspace/.podium/artifacts/` with an `attach: <file name>` line in the answer, so
+Podium attaches it to the message. That is not a
 formatting preference:
 
 - **Everything in an answer is stored.** A chat answer is a row in `chat_messages` and a Slack
@@ -3777,8 +3781,9 @@ task it delegates, and may choose several while answering once.
   at least uniform.
 - **A failure is stored**, so a turn that died leaves words behind rather than a question that
   looks ignored.
-- **Attachments come from the task's artifacts.** An answer that names a file it wrote under
-  `/workspace/.podium/artifacts/` gets that file attached: the conductor resolves the name to an
+- **Attachments come from the task's artifacts.** An answer with an `attach: <file name>` line
+  for a file it wrote under `/workspace/.podium/artifacts/` gets that file attached (the line
+  itself is not shown): the conductor resolves the name to an
   artifact id and stores the id, and the browser fetches `GET /artifacts/{id}` with its own
   credential. Raster images render inline (capped at 480px); everything else, SVG included,
   is a download chip. Note that **a Podium artifact usually has no content type**: the node
