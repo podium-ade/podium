@@ -30,8 +30,8 @@ data, lay it out in LibreOffice Calc on screen where they can see it, and hand t
 
    Copy the CSV into `/workspace/.podium/artifacts` as well.
 5. **Answer briefly**: what is in the sheet, where the numbers came from (with links), and
-   anything you could not find. **Name both files exactly** — `<name>.xlsx` and `<name>.csv`
-   — because only files your reply names are attached to it.
+   anything you could not find. **End with one attach line per file** — `attach: <name>.xlsx`
+   and `attach: <name>.csv` — because only files with an attach line are attached to it.
 
 ## The person
 

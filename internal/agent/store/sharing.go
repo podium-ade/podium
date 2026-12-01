@@ -359,3 +359,50 @@ func (s *Store) MemberProfile(ctx context.Context, login string) (name, avatar s
 	}
 	return row.Name, row.Avatar, nil
 }
+
+// MaxBriefReaders is how many people a shared web chat may have for what its messages link — a
+// Linear ticket, a Slack thread — to be briefed into its answers by who may see it: each of
+// them is asked about each one, and a chat read by more is read by too many to vouch for.
+const MaxBriefReaders = 20
+
+// ChatAudience is what ChatReaders reads a web chat's readers from: a *Store, or a fake of one.
+type ChatAudience interface {
+	GetChat(ctx context.Context, id string) (Chat, error)
+	ListChatAccess(ctx context.Context, chatID string) ([]ChatGrant, error)
+	ChatParticipants(ctx context.Context, chatID string) ([]ChatParticipant, error)
+}
+
+// ChatReaders is everybody who can read a web chat by name: its owner, everybody it is shared
+// with, and everybody who took part. nil, with no error, is a chat whose readers cannot be
+// named: one open to every member or to anybody with its link, one with no owner, or one with
+// a participant who is not a Podium person. An admin or owner of Podium reads every chat too;
+// what is briefed into an answer by who may see it treats them as able to see everything.
+// The list may repeat a login.
+func ChatReaders(ctx context.Context, st ChatAudience, chatID string) ([]string, error) {
+	chat, err := st.GetChat(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if chat.Login == "" || (chat.GeneralAccess != "" && chat.GeneralAccess != AccessRestricted) {
+		return nil, nil
+	}
+	out := []string{chat.Login}
+	grants, err := st.ListChatAccess(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range grants {
+		out = append(out, g.Login)
+	}
+	people, err := st.ChatParticipants(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range people {
+		if p.Login == "" {
+			return nil, nil
+		}
+		out = append(out, p.Login)
+	}
+	return out, nil
+}

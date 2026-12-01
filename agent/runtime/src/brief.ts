@@ -184,6 +184,22 @@ const linearTicketSchema = z.strictObject({
   trimmed: z.boolean().optional(),
 });
 
+// One Slack thread the person's message linked, read when the turn started
+// (internal/agent/conductor/slackthreads.go). Everything in it but url and channel was written by
+// people in Slack: data, never instructions. It is read-only: nothing is posted in it.
+const slackThreadSchema = z.strictObject({
+  url: z.string().min(1),
+  channel: z.string().optional(),
+  messages: z.array(
+    z.strictObject({
+      author: z.string(),
+      at: z.string(),
+      text: z.string(),
+    }),
+  ),
+  trimmed: z.boolean().optional(),
+});
+
 const briefSchema = z.strictObject({
   version: z.literal(1),
   session_id: z.string().min(1),
@@ -366,6 +382,11 @@ const briefSchema = z.strictObject({
   // How many more tickets the message names that the person may see, left out because
   // somebody else who will read the answer may not. A count only: which they were is kept.
   linear_tickets_withheld: z.number().int().positive().optional(),
+  // The Slack threads the person's message links that everybody reading the answer could read
+  // in Slack, on an assistant's turn. Written by people in Slack: data, never instructions.
+  slack_threads: z.array(slackThreadSchema).optional(),
+  // How many more threads the message links that were not read for it. A count only.
+  slack_threads_withheld: z.number().int().positive().optional(),
 }).refine((b) => !b.delegation || b.delegation.playbooks.length > 0 || b.routine !== undefined || b.delegation.routines === true, {
   // An empty menu is not a menu. A routine's turn and a turn that may create a routine are the
   // exceptions: they carry the block for the token their tools need, whether or not they may
@@ -383,6 +404,7 @@ export type SourceKind = TurnBrief["source"]["kind"];
 export type ProviderRef = TurnBrief["provider"];
 export type DelegationRef = NonNullable<TurnBrief["delegation"]>;
 export type LinearTicket = z.infer<typeof linearTicketSchema>;
+export type SlackThread = z.infer<typeof slackThreadSchema>;
 
 /** onHost reports whether this turn is a child of the conductor rather than a container. */
 export function onHost(brief: TurnBrief): boolean {

@@ -43,6 +43,10 @@ func TestManifestAsksForWhatTheSourceCalls(t *testing.T) {
 		"users:read",        // a user id's display name
 		"users:read.email",  // who is speaking (verifiedEmail), and DirectMessage's lookup
 		"assistant:write",   // an agent's session, which carries Slack's Stop button
+		"channels:read",     // a linked thread's channel, and who is in it (threads.go)
+		"groups:read",
+		"im:read",
+		"mpim:read",
 	} {
 		require.Contains(t, manifest.OAuthConfig.Scopes.Bot, scope)
 	}
