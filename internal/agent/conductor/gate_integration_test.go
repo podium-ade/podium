@@ -411,3 +411,39 @@ func TestALinearOutsidersDelegationRunsAndTheirMentionIsRefused(t *testing.T) {
 	})
 	assert.Len(t, fake.Specs(), 1, "the mention ran nothing")
 }
+
+// A Stop pressed in Slack resolves the presser the way a mention does, and resolving records
+// the account. Past identityHitTTL the cache is cold, so that write runs on a Stop too: it must
+// carry the name and picture the row already has, not blank them.
+func TestASlackStopKeepsTheNameAndPictureOfWhoPressedIt(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	src := fakesource.New(conductor.SourceSlack)
+	t.Cleanup(src.Close)
+	r := start(t, st, fake, src)
+	ctx := context.Background()
+	require.NoError(t, st.UpsertIdentity(ctx, store.Identity{
+		Login: "dana@acme.com", Provider: store.ProviderWeb, ExternalID: "dana@acme.com",
+	}))
+	require.NoError(t, st.UpsertIdentity(ctx, store.Identity{
+		Login: "dana@acme.com", Provider: store.ProviderSlack, ExternalID: "T1/U_DANA",
+		DisplayName: "Dana", AvatarURL: "https://avatars.example/dana.png",
+	}))
+
+	// The conductor has never seen this account in this process: a cold cache, as it is for
+	// somebody whose last mention was more than identityHitTTL ago.
+	login := r.cond.SlackLogin(ctx, "T1/U_DANA", "dana@acme.com", "Dana", "https://avatars.example/dana.png")
+	require.Equal(t, "dana@acme.com", login)
+
+	ids, err := st.IdentitiesOf(ctx, []string{"dana@acme.com"})
+	require.NoError(t, err)
+	var slackID *store.Identity
+	for i := range ids {
+		if ids[i].Provider == store.ProviderSlack {
+			slackID = &ids[i]
+		}
+	}
+	require.NotNil(t, slackID, "the Slack account is still recorded")
+	assert.Equal(t, "Dana", slackID.DisplayName)
+	assert.Equal(t, "https://avatars.example/dana.png", slackID.AvatarURL)
+}
