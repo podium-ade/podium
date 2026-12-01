@@ -107,7 +107,7 @@ func TestTheStopEventParses(t *testing.T) {
 	assert.Equal(t, "U1", stop.User)
 }
 
-type stopCall struct{ key, speaker, email string }
+type stopCall struct{ key, speaker, email, author, avatar string }
 
 type stopRecorder struct {
 	mu    sync.Mutex
@@ -115,15 +115,15 @@ type stopRecorder struct {
 	err   error
 }
 
-func (r *stopRecorder) stop(_ context.Context, key, speaker, email string) (bool, error) {
+func (r *stopRecorder) stop(_ context.Context, key, speaker, email, author, avatar string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls = append(r.calls, stopCall{key, speaker, email})
+	r.calls = append(r.calls, stopCall{key, speaker, email, author, avatar})
 	return r.err == nil, r.err
 }
 
 const aliceInfo = `{"ok":true,"user":{"id":"U1","team_id":"T1","name":"alice","is_email_confirmed":true,` +
-	`"profile":{"display_name":"Alice","email":"alice@acme.com"}}}`
+	`"profile":{"display_name":"Alice","email":"alice@acme.com","image_72":"https://avatars.example/alice.png"}}}`
 
 // Stop from a Podium member stops the thread's conversation by its source key, and ends the
 // session's processing so the button goes.
@@ -140,8 +140,8 @@ func TestStopStopsTheThreadsWork(t *testing.T) {
 
 	require.Len(t, rec.calls, 1)
 	assert.Equal(t, "slack:C1:100.1", rec.calls[0].key)
-	assert.Equal(t, stopCall{"slack:C1:100.1", "T1/U1", "alice@acme.com"}, rec.calls[0],
-		"the Stopper is told who pressed it, to hold them to the rule a mention passes")
+	assert.Equal(t, stopCall{"slack:C1:100.1", "T1/U1", "alice@acme.com", "Alice", "https://avatars.example/alice.png"}, rec.calls[0],
+		"the Stopper is told who pressed it, and their name and picture, so recording the account does not blank them")
 	assert.Equal(t, []string{"processing", "active"}, sessionStatuses(t, f))
 
 	// The cancelled turn's own end then has nothing left to say.

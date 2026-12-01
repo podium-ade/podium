@@ -551,11 +551,11 @@ func (l *liveConnections) stopLinearTurn(ctx context.Context, sourceKey, threadK
 // stopLinearTurn.
 // Only a Podium login may: the same rule as a mention, so a Slack account the conductor would
 // not take a request from cannot end somebody else's work either.
-func (l *liveConnections) stopSlackTurn(ctx context.Context, sourceKey, speakerID, email string) (bool, error) {
+func (l *liveConnections) stopSlackTurn(ctx context.Context, sourceKey, speakerID, email, author, avatar string) (bool, error) {
 	if l.conductor == nil {
 		return false, errors.New("the conductor is not running")
 	}
-	login := l.conductor.SlackLogin(ctx, speakerID, email)
+	login := l.conductor.SlackLogin(ctx, speakerID, email, author, avatar)
 	if login == "" {
 		return false, agentslack.ErrNotMember
 	}

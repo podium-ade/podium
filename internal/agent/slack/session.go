@@ -68,11 +68,12 @@ func init() {
 }
 
 // Stopper stops the work of one conversation, named by its source key, for the Slack account
-// that pressed Stop: speakerID is its identities key and email the address Slack verified. It
+// that pressed Stop: speakerID is its identities key, email the address Slack verified, and
+// author and avatar their Slack name and picture, which resolving the account records. It
 // decides whether that account is a Podium login — the rule a mention passes — and returns
 // ErrNotMember when it is not; otherwise it is the conductor's CancelSessionTurn, and reports
 // whether anything was stopped.
-type Stopper func(ctx context.Context, sourceKey, speakerID, email string) (bool, error)
+type Stopper func(ctx context.Context, sourceKey, speakerID, email, author, avatar string) (bool, error)
 
 // ErrNotMember is a Stop from a Slack account that is not a Podium login.
 var ErrNotMember = errors.New("not in podium")
@@ -242,7 +243,7 @@ func (s *Source) sessionStopped(ctx context.Context, ev *AgentSessionStoppedEven
 			key = bound
 		}
 	}
-	stopped, err := s.stop(ctx, key, acct.externalID, acct.login)
+	stopped, err := s.stop(ctx, key, acct.externalID, acct.login, s.displayName(ctx, ev.User), acct.avatar)
 	if errors.Is(err, ErrNotMember) {
 		s.logger.InfoContext(ctx, "ignored a slack Stop from somebody who is not a Podium member",
 			"source_key", key, "user", ev.User)
