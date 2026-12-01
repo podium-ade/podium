@@ -436,7 +436,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 		PublicURL:          a.cfg.PublicURL,
 		Keys:               keyHealth{a},
 		Tickets:            ticketReader.BriefTickets,
-		LinearAppToken:     a.live.LinearAppToken,
+		// The Slack threads people link in a message, read for the answer when everybody
+		// reading it could read them in Slack (internal/agent/slack/threads.go).
+		SlackThreads:   (&agentslack.Threads{Current: a.live.slackSource, Store: st, Logger: logger}).Brief,
+		LinearAppToken: a.live.LinearAppToken,
 	})
 	if err != nil {
 		st.Close()

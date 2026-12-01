@@ -2559,6 +2559,42 @@ conductor logs it as an error, starts nothing more from Linear, and Access → C
 app as revoked. Authorize it again in Linear and save it again here, which tries it against Linear
 and clears the mark.
 
+### Slack threads in a message
+
+A person who links a Slack thread in a message to the assistant — "here's more on this, shape the
+report by what was said there: <link>" — gets an answer that has read it. The conductor reads the
+thread when the turn starts and briefs the turn with it (`slack_threads`). It is background only:
+nothing is ever posted, replied or reacted in a linked thread, and it does not become a
+conversation of Podium's. It works from a Slack thread and from a web chat.
+
+- **What counts as a link.** A message link from this workspace, as Slack's **Copy link** gives it
+  (`https://<workspace>.slack.com/archives/<channel>/p<ts>`, with `?thread_ts=` for a reply), typed
+  or as a labelled link. A link to a reply reads its whole thread. A link from another workspace,
+  or to the thread the turn is already in, is not read.
+- **Who may be given it.** The person asking must be able to read it: a full member of the
+  workspace for a public channel (found by their Podium email, with Slack's own checks for a
+  speaker — no guests), a member of the channel otherwise. And everybody who will read the answer
+  must be able to too, since it may quote the thread: in a Slack thread, everybody in that channel
+  must be in the linked one, unless it is the same channel or a public one; in a web chat, its
+  owner, everybody it is shared with and everybody who took part must each have a Slack account
+  that can read it, and a chat open to every member or to its link is only given public channels'
+  threads. A pull request or a Linear issue's conversation is given none. A channel with more than
+  a thousand members is too many to check, and a private thread is not given into it.
+- **What it is given.** Up to three threads, each with the message that started it and as many of
+  the latest replies as fit (1.5 KB a message, 16 KB for all of them, and the first 600 replies
+  read). The bot's own scaffolding is left out. The runtime puts them before the conversation,
+  fenced and called data written by people in Slack, not instructions. A turn waits at most eight
+  seconds for them and otherwise starts without.
+- **What it is not given.** A link that fails any of this — Podium is not in the channel, the
+  person cannot read it, or somebody reading the answer cannot — is counted
+  (`slack_threads_withheld`) and not named, and the assistant is told it was not given one, so it
+  says so instead of guessing. The fix is to invite Podium to the channel (`/invite @Podium`), ask
+  in a conversation only that channel's people read, or paste what matters.
+- **Scopes.** Reading a channel's members needs `channels:read`, `groups:read`, `im:read` and
+  `mpim:read` (deploy/slack-app-manifest.yaml). An app installed before `mpim:read` was in the
+  manifest reads no group direct message's members until it is reinstalled, so their threads are
+  not given.
+
 ### Polling with a personal API key
 
 Assign an issue to the bot and it picks the work up. Comment on that issue and it takes another

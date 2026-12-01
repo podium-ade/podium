@@ -52,10 +52,13 @@ oauth_config:
       # Resolve a channel ID to its human name (conversations.info / conversations.list)
       # so the Podium chat window can show #support instead of C0123, and so an operator
       # can attach a description the bot is briefed with. Reinstall the app after adding
-      # these; existing tokens keep the old scopes until then.
+      # these; existing tokens keep the old scopes until then. The same four list a
+      # conversation's members (conversations.members), which is how a Slack thread somebody
+      # links is checked against who will read the answer before the assistant is given it.
       - channels:read
       - groups:read
       - im:read
+      - mpim:read
 
 settings:
   event_subscriptions:
