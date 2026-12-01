@@ -2575,7 +2575,9 @@ conversation of Podium's. It works from a Slack thread and from a web chat.
   workspace for a public channel (found by their Podium email, with Slack's own checks for a
   speaker — no guests), a member of the channel otherwise. And everybody who will read the answer
   must be able to too, since it may quote the thread: in a Slack thread, everybody in that channel
-  must be in the linked one, unless it is the same channel or a public one; in a web chat, its
+  must be in the linked one, unless it is the same channel or a public one, and a public channel,
+  which anybody in the workspace can open, is only given public channels' threads and its own; in
+  a web chat, its
   owner, everybody it is shared with and everybody who took part must each have a Slack account
   that can read it, and a chat open to every member or to its link is only given public channels'
   threads. A pull request or a Linear issue's conversation is given none. A channel with more than

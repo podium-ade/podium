@@ -19,6 +19,10 @@ const (
 
 	publicInfo  = `{"ok":true,"channel":{"id":"CINC","name":"incidents"}}`
 	privateInfo = `{"ok":true,"channel":{"id":"GSEC","name":"security","is_private":true}}`
+	// The channels the answer is posted in, which are asked about first.
+	generalInfo = `{"ok":true,"channel":{"id":"CGEN","name":"general"}}`
+	teamInfo    = `{"ok":true,"channel":{"id":"GTEAM","name":"team","is_private":true}}`
+	dmInfo      = `{"ok":true,"channel":{"id":"DANA","is_im":true,"user":"UANA"}}`
 
 	incidentThread = `{"ok":true,"has_more":false,"messages":[` +
 		`{"type":"message","user":"UANA","text":"the *db* fell over at 3","ts":"1700000000.000100","thread_ts":"1700000000.000100"},` +
@@ -44,6 +48,7 @@ func threadsFor(t *testing.T, f *fakeSlack, st ThreadsStore) *Threads {
 func TestALinkedThreadIsBriefedInto(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("users.lookupByEmail", anaLookup)
+	f.reply("conversations.info", generalInfo)
 	f.reply("conversations.info", publicInfo)
 	f.reply("conversations.replies", incidentThread)
 	f.reply("conversations.info", publicInfo)
@@ -71,12 +76,13 @@ func TestALinkedThreadIsBriefedInto(t *testing.T) {
 func TestAPrivateThreadIsNotBriefedWhereSomebodyCannotReadIt(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("users.lookupByEmail", anaLookup)
+	f.reply("conversations.info", teamInfo)
 	f.reply("conversations.info", privateInfo)
 	f.reply("conversations.members", members("UANA", "UBOT"))         // #security: Ana is in it
-	f.reply("conversations.members", members("UANA", "UBEN", "UBOT")) // #general: Ben is not in #security
+	f.reply("conversations.members", members("UANA", "UBEN", "UBOT")) // #team: Ben is not in #security
 	th := threadsFor(t, f, nil)
 
-	out, withheld := th.Brief(context.Background(), "ana@acme.com", "slack:CGEN:1700000099.000000",
+	out, withheld := th.Brief(context.Background(), "ana@acme.com", "slack:GTEAM:1700000099.000000",
 		"see https://podium.slack.com/archives/GSEC/p1700000000000100")
 
 	assert.Empty(t, out)
@@ -87,6 +93,7 @@ func TestAPrivateThreadIsNotBriefedWhereSomebodyCannotReadIt(t *testing.T) {
 func TestAPrivateThreadIsBriefedWhereEverybodyCanReadIt(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("users.lookupByEmail", anaLookup)
+	f.reply("conversations.info", dmInfo)
 	f.reply("conversations.info", privateInfo)
 	f.reply("conversations.members", members("UANA", "UBEN", "UBOT")) // #security
 	f.reply("conversations.members", members("UANA", "UBOT"))         // Ana's DM with the bot
@@ -95,6 +102,44 @@ func TestAPrivateThreadIsBriefedWhereEverybodyCanReadIt(t *testing.T) {
 
 	out, withheld := th.Brief(context.Background(), "ana@acme.com", "slack:DANA:1700000099.000000",
 		"see https://podium.slack.com/archives/GSEC/p1700000000000100")
+
+	require.Len(t, out, 1)
+	assert.Zero(t, withheld)
+}
+
+// A public channel is read by anybody in the workspace, not only by its members, so a private
+// thread is not quoted into one even when every member of it is in the thread's channel.
+func TestAPrivateThreadIsNotBriefedIntoAPublicChannel(t *testing.T) {
+	for name, info := range map[string]string{"a public channel": generalInfo, "Slack will not say": `{"ok":false,"error":"channel_not_found"}`} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeSlack(t)
+			f.reply("users.lookupByEmail", anaLookup)
+			f.reply("conversations.info", info)
+			f.reply("conversations.info", privateInfo)
+			f.reply("conversations.members", members("UANA", "UBOT")) // #security
+			f.reply("conversations.members", members("UANA", "UBOT")) // #general has only Ana in it
+			th := threadsFor(t, f, nil)
+
+			out, withheld := th.Brief(context.Background(), "ana@acme.com", "slack:CGEN:1700000099.000000",
+				"https://podium.slack.com/archives/GSEC/p1700000000000100")
+
+			assert.Empty(t, out)
+			assert.Equal(t, 1, withheld)
+			assert.Equal(t, "CGEN", f.form(t, "conversations.info", 0).Get("channel"), "the answer's channel is asked about")
+			assert.NotContains(t, f.methods(), "conversations.replies")
+		})
+	}
+}
+
+func TestAPublicChannelsOwnThreadsAreBriefedIntoIt(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("users.lookupByEmail", anaLookup)
+	f.reply("conversations.info", publicInfo)
+	f.reply("conversations.replies", incidentThread)
+	th := threadsFor(t, f, nil)
+
+	out, withheld := th.Brief(context.Background(), "ana@acme.com", "slack:CINC:1700000099.000000",
+		"like we said in https://podium.slack.com/archives/CINC/p1700000000000100")
 
 	require.Len(t, out, 1)
 	assert.Zero(t, withheld)
@@ -119,11 +164,12 @@ func TestThePersonAskingMustBeAbleToReadIt(t *testing.T) {
 func TestAPrivateThreadTheAskerIsNotInIsWithheld(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("users.lookupByEmail", anaLookup)
+	f.reply("conversations.info", teamInfo)
 	f.reply("conversations.info", privateInfo)
 	f.reply("conversations.members", members("UBEN", "UBOT"))
 	th := threadsFor(t, f, nil)
 
-	out, withheld := th.Brief(context.Background(), "ana@acme.com", "slack:CSEC:1700000099.000000",
+	out, withheld := th.Brief(context.Background(), "ana@acme.com", "slack:GTEAM:1700000099.000000",
 		"https://podium.slack.com/archives/GSEC/p1700000000000100")
 
 	assert.Empty(t, out)

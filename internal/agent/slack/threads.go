@@ -13,7 +13,8 @@ package slack
 //   - everybody who will read the answer could too, since the answer is read by all of them
 //     and may quote it. In a Slack thread that is everybody in the channel the answer is posted
 //     in, who must all be in the linked thread's channel unless it is that same channel or a
-//     public one. In a web chat it is everybody the chat names (store.ChatReaders), each of whom
+//     public one; and when the answer's channel is public, anybody in the workspace can read
+//     it, so only a public thread, or that channel's own, is briefed there. In a web chat it is everybody the chat names (store.ChatReaders), each of whom
 //     must have a Slack account that could read it; a chat open to every member or to anybody
 //     with its link is only briefed with public channels. Anywhere else, a pull request or a
 //     Linear issue, nothing is briefed.
@@ -188,8 +189,10 @@ type threadAudience struct {
 	// readers are a web chat's readers other than the speaker, as Slack users: "" for one
 	// with no Slack account in this workspace.
 	readers []string
-	// publicOnly is a web chat whose readers cannot be named: one open to every member, or to
-	// anybody with its link. Only a public channel's thread is briefed in it.
+	// publicOnly is a conversation whose readers cannot be named: a public Slack channel, which
+	// anybody in the workspace can open, or a web chat open to every member or to anybody with
+	// its link. Only a public channel's thread is briefed in it, besides, in a channel, that
+	// channel's own.
 	publicOnly bool
 }
 
@@ -201,7 +204,15 @@ func (b *briefing) audienceOf(ctx context.Context, st ThreadsStore, login, sourc
 		if !ok || channel == "" {
 			return none
 		}
-		return threadAudience{channel: channel}
+		// A public channel is read by anybody in the workspace, members or not, so its members
+		// are no guide to who reads the answer: only a public thread may be quoted into it. So
+		// is a channel whose privacy Slack would not say.
+		switch b.s.channelPrivacy(ctx, channel) {
+		case conductor.ChannelPrivate, conductor.ChannelIM, conductor.ChannelMPIM:
+			return threadAudience{channel: channel}
+		default:
+			return threadAudience{channel: channel, publicOnly: true}
+		}
 	}
 	chatID, ok := strings.CutPrefix(sourceKey, store.ChatSourceKeyPrefix)
 	if !ok || chatID == "" || st == nil {
@@ -278,6 +289,9 @@ func (b *briefing) mayRead(ctx context.Context, channel, privacy string) bool {
 	case a.channel != "":
 		if a.channel == channel || public {
 			return true
+		}
+		if a.publicOnly {
+			return false
 		}
 		them, ok := b.membersOf(ctx, a.channel)
 		if !ok {
