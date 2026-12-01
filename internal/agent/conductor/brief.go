@@ -114,6 +114,14 @@ type Brief struct {
 	// see, left out because somebody else who will read the answer may not (tickets.go). It is
 	// a count and nothing else: which tickets they were is what is being kept.
 	LinearTicketsWithheld int `json:"linear_tickets_withheld,omitempty"`
+	// SlackThreads are the Slack threads the person's message links, read when the turn
+	// started, that everybody who will read the answer could read (slackthreads.go). Written
+	// by people in Slack: the runtime marks them as data, not instructions. Read-only: nothing
+	// is posted in them.
+	SlackThreads []BriefSlackThread `json:"slack_threads,omitempty"`
+	// SlackThreadsWithheld is how many more threads the message links that were not read for
+	// it. A count and nothing else: why, and which, is kept.
+	SlackThreadsWithheld int `json:"slack_threads_withheld,omitempty"`
 }
 
 // RunsOnHost is Brief.RunsOn for a turn the conductor runs itself. The absent value means a

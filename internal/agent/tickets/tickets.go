@@ -303,9 +303,8 @@ func (r *Reader) BriefTickets(ctx context.Context, login, sourceKey, text string
 }
 
 // MaxBriefReaders is how many people a shared web chat may have for the tickets its messages
-// name to be briefed at all: each of them is asked about each ticket, and a chat read by more
-// is read by too many to vouch for.
-const MaxBriefReaders = 20
+// name to be briefed at all (store.MaxBriefReaders).
+const MaxBriefReaders = store.MaxBriefReaders
 
 // audience is who will read the answer to a turn, as far as briefing it with a ticket goes. The
 // answer is read by everybody who can read the conversation, and where the conversation lives
@@ -349,7 +348,7 @@ func (r *Reader) audienceOf(ctx context.Context, login, sourceKey string) *audie
 	if !ok || chatID == "" {
 		return none
 	}
-	readers, err := r.chatReaders(ctx, chatID)
+	readers, err := store.ChatReaders(ctx, r.store, chatID)
 	if err != nil {
 		r.logger.DebugContext(ctx, "tickets: listing a chat's readers failed", "chat_id", chatID, "error", err)
 		return none
@@ -367,40 +366,6 @@ func (r *Reader) audienceOf(ctx context.Context, login, sourceKey string) *audie
 		return none
 	}
 	return &audience{r: r, readers: others, teams: map[string][]string{}}
-}
-
-// chatReaders is everybody who can read a web chat by name: its owner, everybody it is shared
-// with, and everybody who took part. nil, with no error, is a chat whose readers cannot be
-// named: one open to every member or to anybody with its link, one with no owner, or one with
-// a participant who is not a Podium person. An admin or owner of Podium reads every chat too,
-// and may see every ticket, so they are nobody to check.
-func (r *Reader) chatReaders(ctx context.Context, chatID string) ([]string, error) {
-	chat, err := r.store.GetChat(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	if chat.Login == "" || (chat.GeneralAccess != "" && chat.GeneralAccess != store.AccessRestricted) {
-		return nil, nil
-	}
-	out := []string{chat.Login}
-	grants, err := r.store.ListChatAccess(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	for _, g := range grants {
-		out = append(out, g.Login)
-	}
-	people, err := r.store.ChatParticipants(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range people {
-		if p.Login == "" {
-			return nil, nil
-		}
-		out = append(out, p.Login)
-	}
-	return out, nil
 }
 
 // mayAllRead reports whether everybody in the audience could see issue.

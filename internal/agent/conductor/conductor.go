@@ -166,6 +166,10 @@ type Options struct {
 	// Tickets finds the Linear tickets a person's message to the assistant names that they may
 	// see, for the turn's brief (tickets.go). Nil briefs none.
 	Tickets TicketBriefer
+	// SlackThreads reads the Slack threads a person's message to the assistant links that
+	// everybody reading the answer could read, for the turn's brief (slackthreads.go). Nil
+	// briefs none.
+	SlackThreads SlackThreadBriefer
 	// LinearAppToken is the Linear app's access token, minted or refreshed as needed, for a run
 	// that acts as Podium: its Linear MCP server is signed in as the app (linearapp.go). An
 	// error is no app connected, or one Linear revoked. Nil is no app, ever.
@@ -224,6 +228,8 @@ type Conductor struct {
 	sources []Source
 	// tickets is Options.Tickets.
 	tickets TicketBriefer
+	// slackThreads is Options.SlackThreads.
+	slackThreads SlackThreadBriefer
 	// linearAppToken is Options.LinearAppToken, and linearAppStored the hash of the token
 	// last put in mcp.LinearAppTokenSecret by this process (guarded by mu).
 	linearAppToken  func(ctx context.Context) (string, error)
@@ -438,6 +444,7 @@ func New(opts Options) (*Conductor, error) {
 		profiles:            opts.Profiles,
 		sources:             opts.Sources,
 		tickets:             opts.Tickets,
+		slackThreads:        opts.SlackThreads,
 		linearAppToken:      opts.LinearAppToken,
 		metrics:             metrics,
 		logger:              logger,
@@ -1377,6 +1384,7 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 	brief.Playbook.UnavailableMCPServers = unavailable
 	brief.Routine = c.briefRoutine(ctx, src, ev)
 	brief.LinearTickets, brief.LinearTicketsWithheld = c.briefTickets(ctx, j, login, ev)
+	brief.SlackThreads, brief.SlackThreadsWithheld = c.briefSlackThreads(ctx, j, login, ev)
 	if persona != nil {
 		brief.Git = persona
 	}

@@ -334,6 +334,21 @@ describe("decodeBrief", () => {
     expect(() => decodeBrief(encode({ ...minimal, linear_tickets_withheld: 0 }))).toThrow(BriefError);
   });
 
+  it("reads the Slack threads a message links, and nothing it does not know", () => {
+    const thread = {
+      url: "https://acme.slack.com/archives/C1/p1700000000000100",
+      channel: "incidents",
+      messages: [{ author: "Ada", at: "2026-11-15T09:00:00Z", text: "it fell over" }],
+      trimmed: true,
+    };
+    const brief = decodeBrief(encode({ ...minimal, slack_threads: [thread], slack_threads_withheld: 1 }));
+    expect(brief.slack_threads?.[0]?.messages[0]?.text).toBe("it fell over");
+    expect(brief.slack_threads_withheld).toBe(1);
+    expect(() => decodeBrief(encode({ ...minimal, slack_threads: [{ ...thread, ts: "1" }] }))).toThrow(BriefError);
+    expect(() => decodeBrief(encode({ ...minimal, slack_threads: [{ ...thread, url: "" }] }))).toThrow(BriefError);
+    expect(() => decodeBrief(encode({ ...minimal, slack_threads_withheld: 0 }))).toThrow(BriefError);
+  });
+
   it("reads a run on Linear events with the events it was given", () => {
     const routine = {
       id: "rtn_1",

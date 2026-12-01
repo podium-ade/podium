@@ -129,6 +129,8 @@ type Source struct {
 	channels map[string]string
 	// privacy is each channel's conductor.Channel* privacy, resolved with its name.
 	privacy map[string]string
+	// byLogin is the Slack user each Podium login was found to be (threads.go, userOf).
+	byLogin map[string]loginUser
 	seen    map[string]time.Time
 
 	// steps is each running turn's thinking-steps message, by ref (steps.go), and
