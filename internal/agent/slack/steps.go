@@ -4,16 +4,20 @@ package slack
 // task-card UI — that is edited as the turn works. It replaces the "⏳ …" progress message,
 // which said only the latest thing.
 //
-// It is CONDENSED. A turn can make hundreds of tool calls, and a thread is a conversation,
-// not a log; the Podium chat keeps every step whole. So:
+// It is CONDENSED. A turn can make hundreds of tool calls — a simple question often makes
+// thirty — and a thread is a conversation, not a log; the Podium chat keeps every step whole.
+// So:
 //
-//   - consecutive tool calls of one kind are one card ("Reading app.go (+6 more)"), the
-//     recent targets inside it;
+//   - every tool call between two of the model's own progress lines is ONE card, headed by
+//     what the stretch did ("Read 6 files, ran 4 commands, ran 2 searches"), the newest calls
+//     inside it. Measured on real turns, that is two cards for a typical turn where a card
+//     per run of one kind of call was four, and six at the 90th percentile where it was 36;
 //   - a progress line — the model's own words between tool calls — is a card of its own;
 //   - a thought is never a card: the latest one is the plan's title while the turn works,
 //     which is what "thinking" looks like without a line per thought;
 //   - only the newest maxShownSteps cards are shown, everything before them folded into one
-//     "N earlier steps" card, and the title counts them all.
+//     "N earlier steps" card;
+//   - the finished title says how long the turn took, not how many calls it made.
 //
 // It is an ordinary message edited with chat.update, not one of Slack's streamed messages:
 // a stream is finalised by Slack ten minutes after it starts, and a turn runs for longer
@@ -40,13 +44,13 @@ import (
 const (
 	// maxShownSteps is the most cards one steps message shows, the "earlier steps" card
 	// included. Slack's own cap is 50 tasks a plan; this is about what a reader takes in.
-	maxShownSteps = 12
+	maxShownSteps = 6
 	// maxStepTitleRunes keeps a card's title, and the plan's, to one line. Slack caps a
 	// streamed task's title at 256 characters and documents nothing for the block.
 	maxStepTitleRunes = 200
 	// maxStepDetailRunes is the most of a progress line kept under its title.
 	maxStepDetailRunes = 2000
-	// maxStepTargets is how many of a merged card's targets it lists, newest last.
+	// maxStepTargets is how many of a work card's calls it lists, newest last.
 	maxStepTargets = 8
 	// stepsInterval is the least time between two edits of one steps message. A turn can
 	// make several tool calls a second, and every write shares the one-per-second limiter
@@ -74,14 +78,10 @@ type turnSteps struct {
 	// ts is the message, empty until it has been posted.
 	ts      string
 	started time.Time
-	// cards are the newest cards; earlier is how many steps were folded out of them, and
-	// earlierFailed how many of those failed.
-	cards         []card
-	earlier       int
-	earlierFailed int
-	// total is every step this message has shown, folded or not.
-	total int
-	next  int
+	// cards are the newest cards; earlier is how many cards were folded out of them.
+	cards   []card
+	earlier int
+	next    int
 	// thought is the latest thing the turn thought, the title while it works.
 	thought string
 	// final is the title once the message has ended, empty until then.
@@ -96,19 +96,52 @@ type turnSteps struct {
 	timer    *time.Timer
 }
 
-// card is one task card: a run of tool calls of one kind, or one progress line.
+// card is one task card: a stretch of tool calls, or one progress line.
 type card struct {
 	id string
-	// verb is the tool calls' verb, empty for a progress line.
-	verb string
-	// targets are the most recent maxStepTargets targets, newest last. count is all of them.
-	targets []string
-	count   int
+	// work is a stretch of tool calls; false is a progress line.
+	work bool
+	// kinds are the kinds of call the stretch made, in the order each first came; calls
+	// counts them, and files holds the distinct targets of a kind that touches files, which
+	// is what "read 6 files" counts. failed is how many calls failed.
+	kinds  []string
+	calls  map[string]int
+	files  map[string]map[string]bool
+	failed int
+	// recent are the newest maxStepTargets calls as lines, newest last.
+	recent []string
 	// title and details are a progress line's.
 	title   string
 	details string
-	failed  bool
 }
+
+// workKind is how one kind of tool call is counted in a work card's heading.
+type workKind struct {
+	key       string
+	one, many string
+	// distinct counts different targets (files) rather than calls.
+	distinct bool
+}
+
+// workKinds are the verbs DescribeActivity says, by the kind they are counted as. A verb not
+// here is a tool known by its name only, counted as a tool.
+var workKinds = map[string]workKind{
+	"Reading":             {key: "read", one: "read 1 file", many: "read %d files", distinct: true},
+	"Editing":             {key: "edit", one: "edited 1 file", many: "edited %d files", distinct: true},
+	"Writing":             {key: "write", one: "wrote 1 file", many: "wrote %d files", distinct: true},
+	"Running":             {key: "run", one: "ran 1 command", many: "ran %d commands"},
+	"Searching for":       {key: "search", one: "ran 1 search", many: "ran %d searches"},
+	"Finding":             {key: "search", one: "ran 1 search", many: "ran %d searches"},
+	"Listing":             {key: "list", one: "listed 1 directory", many: "listed %d directories"},
+	"Fetching":            {key: "fetch", one: "fetched 1 page", many: "fetched %d pages"},
+	"Delegating":          {key: "delegate", one: "delegated 1 task", many: "delegated %d tasks"},
+	"Delegating to":       {key: "delegate", one: "delegated 1 task", many: "delegated %d tasks"},
+	"Loading skill":       {key: "skill", one: "loaded 1 skill", many: "loaded %d skills"},
+	conductor.VerbBrowser: {key: "browser", one: "took 1 browser action", many: "took %d browser actions"},
+}
+
+// otherTool is how a tool known only by its name is counted.
+var otherTool = workKind{key: "tool", one: "used 1 tool", many: "used %d tools"}
 
 // PostActivity implements conductor.ActivityPoster: a tool call joins or starts a card, and
 // a thought becomes the plan's title.
@@ -149,6 +182,9 @@ func (s *Source) withSteps(ctx context.Context, ref string, change func(*turnSte
 	if err != nil {
 		return err
 	}
+	// A step means the turn is working: back from waiting on a question, or long enough
+	// that Slack needs telling again.
+	s.resumeSession(ctx, ref)
 	st := s.stepsFor(ref, channel, thread)
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -230,7 +266,7 @@ func (s *Source) endSteps(ctx context.Context, ref string, failed, forget bool) 
 	if failed {
 		verb = "Stopped after "
 	}
-	st.final = verb + duration(time.Since(st.started)) + " · " + plural(st.total, "step")
+	st.final = verb + duration(time.Since(st.started))
 	st.dirty = true
 	if err := s.flushSteps(ctx, st); err != nil {
 		s.logger.WarnContext(ctx, "finishing the steps message failed", "ref", ref, "error", err)
@@ -302,21 +338,15 @@ func isGone(err error) bool {
 	return false
 }
 
-// addTool puts one tool call on the newest card when that card is a run of the same verb,
-// and on a new card otherwise. A failure is a card of its own, so its error mark points at
-// the call that failed and not at a run of calls that worked.
+// addTool puts one tool call on the newest card when that card is a stretch of work, and on
+// a new one when the newest is a progress line (or there is none). A failed call stays in its
+// stretch and is counted in its heading: a turn that recovers from a failed command has not
+// failed, and an error mark on the card would say it had.
 func (st *turnSteps) addTool(desc conductor.ActivityStep) {
-	if n := len(st.cards); n > 0 && !desc.Failed {
-		last := &st.cards[n-1]
-		if last.verb == desc.Verb && !last.failed {
-			last.push(desc.Target)
-			st.total++
-			return
-		}
+	if n := len(st.cards); n == 0 || !st.cards[n-1].work {
+		st.add(card{work: true})
 	}
-	c := card{verb: desc.Verb, failed: desc.Failed}
-	c.push(desc.Target)
-	st.add(c)
+	st.cards[len(st.cards)-1].note(desc)
 }
 
 // add puts one new card at the end, folding the oldest into the earlier count when there
@@ -324,10 +354,6 @@ func (st *turnSteps) addTool(desc conductor.ActivityStep) {
 func (st *turnSteps) add(c card) {
 	st.next++
 	c.id = fmt.Sprintf("s%d", st.next)
-	if c.count == 0 {
-		c.count = 1
-	}
-	st.total += c.count
 	st.cards = append(st.cards, c)
 	shown := maxShownSteps
 	if st.earlier > 0 || len(st.cards) > maxShownSteps {
@@ -335,56 +361,89 @@ func (st *turnSteps) add(c card) {
 		shown--
 	}
 	for len(st.cards) > shown {
-		st.earlier += st.cards[0].count
-		if st.cards[0].failed {
-			st.earlierFailed++
-		}
+		st.earlier++
 		st.cards = st.cards[1:]
 	}
 }
 
-// push adds one target to a run of tool calls.
-func (c *card) push(target string) {
-	c.count++
-	if target == "" {
-		return
+// note counts one tool call into a stretch of work.
+func (c *card) note(desc conductor.ActivityStep) {
+	kind, ok := workKinds[desc.Verb]
+	if !ok {
+		kind = otherTool
 	}
-	c.targets = append(c.targets, target)
-	if len(c.targets) > maxStepTargets {
-		c.targets = c.targets[len(c.targets)-maxStepTargets:]
+	if c.calls == nil {
+		c.calls = map[string]int{}
+		c.files = map[string]map[string]bool{}
+	}
+	if c.calls[kind.key] == 0 {
+		c.kinds = append(c.kinds, kind.key)
+	}
+	c.calls[kind.key]++
+	if kind.distinct && desc.Target != "" {
+		if c.files[kind.key] == nil {
+			c.files[kind.key] = map[string]bool{}
+		}
+		c.files[kind.key][desc.Target] = true
+	}
+	line := desc.Line()
+	if desc.Failed {
+		c.failed++
+		line += " (failed)"
+	}
+	c.recent = append(c.recent, conductor.Clip(line, maxStepTitleRunes))
+	if len(c.recent) > maxStepTargets {
+		c.recent = c.recent[len(c.recent)-maxStepTargets:]
 	}
 }
 
-// heading is the card's title: a progress line's own, or "Reading app.go (+6 more)" — the
-// newest target, and how many calls the card stands for besides it.
+// kindByKey is the workKind a counted key stands for.
+func kindByKey(key string) workKind {
+	for _, k := range workKinds {
+		if k.key == key {
+			return k
+		}
+	}
+	return otherTool
+}
+
+// heading is the card's title: a progress line's own, or what a stretch of work did — "Read 6
+// files, ran 4 commands, ran 2 searches (1 failed)".
 func (c card) heading() string {
-	if c.verb == "" {
+	if !c.work {
 		return c.title
 	}
-	line := c.verb
-	if n := len(c.targets); n > 0 {
-		line += " " + c.targets[n-1]
-	}
-	if c.count > 1 {
-		if len(c.targets) > 0 {
-			line += fmt.Sprintf(" (+%d more)", c.count-1)
-		} else {
-			line += fmt.Sprintf(" ×%d", c.count)
+	parts := make([]string, 0, len(c.kinds))
+	for _, key := range c.kinds {
+		kind := kindByKey(key)
+		n := c.calls[key]
+		if kind.distinct && len(c.files[key]) > 0 {
+			n = len(c.files[key])
 		}
+		if n == 1 {
+			parts = append(parts, kind.one)
+		} else {
+			parts = append(parts, fmt.Sprintf(kind.many, n))
+		}
+	}
+	line := strings.Join(parts, ", ")
+	if c.failed > 0 {
+		line += fmt.Sprintf(" (%d failed)", c.failed)
+	}
+	if line != "" {
+		r := []rune(line)
+		line = strings.ToUpper(string(r[0])) + string(r[1:])
 	}
 	return conductor.Clip(line, maxStepTitleRunes)
 }
 
-// detail is what opens under the card: a progress line's full text, or a run's recent
-// targets, one a line.
+// detail is what opens under the card: a progress line's full text, or a stretch's newest
+// calls, one a line.
 func (c card) detail() string {
-	if c.verb == "" {
+	if !c.work {
 		return c.details
 	}
-	if c.count < 2 || len(c.targets) < 2 {
-		return ""
-	}
-	return strings.Join(c.targets, "\n")
+	return strings.Join(c.recent, "\n")
 }
 
 // title is the plan's title: what the turn came to once it has ended, the latest thought
@@ -404,18 +463,18 @@ func (st *turnSteps) title() string {
 func (st *turnSteps) plan(title string) slack.Block {
 	tasks := make([]*slack.TaskCardBlock, 0, len(st.cards)+1)
 	if st.earlier > 0 {
-		// A failure folded out of sight is still said: in the title, not as an error mark
-		// on a card that mostly stands for calls that worked.
-		earlier := plural(st.earlier, "earlier step")
-		if st.earlierFailed > 0 {
-			earlier += fmt.Sprintf(" · %d failed", st.earlierFailed)
-		}
-		tasks = append(tasks, slack.NewTaskCardBlock("earlier", earlier).WithStatus(slack.TaskCardStatusComplete))
+		tasks = append(tasks, slack.NewTaskCardBlock("earlier", plural(st.earlier, "earlier step")).
+			WithStatus(slack.TaskCardStatusComplete))
 	}
-	for _, c := range st.cards {
+	// While the turn works its newest card is in progress. A tool call is reported once it
+	// has finished, but the turn has not: with every card complete Slack draws the plan as
+	// done, a checkmark beside "Working on it" while the turn is still going. Once the
+	// message has ended (final), every card is what it came to.
+	working := st.final == ""
+	for i, c := range st.cards {
 		status := slack.TaskCardStatusComplete
-		if c.failed {
-			status = slack.TaskCardStatusError
+		if working && i == len(st.cards)-1 {
+			status = slack.TaskCardStatusInProgress
 		}
 		task := slack.NewTaskCardBlock(c.id, c.heading()).WithStatus(status)
 		if d := c.detail(); d != "" {

@@ -147,6 +147,20 @@ type Source struct {
 	// names a pull-request URL (or that lands in a thread already bound to one) is
 	// forwarded there so Slack and GitHub share one session per PR.
 	review ReviewDoor
+
+	// botToken and apiBase are for the one Web API method slack-go does not have,
+	// agents.sessions.setStatus (session.go).
+	botToken string
+	apiBase  string
+	// sessions is each thread's agent session as this source last set it, by
+	// channel/thread, guarded by stepsMu. sessionsOff is set once Slack refuses sessions
+	// (an app not declared as an agent); the "is thinking…" status is used instead.
+	sessions    map[string]threadSession
+	sessionsOff atomic.Bool
+	// stopWarned is set once the missing-subscription warning has been logged.
+	stopWarned atomic.Bool
+	// stop is what a Stop in Slack calls (SetStopper).
+	stop Stopper
 }
 
 // ReviewDoor is the GitHub source as Slack is allowed to see it: bind a thread to a PR
@@ -174,7 +188,13 @@ func New(opts Options) (*Source, error) {
 		options = append(options, slack.OptionAPIURL(opts.apiURL))
 	}
 	api := slack.New(opts.BotToken, options...)
+	apiBase := slack.APIURL
+	if opts.apiURL != "" {
+		apiBase = opts.apiURL
+	}
 	return &Source{
+		botToken: opts.BotToken,
+		apiBase:  apiBase,
 		api:      api,
 		sm:       socketmode.New(api),
 		logger:   logger,
@@ -293,6 +313,10 @@ func (s *Source) inner(ctx context.Context, api slackevents.EventsAPIEvent) {
 		s.emit(ctx, ev.Channel, ev.TimeStamp, ev.ThreadTimeStamp, ev.User, ev.Text)
 	case *slackevents.MessageEvent:
 		s.message(ctx, ev)
+	case *AgentSessionStoppedEvent:
+		// Off the event loop: stopping a turn that is just starting waits for it to become
+		// stoppable, for seconds.
+		go s.sessionStopped(ctx, ev)
 	default:
 	}
 }
@@ -781,6 +805,10 @@ func (s *Source) Post(ctx context.Context, ref string, out conductor.Outbound) (
 	case conductor.OutFinal, conductor.OutFailure, conductor.OutQuestion:
 		s.endSteps(ctx, ref, out.Type == conductor.OutFailure, false)
 	}
+	if out.Type == conductor.OutQuestion {
+		// A turn that asked is waiting on the person, not working.
+		s.setSession(ctx, ref, sessionSuspended)
+	}
 	first := ""
 	// Markdown first, then mentions: the mention pass writes <@U…>, which is mrkdwn's own
 	// syntax and must not be handed to a Markdown converter afterwards.
@@ -931,7 +959,8 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 		return nil
 	case conductor.ReactionAwaiting:
 		// The question is in the thread; keep the working emoji so the mention still
-		// looks in-flight rather than done.
+		// looks in-flight rather than done. The session waits on the person.
+		s.setSession(ctx, ref, sessionSuspended)
 		return nil
 	default:
 		return fmt.Errorf("slack: %q is not a reaction", kind)
@@ -940,7 +969,11 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 		// The turn is over: its steps, if it had any, say how long it took, and once the
 		// outcome is showing, nothing is thinking any more.
 		s.endSteps(ctx, ref, kind == conductor.ReactionFailed, true)
-		defer s.thinking(ctx, ref, false)
+		defer func() {
+			if !s.setSession(ctx, ref, sessionActive) {
+				s.thinking(ctx, ref, false)
+			}
+		}()
 		if _, err := s.write(ctx, func() (string, error) {
 			return "", s.api.RemoveReactionContext(ctx, emojiWorking, item)
 		}); err != nil && !isBenignReactionError(err) {
@@ -954,8 +987,12 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 		return fmt.Errorf("slack: react %s on %s: %w", add, trigger, err)
 	}
 	if kind == conductor.ReactionWorking {
-		// After the ⏳, which is the one thing that says somebody was heard.
-		s.thinking(ctx, ref, true)
+		// After the ⏳, which is the one thing that says somebody was heard. A processing
+		// session is what puts Slack's Stop beside the thread (session.go); a workspace
+		// without sessions gets the older "is thinking…" status.
+		if !s.setSession(ctx, ref, sessionProcessing) {
+			s.thinking(ctx, ref, true)
+		}
 	}
 	return nil
 }

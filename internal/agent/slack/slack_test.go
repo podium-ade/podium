@@ -784,8 +784,8 @@ func TestStartingWorkReactsAndPostsNoPlaceholder(t *testing.T) {
 	assert.Empty(t, id)
 	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.1"), conductor.ReactionWorking))
 
-	assert.Equal(t, []string{"reactions.add", "assistant.threads.setStatus"}, f.methods(),
-		"the ⏳ and the thread's thinking status, and no message")
+	assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus"}, f.methods(),
+		"the ⏳ and the thread's processing session, and no message")
 	assert.Equal(t, emojiWorking, f.form(t, "reactions.add", 0).Get("name"))
 	assert.Equal(t, "100.1", f.form(t, "reactions.add", 0).Get("timestamp"))
 }
@@ -809,8 +809,8 @@ func TestReactWorkingOnlyAdds(t *testing.T) {
 
 	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.1"), conductor.ReactionWorking))
 
-	assert.Equal(t, []string{"reactions.add", "assistant.threads.setStatus"}, f.methods(),
-		"the ⏳ first; the status is after it")
+	assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus"}, f.methods(),
+		"the ⏳ first; the session is after it")
 	form := f.form(t, "reactions.add", 0)
 	assert.Equal(t, emojiWorking, form.Get("name"))
 	assert.Equal(t, "C1", form.Get("channel"))

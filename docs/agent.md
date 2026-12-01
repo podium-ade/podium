@@ -616,6 +616,9 @@ link, which the assistant puts in its reply.
 From the CLI: `podium task cancel TASK_ID`. There is no reaction-to-cancel. The conductor sees
 the task go `cancelled` and says so in the thread.
 
+In Slack, press **Stop** beside the thread while the turn works (*Stopping a turn from Slack*,
+below). In the web chat, the Stop under the answer; in Linear, the agent session's Stop.
+
 The conductor also cancels a task **itself**, through the same call, when it gives up following
 one: 90 seconds of being unable to hold the event stream. A task nobody is listening to still
 holds a node slot and a privileged dind daemon, still spends money and can still finish by
@@ -2001,6 +2004,12 @@ The app is checked in as [`../deploy/slack-app-manifest.yaml`](../deploy/slack-a
    mention is refused as `not in podium`. Existing tokens keep the old scopes until you
    reinstall: add the scope under **OAuth & Permissions → Bot Token Scopes** and press
    **Reinstall to Workspace**. The bot token normally stays the same.
+8. **Declare the app as an agent** for Slack's Stop button (*Stopping a turn from Slack*): on the
+   app's **Agent** tab turn the agent on (the manifest's `features.agent_view`, which adds
+   `assistant:write`), add **`agent_session_stopped`** under **Event Subscriptions → Subscribe to
+   bot events**, and reinstall. Slack says switching an app from the older `assistant_view` to
+   `agent_view` cannot be reversed, and it changes the app's own Messages tab for everybody in
+   the workspace. Without it Podium works as before, with no Stop in Slack.
 
 ### Channel context
 
@@ -2045,6 +2054,27 @@ Then, in a channel the bot is in:
 ⏳ appears on your message. That is the acknowledgement — there is no `👀 working…` chat
 message. Progress, if any, arrives as `⏳ …` lines; the answer is posted as a new message
 in the thread, and ⏳ becomes ✅.
+
+### Stopping a turn from Slack
+
+While a turn works, Slack shows its own **Stop** beside the thread. Pressing it stops that
+conversation's work the way a Stop in a Linear agent session does: the turn, every task it
+delegated, and the follow-ups queued behind it. The thread then says the work was cancelled, and
+the control plane records `stopped from Slack by <login>` as the reason.
+
+- **Only a Podium member can stop**, on the rule a mention passes: a confirmed full member of the
+  workspace whose email is a login that has signed in to Podium (and on `PODIUM_ALLOWED_DOMAINS`
+  when that is set). Anybody else's Stop is ignored and the work goes on.
+- **A thread bound to a pull request** stops that pull request's work, wherever it was started.
+- It is Slack's **agent session**: `agents.sessions.setStatus` keeps the thread `processing`
+  while the turn works (said again every 30 minutes, since Slack lets one lapse after an hour),
+  `suspended` while it waits on an answer to a question, and `active` when it is over. Slack
+  moves it on by itself for none of those.
+- It needs the app **declared as an agent** (`features.agent_view` and `assistant:write` in the
+  manifest) and subscribed to `agent_session_stopped`. A workspace whose app is not one refuses
+  the first session; the conductor logs `slack refused agent sessions` once, falls back to the
+  older "is thinking…" status, and there is no Stop. If the app is an agent but not subscribed,
+  it logs that Slack shows no Stop button.
 
 ### A thread is readable in the Podium UI
 

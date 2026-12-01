@@ -94,6 +94,7 @@ func (l *liveConnections) build(cfg config.Config) (*agentslack.Source, *ghrevie
 		if err != nil {
 			return nil, nil, nil, err
 		}
+		slack.SetStopper(l.stopSlackTurn)
 	}
 	var gh *ghreview.Source
 	if cfg.GitHubSourceEnabled() {
@@ -542,6 +543,23 @@ func (l *liveConnections) stopLinearTurn(ctx context.Context, sourceKey, threadK
 		return false, errors.New("the conductor is not running")
 	}
 	return l.conductor.CancelThreadTurn(ctx, sourceKey, threadKey, agentlinear.StopReason)
+}
+
+// stopSlackTurn is Stop pressed on a Slack thread's agent session: the conductor stops that
+// conversation's work — its turn, the tasks it delegated, what is queued behind it — as a Stop
+// in a Linear agent session does. Looked up when somebody presses Stop, for the same reason as
+// stopLinearTurn.
+// Only a Podium login may: the same rule as a mention, so a Slack account the conductor would
+// not take a request from cannot end somebody else's work either.
+func (l *liveConnections) stopSlackTurn(ctx context.Context, sourceKey, speakerID, email string) (bool, error) {
+	if l.conductor == nil {
+		return false, errors.New("the conductor is not running")
+	}
+	login := l.conductor.SlackLogin(ctx, speakerID, email)
+	if login == "" {
+		return false, agentslack.ErrNotMember
+	}
+	return l.conductor.CancelSessionTurn(ctx, sourceKey, agentslack.StopReason+" by "+login)
 }
 
 var (

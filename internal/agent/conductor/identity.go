@@ -127,6 +127,13 @@ func (c *Conductor) resolveSlack(ctx context.Context, ev *InboundEvent) string {
 	return c.resolveEmail(ctx, store.ProviderSlack, ev)
 }
 
+// SlackLogin is the Podium login a Slack account is, or "" when it is nobody's: the rule a
+// mention passes (resolveSlack), for a Stop pressed in Slack, which arrives as no message.
+// speakerID is the identities key ("<team>/<user>") and email the address Slack verified.
+func (c *Conductor) SlackLogin(ctx context.Context, speakerID, email string) string {
+	return c.resolveSlack(ctx, &InboundEvent{Login: email, SpeakerID: speakerID})
+}
+
 // resolveLinear is resolveSlack for the Linear agent app: the candidate is the email of the
 // person who wrote the prompt, a full member of the app's own workspace (the source's
 // checks), and it is kept on the same terms.

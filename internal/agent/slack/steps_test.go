@@ -85,37 +85,43 @@ func TestAToolCallPostsTheStepsAndTheNextEditsThem(t *testing.T) {
 	assert.Equal(t, "100.1", post.Get("thread_ts"), "in the thread, not on the trigger")
 	assert.Equal(t, "⏳ Working on it", post.Get("text"), "scaffolding to a transcript read (isNoise)")
 	assert.True(t, isNoise(post.Get("text")))
-	assert.Equal(t, []string{"Reading app.go"}, titles(planOf(t, f, "chat.postMessage", 0)))
+	assert.Equal(t, []string{"Read 1 file"}, titles(planOf(t, f, "chat.postMessage", 0)))
 
 	update := f.form(t, "chat.update", 0)
 	assert.Equal(t, "200.1", update.Get("ts"))
 	plan := planOf(t, f, "chat.update", 0)
-	assert.Equal(t, []string{"Reading app.go", "Running go test ./..."}, titles(plan))
-	assert.Equal(t, "complete", plan.Tasks[1].Status)
+	assert.Equal(t, []string{"Read 1 file, ran 1 command"}, titles(plan), "one stretch of work, one card")
+	assert.Equal(t, "in_progress", plan.Tasks[0].Status,
+		"the turn is still working, so its newest step is not drawn as done")
 	assert.Equal(t, stepsBlockID, planOf(t, f, "chat.postMessage", 0).BlockID)
 	assert.Equal(t, stepsBlockID, plan.BlockID,
 		"the same block_id on every edit, or Slack collapses a plan somebody opened")
 }
 
-// A run of one kind of call is one card: the newest target, how many more, and the recent
-// ones inside it.
-func TestARunOfOneKindIsOneCard(t *testing.T) {
+// Every tool call between two progress lines is one card, headed by what the stretch did, its
+// newest calls inside it. A file read twice is one file.
+func TestAStretchOfWorkIsOneCard(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
 	s := testSource(t, f)
 
-	for _, file := range []string{"a.go", "b.go", "c.go"} {
+	for _, file := range []string{"a.go", "b.go", "a.go"} {
 		activity(t, s, stepsRef, toolDoc("read", "filePath", file))
 	}
+	activity(t, s, stepsRef, toolDoc("grep", "pattern", "TODO"))
+	activity(t, s, stepsRef, toolDoc("glob", "pattern", "*.go"))
+	activity(t, s, stepsRef, toolDoc("bash", "command", "go test ./..."))
 
-	plan := planOf(t, f, "chat.update", 1)
+	plan := planOf(t, f, "chat.update", 4)
 	require.Len(t, plan.Tasks, 1)
-	assert.Equal(t, "Reading c.go (+2 more)", plan.Tasks[0].Title)
-	assert.Equal(t, "a.go\nb.go\nc.go", plan.Tasks[0].detail())
+	assert.Equal(t, "Read 2 files, ran 2 searches, ran 1 command", plan.Tasks[0].Title)
+	assert.Equal(t, "Reading a.go\nReading b.go\nReading a.go\nSearching for TODO\nFinding *.go\nRunning go test ./...",
+		plan.Tasks[0].detail())
 }
 
-// A failed call is a card of its own marked as an error; the run around it is not.
-func TestAFailedCallIsItsOwnCard(t *testing.T) {
+// A failed call stays in its stretch and is counted in the heading; it marks no card as an
+// error, because a turn that recovers from a failed command has not failed.
+func TestAFailedCallIsCountedInItsStretch(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
 	s := testSource(t, f)
@@ -125,9 +131,32 @@ func TestAFailedCallIsItsOwnCard(t *testing.T) {
 	activity(t, s, stepsRef, toolDoc("bash", "command", "make lint"))
 
 	plan := planOf(t, f, "chat.update", 1)
-	assert.Equal(t, []string{"Running make", "Running make test", "Running make lint"}, titles(plan))
-	assert.Equal(t, []string{"complete", "error", "complete"},
-		[]string{plan.Tasks[0].Status, plan.Tasks[1].Status, plan.Tasks[2].Status})
+	require.Len(t, plan.Tasks, 1)
+	assert.Equal(t, "Ran 3 commands (1 failed)", plan.Tasks[0].Title)
+	assert.Contains(t, plan.Tasks[0].detail(), "Running make test (failed)")
+	assert.Equal(t, "in_progress", plan.Tasks[0].Status)
+}
+
+// The runtime naming the chat is not a step, a shell call reads as a command, and a run of
+// browser tools as using the browser.
+func TestBookkeepingIsNoStepAndToolsReadAsWork(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
+	s := testSource(t, f)
+
+	activity(t, s, stepsRef, toolDoc("title_set", "title", "Review pull request 7"))
+	assert.Empty(t, f.methods(), "naming the chat posts nothing")
+
+	activity(t, s, stepsRef, toolDoc("shell", "command", "git status"))
+	activity(t, s, stepsRef, toolDoc("browser_take_screenshot", "x", ""))
+	activity(t, s, stepsRef, toolDoc("browser_click", "x", ""))
+	activity(t, s, stepsRef, toolDoc("skill", "name", "pr-review"))
+	activity(t, s, stepsRef, toolDoc("linear_get_issue", "id", "EME-1"))
+
+	plan := planOf(t, f, "chat.update", 3)
+	require.Len(t, plan.Tasks, 1)
+	assert.Equal(t, "Ran 1 command, took 2 browser actions, loaded 1 skill, used 1 tool", plan.Tasks[0].Title)
+	assert.Contains(t, plan.Tasks[0].detail(), "Using the browser: take screenshot")
 }
 
 // A thought is never a card: it is the plan's title while the turn works, and on its own it
@@ -143,22 +172,25 @@ func TestAThoughtIsTheTitleNotACard(t *testing.T) {
 	activity(t, s, stepsRef, toolDoc("read", "filePath", "app.go"))
 	plan := planOf(t, f, "chat.postMessage", 0)
 	assert.Equal(t, "Checking the tests", plan.Title)
-	assert.Equal(t, []string{"Reading app.go"}, titles(plan))
+	assert.Equal(t, []string{"Read 1 file"}, titles(plan))
 }
 
-// Hundreds of calls stay a short message: the newest cards, everything before them folded
-// into one, and the total said when the turn ends.
+// Hundreds of calls stay a short message: progress lines and the work between them, the
+// newest cards shown and everything before them folded into one, and the finished title says
+// how long it took rather than how many calls it made.
 func TestManyStepsAreFolded(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
 	s := testSource(t, f)
 
-	// Alternating kinds, so nothing merges: 300 cards' worth.
-	for i := range 300 {
-		if i%2 == 0 {
-			activity(t, s, stepsRef, toolDoc("read", "filePath", fmt.Sprintf("f%d.go", i)))
-		} else {
-			activity(t, s, stepsRef, toolDoc("bash", "command", fmt.Sprintf("cmd %d", i)))
+	// 50 progress lines, 300 calls: 100 cards.
+	for i := range 50 {
+		_, err := s.Post(t.Context(), stepsRef, conductor.Outbound{
+			Type: conductor.OutProgress, Text: conductor.ProgressPrefix + fmt.Sprintf("Looking at part %d.", i),
+		})
+		require.NoError(t, err)
+		for j := range 6 {
+			activity(t, s, stepsRef, toolDoc("bash", "command", fmt.Sprintf("cmd %d.%d", i, j)))
 		}
 	}
 	s.endSteps(t.Context(), stepsRef, false, true)
@@ -172,9 +204,10 @@ func TestManyStepsAreFolded(t *testing.T) {
 	plan := planOf(t, f, "chat.update", edits-1)
 	require.Len(t, plan.Tasks, maxShownSteps)
 	assert.Equal(t, "earlier", plan.Tasks[0].TaskID)
-	assert.Equal(t, "289 earlier steps", plan.Tasks[0].Title)
-	assert.Equal(t, "Running cmd 299", plan.Tasks[maxShownSteps-1].Title, "the newest is last")
-	assert.Regexp(t, `^Worked for \d+s · 300 steps$`, plan.Title)
+	assert.Equal(t, "95 earlier steps", plan.Tasks[0].Title)
+	assert.Equal(t, "Looking at part 49.", plan.Tasks[maxShownSteps-2].Title)
+	assert.Equal(t, "Ran 6 commands", plan.Tasks[maxShownSteps-1].Title, "the newest is last")
+	assert.Regexp(t, `^Worked for \d+s$`, plan.Title)
 }
 
 // A progress line is a card, not a message, and the conductor gets no id to edit; a notice
@@ -216,9 +249,10 @@ func TestTheAnswerEndsTheStepsAboveIt(t *testing.T) {
 
 	assert.Equal(t, []string{"chat.postMessage", "chat.update", "chat.postMessage", "chat.postMessage"}, f.methods())
 	ended := planOf(t, f, "chat.update", 0)
-	assert.Regexp(t, `^Worked for \d+s · 1 step$`, ended.Title)
+	assert.Regexp(t, `^Worked for \d+s$`, ended.Title)
+	assert.Equal(t, "complete", ended.Tasks[0].Status, "a turn waiting on a question is not working")
 	assert.Equal(t, "Which one?", f.form(t, "chat.postMessage", 1).Get("text"))
-	assert.Equal(t, []string{"Editing app.go"}, titles(planOf(t, f, "chat.postMessage", 2)),
+	assert.Equal(t, []string{"Edited 1 file"}, titles(planOf(t, f, "chat.postMessage", 2)),
 		"a new steps message, under the question")
 }
 
@@ -231,7 +265,10 @@ func TestAFailedTurnSaysItStopped(t *testing.T) {
 	activity(t, s, stepsRef, toolDoc("read", "filePath", "app.go"))
 	require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionFailed))
 
-	assert.Regexp(t, `^Stopped after \d+s · 1 step$`, planOf(t, f, "chat.update", 0).Title)
+	assert.Equal(t, "in_progress", planOf(t, f, "chat.postMessage", 0).Tasks[0].Status)
+	ended := planOf(t, f, "chat.update", 0)
+	assert.Regexp(t, `^Stopped after \d+s$`, ended.Title)
+	assert.Equal(t, "complete", ended.Tasks[0].Status, "nothing is in progress once the turn is over")
 	s.stepsMu.Lock()
 	assert.Empty(t, s.steps, "an ended turn is forgotten")
 	s.stepsMu.Unlock()
@@ -266,14 +303,16 @@ func TestStepsAreEditedNoOftenerThanTheInterval(t *testing.T) {
 	assert.Equal(t, []string{"chat.postMessage"}, f.methods(), "the edits are held")
 
 	require.Eventually(t, func() bool { return len(f.methods()) == 2 }, time.Second, 5*time.Millisecond)
-	assert.Equal(t, []string{"Reading a.go", "Running ls", "Searching for TODO"}, titles(planOf(t, f, "chat.update", 0)))
+	assert.Equal(t, []string{"Read 1 file, ran 1 command, ran 1 search"}, titles(planOf(t, f, "chat.update", 0)))
 }
 
-// The thinking status is set when work starts, and cleared at the end only when the bot
-// never posted in the thread — a post clears it on Slack's side.
+// On a workspace without agent sessions, the thinking status is set when work starts, and
+// cleared at the end only when the bot never posted in the thread — a post clears it on
+// Slack's side.
 func TestTheThinkingStatusIsClearedOnlyWhenNothingWasPosted(t *testing.T) {
 	t.Run("posted", func(t *testing.T) {
 		f := newFakeSlack(t)
+		f.reply("agents.sessions.setStatus", `{"ok":false,"error":"feature_disabled"}`)
 		f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
 		s := testSource(t, f)
 
@@ -282,21 +321,22 @@ func TestTheThinkingStatusIsClearedOnlyWhenNothingWasPosted(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
 
-		assert.Equal(t, []string{"reactions.add", "assistant.threads.setStatus", "chat.postMessage",
-			"reactions.remove", "reactions.add"}, f.methods())
+		assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus", "assistant.threads.setStatus",
+			"chat.postMessage", "reactions.remove", "reactions.add"}, f.methods())
 		assert.Equal(t, "is thinking…", f.form(t, "assistant.threads.setStatus", 0).Get("status"))
 		assert.Equal(t, "100.1", f.form(t, "assistant.threads.setStatus", 0).Get("thread_ts"))
 	})
 	t.Run("silent", func(t *testing.T) {
 		f := newFakeSlack(t)
+		f.reply("agents.sessions.setStatus", `{"ok":false,"error":"feature_disabled"}`)
 		s := testSource(t, f)
 
 		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionWorking))
 		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
 
-		assert.Equal(t, []string{"reactions.add", "assistant.threads.setStatus",
+		assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus", "assistant.threads.setStatus",
 			"reactions.remove", "reactions.add", "assistant.threads.setStatus"}, f.methods(),
-			"cleared after the outcome is showing")
+			"sessions are asked once; the status is cleared after the outcome is showing")
 		assert.Empty(t, f.form(t, "assistant.threads.setStatus", 1).Get("status"))
 	})
 }
@@ -304,13 +344,15 @@ func TestTheThinkingStatusIsClearedOnlyWhenNothingWasPosted(t *testing.T) {
 // A refused status is not asked for again.
 func TestARefusedStatusIsNotAskedAgain(t *testing.T) {
 	f := newFakeSlack(t)
+	f.reply("agents.sessions.setStatus", `{"ok":false,"error":"feature_disabled"}`)
 	f.reply("assistant.threads.setStatus", `{"ok":false,"error":"missing_scope"}`)
 	s := testSource(t, f)
 
 	require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionWorking))
 	require.NoError(t, s.React(t.Context(), Ref("C1", "300.1", "300.1"), conductor.ReactionWorking))
 
-	assert.Equal(t, []string{"reactions.add", "assistant.threads.setStatus", "reactions.add"}, f.methods())
+	assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus", "assistant.threads.setStatus",
+		"reactions.add"}, f.methods())
 }
 
 func TestDuration(t *testing.T) {
@@ -319,32 +361,23 @@ func TestDuration(t *testing.T) {
 	assert.Equal(t, "1h 12m", duration(72*time.Minute))
 }
 
-func TestCardHeadingWithoutTargets(t *testing.T) {
-	c := card{verb: "Using"}
-	c.push("")
-	c.push("")
-	assert.Equal(t, "Using ×2", c.heading())
-	assert.Equal(t, "Reading "+strings.Repeat("a", 10), card{verb: "Reading", targets: []string{strings.Repeat("a", 10)}, count: 1}.heading())
-}
+// A stretch's heading counts files once however often they were touched, calls for
+// everything else, and a call with no target still counts.
+func TestWorkCardHeading(t *testing.T) {
+	c := card{work: true}
+	c.note(conductor.ActivityStep{Verb: "Reading", Target: "a.go"})
+	c.note(conductor.ActivityStep{Verb: "Reading", Target: "a.go"})
+	c.note(conductor.ActivityStep{Verb: "Editing", Target: "a.go"})
+	c.note(conductor.ActivityStep{Verb: "Using", Target: ""})
+	c.note(conductor.ActivityStep{Verb: "Using", Target: ""})
+	assert.Equal(t, "Read 1 file, edited 1 file, used 2 tools", c.heading())
 
-// A failure folded into the earlier steps is still counted there.
-func TestAFoldedFailureIsCounted(t *testing.T) {
-	f := newFakeSlack(t)
-	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
-	s := testSource(t, f)
-
-	activity(t, s, stepsRef, `{"kind":"tool","tool":"bash","status":"error","input":"{\"command\":\"make\"}"}`)
-	for i := range maxShownSteps + 2 {
-		if i%2 == 0 {
-			activity(t, s, stepsRef, toolDoc("read", "filePath", fmt.Sprintf("f%d.go", i)))
-		} else {
-			activity(t, s, stepsRef, toolDoc("grep", "pattern", fmt.Sprintf("p%d", i)))
-		}
+	long := card{work: true}
+	for i := range 40 {
+		long.note(conductor.ActivityStep{Verb: "Reading", Target: strings.Repeat("a", 100) + fmt.Sprint(i)})
 	}
-
-	plan := planOf(t, f, "chat.update", maxShownSteps)
-	assert.Equal(t, "earlier", plan.Tasks[0].TaskID)
-	assert.Contains(t, plan.Tasks[0].Title, "· 1 failed")
+	assert.Equal(t, "Read 40 files", long.heading())
+	assert.Len(t, strings.Split(long.detail(), "\n"), maxStepTargets, "only the newest calls are listed")
 }
 
 // A steps message is scaffolding to a transcript read, however its text reads back.
