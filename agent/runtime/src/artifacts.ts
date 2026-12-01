@@ -73,40 +73,74 @@ export function writeTurn(summary: TurnSummary, dir = ArtifactsDir): void {
   writeFileSync(join(dir, TurnName), turnSummaryJSON(summary), "utf8");
 }
 
-/**
- * matchAttachments returns the artifact names the final text names. Nothing is attached
- * that the agent did not name, and nothing named is attached if it does not exist. The
- * names are artifact names — what the collector calls the file — so the relay can look them
- * up in ListArtifacts.
- */
-export function matchAttachments(finalText: string, dir = ArtifactsDir): string[] {
-  let names: string[];
-  try {
-    names = readdirSync(dir, { withFileTypes: true })
-      .filter((e) => e.isFile() && !runtimeOwned.has(e.name))
-      .map((e) => e.name);
-  } catch {
-    return [];
-  }
-  return names.filter((name) => namedIn(finalText, name)).sort();
+/** Attachments is a final answer with its attach lines taken out, and what they asked for. */
+export interface Attachments {
+  /** text is the answer as it is posted: every attach line removed. */
+  text: string;
+  /** names are the files to attach, in the order asked, each once. */
+  names: string[];
 }
 
 /**
- * namedIn looks for the exact file name. The neighbour checks are what stop `shot.png` from
- * matching a mention of `screenshot.png`; trailing punctuation is allowed, because "see
- * report.txt." is how a person writes it.
+ * AttachLine is how a turn asks for a file: a line of its own, `attach: <file name>`, the name
+ * optionally in backticks. Mentioning a file in a sentence attaches nothing, so a reply that
+ * says where it saved a trace does not upload the trace into the thread. A name with a space
+ * in it counts only when it is a file the turn produced, so "attach: x.png to the ticket" in a
+ * sentence stays a sentence.
  */
-function namedIn(text: string, name: string): boolean {
-  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
-    const before = at === 0 ? "" : (text[at - 1] ?? "");
-    const after = text[at + name.length] ?? "";
-    if (/[A-Za-z0-9._/-]/.test(before)) {
+const AttachLine = /^\s*attach:\s*`?([^`]+?)`?\s*$/i;
+
+/**
+ * takeAttachments reads the attach lines out of a final answer. A line inside a fenced code
+ * block is an example, not a request, and stays. A name that is not a file the turn left in
+ * dir, or is one of the runtime's own, is not attached; the reader is told so in the answer
+ * rather than left waiting for a file that will not come. An answer that was nothing but
+ * attach lines is posted as the names, so the file never arrives with no message.
+ */
+export function takeAttachments(finalText: string, dir = ArtifactsDir): Attachments {
+  let present: Set<string> | undefined;
+  const exists = (name: string): boolean => (present ??= filesIn(dir)).has(name);
+  const kept: string[] = [];
+  const asked: string[] = [];
+  let fenced = false;
+  for (const line of finalText.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced;
+    }
+    const name = fenced ? undefined : AttachLine.exec(line)?.[1]?.trim();
+    if (name && (!/\s/.test(name) || exists(name))) {
+      if (!asked.includes(name)) {
+        asked.push(name);
+      }
       continue;
     }
-    if (/[A-Za-z0-9]/.test(after)) {
-      continue;
-    }
-    return true;
+    kept.push(line);
   }
-  return false;
+  if (asked.length === 0) {
+    return { text: finalText, names: [] };
+  }
+  const names = asked.filter(exists);
+  const missing = asked.filter((n) => !exists(n));
+  let text = kept.join("\n").replace(/\s+$/, "");
+  if (missing.length > 0) {
+    const list = missing.map((n) => `\`${n}\``).join(", ");
+    text = `${text}${text === "" ? "" : "\n\n"}Not attached (no such file was produced): ${list}`;
+  }
+  if (text === "") {
+    text = names.join("\n");
+  }
+  return { text, names };
+}
+
+/** filesIn is every regular file directly under dir that a turn may attach. */
+function filesIn(dir: string): Set<string> {
+  try {
+    return new Set(
+      readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isFile() && !runtimeOwned.has(e.name))
+        .map((e) => e.name),
+    );
+  } catch {
+    return new Set();
+  }
 }

@@ -15,7 +15,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { activityOf } from "./activity.js";
-import { ArtifactsDir, appendTranscript, ensureArtifacts, matchAttachments } from "./artifacts.js";
+import { ArtifactsDir, appendTranscript, ensureArtifacts, takeAttachments } from "./artifacts.js";
 import { BriefEnv, BriefError, ExitBriefInvalid, decodeBrief, onHost, type TurnBrief } from "./brief.js";
 import {
   AskHub,
@@ -558,15 +558,15 @@ async function main(): Promise<number> {
       // so the node can tar the workspace.
       const warmMs = warmMillis(process.env);
       if (warmMs > 0 && !cancelled && summary.code === ExitOK && inboxIter) {
-        const attachments = matchAttachments(finalText, artifacts);
+        const answer = takeAttachments(finalText, artifacts);
         // The node collects the artifacts directory only when the container exits, which a
         // warm turn puts off by the whole window: the answer would reach the chat with its
-        // screenshots still in here. The files it names are stored now instead. A host turn
-        // has no node to hand them to.
+        // screenshots still in here. The files it asks to attach are stored now instead. A
+        // host turn has no node to hand them to.
         if (!onHost(brief)) {
-          await storeArtifacts(invoke, attachments, artifacts);
+          await storeArtifacts(invoke, answer.names, artifacts);
         }
-        await reportTurn(invoke, summary, finalText, attachments, artifacts);
+        await reportTurn(invoke, summary, answer.text, answer.names, artifacts);
         const waited = await nextInboxLine(
           () => inboxIter.next(),
           input.takePendingInject(),
@@ -617,7 +617,8 @@ async function main(): Promise<number> {
   // moment the conductor records this turn as finished anyway.
   stopRefresh?.();
   if (!reported) {
-    await reportTurn(invoke, summary, finalText, matchAttachments(finalText, artifacts), artifacts);
+    const answer = takeAttachments(finalText, artifacts);
+    await reportTurn(invoke, summary, answer.text, answer.names, artifacts);
   }
   return summary.code;
 }

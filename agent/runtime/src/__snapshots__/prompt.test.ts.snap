@@ -18,9 +18,11 @@ When you stop, your last message is posted back to the Slack thread this came fr
 audience: a direct answer, no preamble about what you are about to do and no commentary
 about being an agent.
 
-If you produce files for the reader — a screenshot, a report, a patch — save them under
-/workspace/.podium/artifacts/ and name each one you want attached, by its exact file name, in your last
-message. Only files you name are attached.
+You can attach a file to your answer — a screenshot, a report, a patch — but only when the
+person asked for it or your instructions say to. Save it under /workspace/.podium/artifacts/ and put a line
+of its own in your last message for each file: \`attach: <exact file name>\`. Those lines are
+taken out before the message is posted. Naming a file anywhere else attaches nothing, and a
+file nobody asked for stays with the task.
 
 You cannot ask a question and wait for the answer: there is no interactive channel and
 nobody is watching this container. If you need something from a human, end the turn with the

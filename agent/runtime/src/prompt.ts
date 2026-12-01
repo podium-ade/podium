@@ -123,9 +123,11 @@ When you stop, your last message is posted back to ${where}, verbatim. Write it 
 audience: a direct answer, no preamble about what you are about to do and no commentary
 about being an agent.
 
-If you produce files for the reader — a screenshot, a report, a patch — save them under
-${ArtifactsDir}/ and name each one you want attached, by its exact file name, in your last
-message. Only files you name are attached.
+You can attach a file to your answer — a screenshot, a report, a patch — but only when the
+person asked for it or your instructions say to. Save it under ${ArtifactsDir}/ and put a line
+of its own in your last message for each file: \`attach: <exact file name>\`. Those lines are
+taken out before the message is posted. Naming a file anywhere else attaches nothing, and a
+file nobody asked for stays with the task.
 
 ${interactiveRule(brief)}
 
