@@ -488,7 +488,8 @@ async function main(): Promise<number> {
       controller.signal.removeEventListener("abort", stop);
       const code = await exitOf(run.child);
       if (steered && !cancelled) {
-        await say(invoke, "progress", `continuing with: ${steered}`);
+        // Nothing is said about it: the person's own words are already in the conversation,
+        // and saying them back as progress reads as a message of its own.
         instruction = steered;
         continue;
       }
@@ -577,7 +578,7 @@ async function main(): Promise<number> {
         // EndWait falls through to the idle exit: the answer is already reported, and
         // exiting 0 lets the node store the workspace for the task that asked for it.
         if (waited.text !== undefined && waited.text !== EndWait && !controller.signal.aborted) {
-          await say(invoke, "progress", `continuing with: ${waited.text}`);
+          // Not said back as progress, as a steer is not (above).
           instruction = waited.text;
           finalText = "";
           held = "";

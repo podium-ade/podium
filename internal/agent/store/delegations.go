@@ -108,6 +108,17 @@ func (s *Store) SetDelegationAnswered(ctx context.Context, id string, answered b
 	return nil
 }
 
+// SetDelegationTriggerRef moves a running delegation to the message it now answers. A
+// follow-up injected into a running task is a new message, and from then on the task's steps,
+// its answer and its reactions belong under that message rather than the one that started it.
+// Recorded so a conductor that resumes the delegation after a restart relays to the same place.
+func (s *Store) SetDelegationTriggerRef(ctx context.Context, id, ref string) error {
+	if err := s.q.SetDelegationTriggerRef(ctx, db.SetDelegationTriggerRefParams{TriggerRef: ref, ID: id}); err != nil {
+		return fmt.Errorf("set trigger ref on delegation %s: %w", id, err)
+	}
+	return nil
+}
+
 // FinishDelegation records how a delegated task ended. finalText is what the task actually
 // said, which may be empty; numTurns and costUSD are nil when its accounting never arrived.
 func (s *Store) FinishDelegation(

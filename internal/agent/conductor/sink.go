@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -29,9 +30,13 @@ import (
 )
 
 type sink struct {
-	c   *Conductor
-	src Source
-	ref string
+	c *Conductor
+	// src and ref are where it says things. A turn's never change. A delegated task's move
+	// when a follow-up is injected into it (moveTo), from another goroutine than the one
+	// relaying, so code that serves a delegation reads them through place.
+	placeMu sync.Mutex
+	src     Source
+	ref     string
 	// taskID is the task this output came from. It is empty for a host turn, which has no
 	// task: a source uses it only to say where an answer came from.
 	taskID string
@@ -45,6 +50,9 @@ type sink struct {
 	// resumed turn and for a delegated task, whose progress is posted as new messages
 	// instead — there is nothing of theirs on screen to replace.
 	placeholder string
+	// placeholderRef is the ref the sink itself posted its placeholder under, empty for one it
+	// was handed. Progress after a move is posted under the new ref, not edited into the old.
+	placeholderRef string
 	// heldProgress is a progress text waiting for the throttle to let it through.
 	heldProgress string
 	haveHeld     bool
@@ -62,6 +70,20 @@ type sink struct {
 	stored map[string]storedArtifact
 	// attached is every name this run has put into the conversation, or found already put.
 	attached map[string]bool
+}
+
+// place is where the sink says things now.
+func (s *sink) place() (Source, string) {
+	s.placeMu.Lock()
+	defer s.placeMu.Unlock()
+	return s.src, s.ref
+}
+
+// moveTo makes everything the sink says from now on go to ref on src.
+func (s *sink) moveTo(src Source, ref string) {
+	s.placeMu.Lock()
+	defer s.placeMu.Unlock()
+	s.src, s.ref = src, ref
 }
 
 // storedArtifact is one artifact event: what was stored, and where in the stream.
@@ -93,7 +115,8 @@ func (s *sink) attachAll(ctx context.Context, byName map[string]*podiumv1.Artifa
 		if !ok {
 			// Normal, not an error: a name that matches nothing is how the runtime says
 			// "I mentioned a file I did not produce".
-			s.c.post(ctx, s.src, s.ref, Outbound{Type: OutProgress, TaskID: s.taskID, Speaker: s.speaker, Text: fmt.Sprintf(
+			src, ref := s.place()
+			s.c.post(ctx, src, ref, Outbound{Type: OutProgress, TaskID: s.taskID, Speaker: s.speaker, Text: fmt.Sprintf(
 				"no artifact named `%s` was produced", name)})
 			continue
 		}
@@ -193,7 +216,8 @@ func (s *sink) deliver(ctx context.Context, msgType, text string, attachments []
 		// is still running, waiting for a reply.
 		s.flushProgress(ctx)
 		if strings.TrimSpace(text) != "" {
-			s.c.post(ctx, s.src, s.ref, Outbound{Type: OutQuestion, TaskID: s.taskID, Speaker: s.speaker, Text: text})
+			src, ref := s.place()
+			s.c.post(ctx, src, ref, Outbound{Type: OutQuestion, TaskID: s.taskID, Speaker: s.speaker, Text: text})
 		}
 		return
 	}
@@ -213,7 +237,8 @@ func (s *sink) deliver(ctx context.Context, msgType, text string, attachments []
 	s.flushProgress(ctx)
 	s.noteFinal(text, attachments)
 	if text != "" {
-		s.c.post(ctx, s.src, s.ref, Outbound{Type: OutFinal, TaskID: s.taskID, Speaker: s.speaker, Byline: s.byline, Text: text})
+		src, ref := s.place()
+		s.c.post(ctx, src, ref, Outbound{Type: OutFinal, TaskID: s.taskID, Speaker: s.speaker, Byline: s.byline, Text: text})
 	}
 	// After the text, so the files sit under the answer that asked for them. One stored
 	// before the answer arrived is attached now; one stored after, when its event does.
@@ -281,18 +306,19 @@ func (s *sink) activity(ctx context.Context, text string) {
 		return
 	}
 	out := Outbound{Type: OutActivity, TaskID: s.taskID, Speaker: s.speaker, Text: text}
-	ap, ok := s.src.(ActivityPoster)
+	src, ref := s.place()
+	ap, ok := src.(ActivityPoster)
 	if !ok {
-		s.c.mirrorSaid(ctx, s.src, s.ref, out)
+		s.c.mirrorSaid(ctx, src, ref, out)
 		return
 	}
 	// What the turn said before this came before it, so it is shown first.
 	s.flushProgress(ctx)
-	if err := ap.PostActivity(ctx, s.ref, out); err != nil {
-		s.c.logger.WarnContext(ctx, "posting activity to the conversation failed", "ref", s.ref, "error", err)
+	if err := ap.PostActivity(ctx, ref, out); err != nil {
+		s.c.logger.WarnContext(ctx, "posting activity to the conversation failed", "ref", ref, "error", err)
 	}
 	// The web chat stores its own and is not mirrored, so this records nothing for it.
-	s.c.mirrorSaid(ctx, s.src, s.ref, out)
+	s.c.mirrorSaid(ctx, src, ref, out)
 }
 
 // maybeEdit shows the held progress if the throttle allows it. There is no timer: the next
@@ -319,26 +345,29 @@ func (s *sink) flushProgress(ctx context.Context) {
 		return
 	}
 	out := Outbound{Type: OutProgress, TaskID: s.taskID, Speaker: s.speaker, Text: ProgressPrefix + text}
-	if s.placeholder == "" {
-		s.placeholder = s.c.post(ctx, s.src, s.ref, out)
+	src, ref := s.place()
+	if s.placeholder == "" || (s.placeholderRef != "" && s.placeholderRef != ref) {
+		s.placeholder = s.c.post(ctx, src, ref, out)
+		s.placeholderRef = ref
 		return
 	}
-	if err := s.src.Edit(ctx, s.ref, s.placeholder, out); err != nil {
+	if err := src.Edit(ctx, ref, s.placeholder, out); err != nil {
 		s.c.logger.WarnContext(ctx, "editing the progress message failed",
-			"ref", s.ref, "error", err)
+			"ref", ref, "error", err)
 		return
 	}
 	// An edit is said out loud too, and it is the only progress a Slack thread ever shows
 	// after the first line — so it goes into the copy exactly as a post does.
-	s.c.mirrorSaid(ctx, s.src, s.ref, out)
+	s.c.mirrorSaid(ctx, src, ref, out)
 }
 
 // attach streams one artifact into the conversation. Nothing is buffered: an artifact may
 // be hundreds of megabytes, and one over the relay limit is refused with a line in the
 // thread rather than proxied.
 func (s *sink) attach(ctx context.Context, art *podiumv1.Artifact) {
+	src, ref := s.place()
 	if art.GetSizeBytes() > podium.MaxAttachmentBytes {
-		s.c.post(ctx, s.src, s.ref, Outbound{Type: OutProgress, TaskID: s.taskID, Speaker: s.speaker, Text: fmt.Sprintf(
+		s.c.post(ctx, src, ref, Outbound{Type: OutProgress, TaskID: s.taskID, Speaker: s.speaker, Text: fmt.Sprintf(
 			"`%s` is %d MB, which is more than I will relay. It is on the task: `podium artifact get %s`.",
 			art.GetName(), art.GetSizeBytes()>>20, art.GetId())})
 		return
@@ -346,7 +375,7 @@ func (s *sink) attach(ctx context.Context, art *podiumv1.Artifact) {
 	body, contentType, err := s.c.podium.Artifact(ctx, art.GetId())
 	if err != nil {
 		if errors.Is(err, podium.ErrTooLarge) {
-			s.c.post(ctx, s.src, s.ref, Outbound{Type: OutProgress, TaskID: s.taskID, Speaker: s.speaker, Text: fmt.Sprintf(
+			s.c.post(ctx, src, ref, Outbound{Type: OutProgress, TaskID: s.taskID, Speaker: s.speaker, Text: fmt.Sprintf(
 				"`%s` is too large for me to relay. It is on the task: `podium artifact get %s`.",
 				art.GetName(), art.GetId())})
 			return
@@ -356,7 +385,7 @@ func (s *sink) attach(ctx context.Context, art *podiumv1.Artifact) {
 		return
 	}
 	defer func() { _ = body.Close() }()
-	if err := s.src.Attach(ctx, s.ref, Attachment{
+	if err := src.Attach(ctx, ref, Attachment{
 		Name:        art.GetName(),
 		ContentType: contentType,
 		Size:        art.GetSizeBytes(),

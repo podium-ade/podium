@@ -70,14 +70,24 @@ var toolActions = map[string]toolAction{
 	"glob":     {"Finding", []string{"pattern"}},
 	"webfetch": {"Fetching", []string{"url"}},
 	"task":     {"Delegating", []string{"description"}},
-	// The runtime's own tools: loading a skill, and a host turn handing work to a playbook.
-	"skill":           {"Loading skill", []string{"name"}},
-	"podium_delegate": {"Delegating to", []string{"playbook"}},
+	// The runtime's own tool for loading a skill.
+	"skill": {"Loading skill", []string{"name"}},
 }
 
-// hiddenTools are calls nobody watching a turn needs to see: the runtime naming the chat it
-// is answering is bookkeeping, not work on the question.
-var hiddenTools = map[string]bool{"title_set": true}
+// hiddenTools are calls nobody watching a turn needs to see. The runtime naming the chat it
+// is answering is bookkeeping, not work on the question. Podium's delegation tools are how
+// the conductor splits the work between the assistant and a task, which is not something the
+// person asked about: the task's own steps are the work, and they are shown. The web chat
+// keeps every call, these included (web/src/lib/activity.ts).
+var hiddenTools = map[string]bool{
+	"title_set":                true,
+	"podium_delegate":          true,
+	"podium_inject_delegation": true,
+	"podium_list_delegations":  true,
+	"podium_get_delegation":    true,
+	"podium_check_delegation":  true,
+	"podium_cancel_delegation": true,
+}
 
 // browserPrefix is the browser MCP's tools (browser_click, browser_take_screenshot, …), said
 // as one verb so a run of them reads as using the browser rather than as a dozen tool names.

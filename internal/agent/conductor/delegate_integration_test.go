@@ -1055,3 +1055,66 @@ func TestAFollowUpSetsAnAnsweredDelegationWorkingAgain(t *testing.T) {
 	assert.Empty(t, endWaits(fake.Injects()))
 	assert.Len(t, fake.Cancels(), 1)
 }
+
+// TestAFollowUpInjectedIntoADelegationMovesItToTheFollowUp: a follow-up is its own message,
+// and once it is injected into a running task, everything that task says goes under it: its
+// steps, its answer, and here its failure. The row records the move, so a conductor that
+// resumes the delegation relays there too.
+func TestAFollowUpInjectedIntoADelegationMovesItToTheFollowUp(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	release := fake.HoldTasks()
+	t.Cleanup(release)
+	fake.terminal = podiumv1.TaskStatus_TASK_STATUS_FAILED
+	src := fakesource.New(conductor.KindDev)
+	t.Cleanup(src.Close)
+
+	r, dlg, _ := resumedDelegation(t, st, fake, src, "54.1", false)
+	ctx := context.Background()
+	waitFor(t, 30*time.Second, "the delegation to be followed", func() bool { return r.cond.FollowingForTest(dlg.ID) })
+	followUp := "C1/54.1/54.7"
+	// The follow-up's turn, over once it has injected (a running one with no process behind
+	// it is what a restart leaves, and is failed as such).
+	turn, err := st.CreateTurn(ctx, dlg.SessionID, followUp, testBackend())
+	require.NoError(t, err)
+	require.NoError(t, st.FinishTurn(ctx, turn.ID, store.TurnSucceeded, nil, nil, ""))
+	token, err := r.cond.MintTurnTokenAtForTest(dlg.SessionID, turn.ID, followUp, src)
+	require.NoError(t, err)
+
+	moved, err := r.cond.InjectDelegation(ctx, token, dlg.ID, "use main, not the release branch")
+	require.NoError(t, err)
+	assert.Equal(t, followUp, moved.TriggerRef)
+	got, err := st.GetDelegation(ctx, dlg.ID)
+	require.NoError(t, err)
+	assert.Equal(t, followUp, got.TriggerRef, "recorded, so a restart relays to the follow-up too")
+
+	release()
+	waitFor(t, 30*time.Second, "the delegation to end", func() bool {
+		return delegationStatus(st, dlg.ID) != store.TurnRunning
+	})
+	failures := posts(src.Records(), conductor.OutFailure)
+	require.Len(t, failures, 1)
+	assert.Equal(t, followUp, failures[0].Ref, "said under the follow-up, not the first question")
+}
+
+// TestInjectingFromTheSameMessageMovesNothing: a turn of the message the task already answers
+// leaves it where it is.
+func TestInjectingFromTheSameMessageMovesNothing(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	release := fake.HoldTasks()
+	t.Cleanup(release)
+	src := fakesource.New(conductor.KindDev)
+	t.Cleanup(src.Close)
+
+	r, dlg, _ := resumedDelegation(t, st, fake, src, "55.1", true)
+	ctx := context.Background()
+	waitFor(t, 30*time.Second, "the delegation to be followed", func() bool { return r.cond.FollowingForTest(dlg.ID) })
+	token, err := r.cond.MintTurnTokenAtForTest(dlg.SessionID, dlg.TurnID, dlg.TriggerRef, src)
+	require.NoError(t, err)
+	_, err = r.cond.InjectDelegation(ctx, token, dlg.ID, "and the docs")
+	require.NoError(t, err)
+	got, err := st.GetDelegation(ctx, dlg.ID)
+	require.NoError(t, err)
+	assert.Equal(t, dlg.TriggerRef, got.TriggerRef)
+}
