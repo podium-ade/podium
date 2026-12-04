@@ -396,6 +396,8 @@ func (c *Conductor) delegate(
 	}
 	c.logger.InfoContext(ctx, "a delegation waits for its workspace",
 		"delegation_id", dlg.ID, "session_id", sess.ID, "playbook", playbookName, "ahead", ahead)
+	// Queued is handed over: the work is the task's from here, whenever it starts.
+	c.handedOver(ctx, g.src, g.ref, dlg.ID, false)
 	c.wg.Add(1)
 	go func() {
 		defer c.wg.Done()
@@ -413,6 +415,7 @@ func (c *Conductor) delegate(
 			}
 			c.post(bg, g.src, g.ref, Outbound{Type: OutFailure, Speaker: Speaker{Playbook: playbookName},
 				Text: fmt.Sprintf("The `%s` task could not start: the task before it never let go of its workspace.", playbookName)})
+			c.handoverEnded(bg, g.src, g.ref, dlg.ID, true)
 			return
 		}
 		if _, err := c.launch(bg, g, sess, playbook, dlg, choice, opts); err != nil {
@@ -420,6 +423,7 @@ func (c *Conductor) delegate(
 				"delegation_id", dlg.ID, "error", err)
 			c.post(bg, g.src, g.ref, Outbound{Type: OutFailure, Speaker: Speaker{Playbook: playbookName},
 				Text: fmt.Sprintf("The `%s` task could not start.", playbookName)})
+			c.handoverEnded(bg, g.src, g.ref, dlg.ID, true)
 		}
 	}()
 	return dlg, nil
@@ -468,6 +472,10 @@ func (c *Conductor) launch(
 		c.metrics.Delegations.WithLabelValues(playbookName, result.Status).Inc()
 		return store.Delegation{}, fmt.Errorf("%w: %s", ErrDelegationFailed, result.Post)
 	}
+
+	// Started: what follows under the turn's ref is this task's. A delegation that failed to
+	// start returned above and is not handed over, so the turn's own words about it are said.
+	c.handedOver(ctx, g.src, g.ref, dlg.ID, false)
 
 	// HELD, not said. See holdAnnouncement.
 	c.holdAnnouncement(announcement{
@@ -711,7 +719,7 @@ func (c *Conductor) sayAnnouncementsFor(ctx context.Context, turnID string) {
 // session behind one slow conversation.
 func (c *Conductor) sayHeld(ctx context.Context, match func(announcement) bool) {
 	for _, a := range c.takeHeld(match) {
-		c.post(ctx, a.src, a.ref, Outbound{Type: OutProgress, TaskID: a.taskID, Speaker: a.speaker, Text: a.text})
+		c.post(ctx, a.src, a.ref, Outbound{Type: OutProgress, TaskID: a.taskID, Speaker: a.speaker, Text: a.text, Handoff: true})
 	}
 }
 
@@ -979,8 +987,69 @@ func (c *Conductor) InjectDelegation(ctx context.Context, token, id, text string
 		c.logger.WarnContext(ctx, "recording that a delegated task is working again failed",
 			"delegation_id", dlg.ID, "error", err)
 	}
+	if g, ok := c.grantFor(ctx, token); ok {
+		dlg = c.moveDelegation(ctx, dlg, run, g)
+	}
 	c.delegationChanged(ctx, dlg.SessionID)
 	return dlg, nil
+}
+
+// moveDelegation makes the message the injecting turn answers the one a running delegation
+// answers under from now on. A follow-up is its own message, with its own trigger: the task's
+// steps, its answer and the reactions that say how the work went belong under it, and the
+// message the task was first started for keeps what it already shows.
+//
+// Only within one source. A follow-up typed into the web copy of a Slack thread leaves the
+// task answering in the thread, where the person who asked first is reading.
+//
+// Recorded, so a conductor that resumes the delegation after a restart relays to the same
+// place. A delegation another conductor is following moves there only when that one resumes
+// it: until then its relay goes on under the old message.
+func (c *Conductor) moveDelegation(ctx context.Context, dlg store.Delegation, run *delegationRun, g turnGrant) store.Delegation {
+	if g.ref == "" || g.ref == dlg.TriggerRef || g.src == nil {
+		return dlg
+	}
+	if run != nil {
+		if src, _ := run.place(); src == nil || src.Kind() != g.src.Kind() {
+			return dlg
+		}
+	}
+	if err := c.store.SetDelegationTriggerRef(ctx, dlg.ID, g.ref); err != nil {
+		// Not moved, here or in the row: the follow-up's answer goes under the first
+		// message, which is where it went before delegations moved at all.
+		c.logger.WarnContext(ctx, "moving a delegated task to the follow-up it was given failed",
+			"delegation_id", dlg.ID, "error", err)
+		return dlg
+	}
+	from := dlg.TriggerRef
+	dlg.TriggerRef = g.ref
+	if run == nil {
+		return dlg
+	}
+	oldSrc, _ := run.place()
+	run.moveTo(g.src, g.ref)
+	c.handoverEnded(ctx, oldSrc, from, dlg.ID, false)
+	c.handedOver(ctx, g.src, g.ref, dlg.ID, false)
+	c.logger.InfoContext(ctx, "a delegated task now answers the follow-up injected into it",
+		"delegation_id", dlg.ID, "task_id", dlg.TaskID)
+	return dlg
+}
+
+// handedOver tells a source that shows a turn and its delegated task as one piece of work
+// (Handover) that the work under ref is now delegation id's. turnEnded is for a delegation
+// resumed after a restart, whose turn is long over.
+func (c *Conductor) handedOver(ctx context.Context, src Source, ref, id string, turnEnded bool) {
+	if h, ok := src.(Handover); ok && ref != "" {
+		h.HandedOver(ctx, ref, id, turnEnded)
+	}
+}
+
+// handoverEnded tells it that delegation id no longer answers under ref. Saying it twice is
+// nothing.
+func (c *Conductor) handoverEnded(ctx context.Context, src Source, ref, id string, failed bool) {
+	if h, ok := src.(Handover); ok && ref != "" {
+		h.HandoverEnded(ctx, ref, id, failed)
+	}
 }
 
 // CancelDelegation stops a delegated task. It is the same cancel `podium task cancel`
@@ -1110,7 +1179,8 @@ func (r *delegationRun) run(ctx context.Context) {
 		// A wedged task cannot be interrupted, only replaced: the same playbook and
 		// instruction, in the same conversation, once the old one has let the workspace go.
 		restart: func(ctx context.Context) error {
-			g := turnGrant{turnID: dlg.TurnID, sessionID: dlg.SessionID, ref: dlg.TriggerRef, src: r.src}
+			src, ref := r.place()
+			g := turnGrant{turnID: dlg.TurnID, sessionID: dlg.SessionID, ref: ref, src: src}
 			_, err := c.delegate(ctx, g, dlg.Playbook, restartedInstruction(dlg.Instruction),
 				DelegateOptions{ReadOnly: dlg.ReadOnly, Wait: true})
 			return err
@@ -1154,13 +1224,15 @@ func (r *delegationRun) run(ctx context.Context) {
 	if err != nil {
 		c.logger.ErrorContext(ctx, "reading a delegated task back failed",
 			"delegation_id", r.dlg.ID, "task_id", r.dlg.TaskID, "error", err)
-		c.post(ctx, r.src, r.ref, Outbound{Type: OutFailure, TaskID: r.dlg.TaskID, Speaker: r.speaker, Text: fmt.Sprintf(
+		src, ref := r.place()
+		c.post(ctx, src, ref, Outbound{Type: OutFailure, TaskID: r.dlg.TaskID, Speaker: r.speaker, Text: fmt.Sprintf(
 			"I lost track of the `%s` task I started for this. Task `%s`.", r.dlg.Playbook, r.dlg.TaskID)})
 		r.finish(ctx, store.TurnFailed)
 		return
 	}
 
 	r.settle(ctx, task)
+	src, ref := r.place()
 	result := classify(task, r.playbook.Timeout.Std())
 	c.noteRefusal(ctx, r.dlg.Backend.Provider, r.answer(), result.Status == store.TurnFailed)
 	if r.released.Load() && task.GetStatus() == podiumv1.TaskStatus_TASK_STATUS_CANCELLED {
@@ -1174,13 +1246,13 @@ func (r *delegationRun) run(ctx context.Context) {
 		c.logger.WarnContext(ctx, "a delegated task did not succeed", "delegation_id", r.dlg.ID,
 			"task_id", task.GetId(), "status", task.GetStatus().String(),
 			"exit_code", task.GetExitCode(), "failure_reason", task.GetFailureReason())
-		c.post(ctx, r.src, r.ref, Outbound{
+		c.post(ctx, src, ref, Outbound{
 			Type: OutFailure, TaskID: r.dlg.TaskID, Speaker: r.speaker, Text: result.Post,
 			CancelReason: result.CancelReason,
 		})
 	}
 	if note := previewNote(task, true); note != "" {
-		c.post(ctx, r.src, r.ref, Outbound{Type: OutFinal, TaskID: r.dlg.TaskID, Speaker: r.speaker, Text: note})
+		c.post(ctx, src, ref, Outbound{Type: OutFinal, TaskID: r.dlg.TaskID, Speaker: r.speaker, Text: note})
 	}
 	r.finish(ctx, result.Status)
 }
@@ -1222,6 +1294,9 @@ func (r *delegationRun) onEvent(ctx context.Context, e *podiumv1.TaskEvent) {
 	}
 	r.relay(ctx, e)
 	if msg.GetType() == OutFinal && !r.answered.Swap(true) {
+		// The work handed over under this ref has its answer.
+		src, ref := r.place()
+		r.c.handoverEnded(ctx, src, ref, r.dlg.ID, false)
 		if err := r.c.store.SetDelegationAnswered(ctx, r.dlg.ID, true); err != nil {
 			r.c.logger.WarnContext(ctx, "recording that a delegated task has answered failed",
 				"delegation_id", r.dlg.ID, "error", err)
@@ -1230,16 +1305,17 @@ func (r *delegationRun) onEvent(ctx context.Context, e *podiumv1.TaskEvent) {
 		// stays up for a follow-up: open screens stop saying "working" now, not when it exits.
 		r.c.delegationChanged(ctx, r.dlg.SessionID)
 	}
+	src, ref := r.place()
 	if msg.GetType() == MsgQuestion || msg.GetType() == OutQuestion {
 		r.c.setAwaiting(r.dlg.SessionID, r.dlg.TaskID)
-		if err := r.src.React(ctx, r.ref, ReactionAwaiting); err != nil {
+		if err := src.React(ctx, ref, ReactionAwaiting); err != nil {
 			r.c.logger.WarnContext(ctx, "marking a delegated task as awaiting a reply failed",
 				"delegation_id", r.dlg.ID, "error", err)
 		}
 		return
 	}
 	if r.c.clearAwaiting(r.dlg.SessionID, r.dlg.TaskID) {
-		if err := r.src.React(ctx, r.ref, ReactionWorking); err != nil {
+		if err := src.React(ctx, ref, ReactionWorking); err != nil {
 			r.c.logger.WarnContext(ctx, "marking a delegated task as working again failed",
 				"delegation_id", r.dlg.ID, "error", err)
 		}
@@ -1295,10 +1371,13 @@ func (r *delegationRun) finish(ctx context.Context, status string) {
 	// The pull requests THIS answer named. A delegated task is where a pull request now
 	// comes from — the assistant has no repository to open one from — so a conversation
 	// whose only link was read off the turn's own final never carried one at all.
-	r.c.linkPullRequests(ctx, r.src, r.ref, answer,
+	src, ref := r.place()
+	r.c.linkPullRequests(ctx, src, ref, answer,
 		"delegation_id", r.dlg.ID, "task_id", r.dlg.TaskID)
 	r.c.metrics.Delegations.WithLabelValues(r.dlg.Playbook, status).Inc()
-	r.c.notifyAway(ctx, r.src, r.ref, r.dlg, status, answer)
+	r.c.notifyAway(ctx, src, ref, r.dlg, status, answer)
+	// After whatever the task's end said, so that is what the work under ref ended on.
+	r.c.handoverEnded(ctx, src, ref, r.dlg.ID, status != store.TurnSucceeded)
 	r.c.logger.InfoContext(ctx, "a delegated task finished", "delegation_id", r.dlg.ID,
 		"task_id", r.dlg.TaskID, "playbook", r.dlg.Playbook, "status", status)
 }
@@ -1410,6 +1489,11 @@ func (c *Conductor) recoverDelegations(ctx context.Context, startup bool) {
 		}
 		c.logger.InfoContext(ctx, "resuming a delegated task that was in flight",
 			"delegation_id", dlg.ID, "task_id", dlg.TaskID, "from_seq", lastSeq)
+		if dlg.AnsweredAt == nil {
+			// Still working on what it was handed. The turn that handed it over ended with
+			// the process that ran it, so the work's outcome is the task's to show.
+			c.handedOver(ctx, src, dlg.TriggerRef, dlg.ID, true)
+		}
 		// The row records the model and not whose credential the task was started on.
 		c.followDelegation(ctx, src, dlg, profile.Playbooks[dlg.Playbook], lastSeq, bylineOfBackend(dlg.Backend))
 	}

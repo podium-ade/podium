@@ -195,9 +195,10 @@ func (c *Conductor) observeWatch(ctx context.Context, w *watch, e *podiumv1.Task
 		st.watchdogTaskID = ""
 	}
 	c.mu.Unlock()
-	c.post(ctx, w.sink.src, w.sink.ref, Outbound{Type: OutProgress, TaskID: w.taskID, Speaker: w.sink.speaker,
+	src, ref := w.sink.place()
+	c.post(ctx, src, ref, Outbound{Type: OutProgress, TaskID: w.taskID, Speaker: w.sink.speaker,
 		Text: "It's moving again, so there is nothing to answer."})
-	_ = w.sink.src.React(ctx, w.sink.ref, ReactionWorking)
+	_ = src.React(ctx, ref, ReactionWorking)
 }
 
 // watchQuietTasks is the watchdog's loop.
@@ -260,11 +261,12 @@ func (c *Conductor) askAboutQuietTask(ctx context.Context, w *watch, wedged bool
 	c.metrics.WatchdogQuestions.WithLabelValues(watchdogKind(wedged)).Inc()
 	c.logger.InfoContext(ctx, "asking about a quiet task", "task_id", w.taskID, "session_id", w.sessionID,
 		"wedged", wedged, "quiet", quiet.Round(time.Second))
-	c.post(ctx, w.sink.src, w.sink.ref, Outbound{
+	src, ref := w.sink.place()
+	c.post(ctx, src, ref, Outbound{
 		Type: OutQuestion, TaskID: w.taskID, Speaker: w.sink.speaker,
 		Text: watchdogQuestion(w.playbook, step, wedged, quiet),
 	})
-	if err := w.sink.src.React(ctx, w.sink.ref, ReactionAwaiting); err != nil {
+	if err := src.React(ctx, ref, ReactionAwaiting); err != nil {
 		c.logger.WarnContext(ctx, "marking a quiet task as awaiting an answer failed", "task_id", w.taskID, "error", err)
 	}
 }
@@ -343,10 +345,11 @@ func (c *Conductor) answerWatchdog(ctx context.Context, taskID string, choice wa
 	}
 	w.mu.Unlock()
 
+	src, ref := w.sink.place()
 	say := func(text string) {
-		c.post(ctx, w.sink.src, w.sink.ref, Outbound{Type: OutProgress, TaskID: taskID, Speaker: w.sink.speaker, Text: text})
+		c.post(ctx, src, ref, Outbound{Type: OutProgress, TaskID: taskID, Speaker: w.sink.speaker, Text: text})
 	}
-	_ = w.sink.src.React(ctx, w.sink.ref, ReactionWorking)
+	_ = src.React(ctx, ref, ReactionWorking)
 	c.metrics.WatchdogAnswers.WithLabelValues(string(choice)).Inc()
 	c.logger.InfoContext(ctx, "a person answered the watchdog", "task_id", taskID, "choice", string(choice),
 		"wedged", wedged, "login", login)

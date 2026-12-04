@@ -56,6 +56,11 @@ limit @max_rows;
 -- name: SetDelegationAnswered :exec
 update delegations set answered_at = @answered_at where id = @id and status = 'running';
 
+-- SetDelegationTriggerRef moves a running delegation to the message it now answers: a
+-- follow-up injected into it is what its steps and its answer are said under from then on.
+-- name: SetDelegationTriggerRef :exec
+update delegations set trigger_ref = @trigger_ref where id = @id and status = 'running';
+
 -- SetDelegationCredential is SetTurnCredential for a delegated task.
 -- name: SetDelegationCredential :exec
 update delegations

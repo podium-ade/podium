@@ -523,3 +523,19 @@ func (q *Queries) SetDelegationTokens(ctx context.Context, arg SetDelegationToke
 	)
 	return err
 }
+
+const setDelegationTriggerRef = `-- name: SetDelegationTriggerRef :exec
+update delegations set trigger_ref = $1 where id = $2 and status = 'running'
+`
+
+type SetDelegationTriggerRefParams struct {
+	TriggerRef string
+	ID         string
+}
+
+// SetDelegationTriggerRef moves a running delegation to the message it now answers: a
+// follow-up injected into it is what its steps and its answer are said under from then on.
+func (q *Queries) SetDelegationTriggerRef(ctx context.Context, arg SetDelegationTriggerRefParams) error {
+	_, err := q.db.Exec(ctx, setDelegationTriggerRef, arg.TriggerRef, arg.ID)
+	return err
+}
