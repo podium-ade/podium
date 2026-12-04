@@ -89,7 +89,7 @@ func TestAHandedOverTurnKeepsOneStepsMessageForTheTask(t *testing.T) {
 		"one steps message and one answer, nothing else")
 	n := len(slices.DeleteFunc(f.methods(), func(m string) bool { return m != "chat.update" }))
 	ended := planOf(t, f, "chat.update", n-1)
-	assert.Regexp(t, `^Worked for \d+s$`, ended.Title)
+	assert.Regexp(t, `^Worked for \d+s · 2 steps$`, ended.Title, "the turn's card and the task's, counted together")
 	assert.Equal(t, []string{"+hourglass_flowing_sand", "-hourglass_flowing_sand", "+white_check_mark"}, reactions(t, f))
 	s.stepsMu.Lock()
 	assert.Empty(t, s.handovers)
@@ -128,7 +128,7 @@ func TestAHandedOverTaskThatFailsSaysSo(t *testing.T) {
 	s.HandoverEnded(ctx, stepsRef, "dlg_1", true)
 
 	assert.Equal(t, []string{"⏳ Working on it", "The task failed."}, posted(t, f))
-	assert.Regexp(t, `^Stopped after \d+s$`, planOf(t, f, "chat.update", 0).Title)
+	assert.Regexp(t, `^Stopped after \d+s · 1 step$`, planOf(t, f, "chat.update", 0).Title)
 	assert.Equal(t, []string{"-hourglass_flowing_sand", "+x"}, reactions(t, f))
 }
 

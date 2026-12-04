@@ -17,7 +17,9 @@ package slack
 //     which is what "thinking" looks like without a line per thought;
 //   - only the newest maxShownSteps cards are shown, everything before them folded into one
 //     "N earlier steps" card;
-//   - the finished title says how long the turn took, not how many calls it made.
+//   - the finished title says how long the turn took and how many of these cards it came to
+//     ("Worked for 42s · 3 steps"), folded ones included: the condensed count, not one per
+//     tool call.
 //
 // It is an ordinary message edited with chat.update, not one of Slack's streamed messages:
 // a stream is finalised by Slack ten minutes after it starts, and a turn runs for longer
@@ -265,7 +267,7 @@ func (s *Source) endSteps(ctx context.Context, ref string, failed, forget bool) 
 	if failed {
 		verb = "Stopped after "
 	}
-	st.final = verb + duration(time.Since(st.started))
+	st.final = verb + duration(time.Since(st.started)) + " · " + plural(st.next, "step")
 	st.dirty = true
 	if err := s.flushSteps(ctx, st); err != nil {
 		s.logger.WarnContext(ctx, "finishing the steps message failed", "ref", ref, "error", err)

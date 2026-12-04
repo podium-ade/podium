@@ -339,7 +339,8 @@ The rules that matter:
   when a turn's work went to a task and when the task answered. Slack uses it so a thread
   reads question → one steps message → one answer: the turn's steps message stays open for
   the task's steps, the turn's own words about handing over and the "Working on this in a …
-  task" line are not said, and ✅/❌ waits for the task's answer. Podium's delegation tools are
+  task" line are not said, and ✅/❌ waits for the task's answer. The card ends "Worked for 42s · 3 steps", counting its
+  condensed cards (folded ones included), not every tool call. Podium's delegation tools are
   never steps (`DescribeActivity`). The web chat keeps all of it.
 
 A Linear issue delegated to Podium is unaffected: it keeps running as a task. Its playbook is the

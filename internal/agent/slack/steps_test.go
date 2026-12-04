@@ -207,7 +207,7 @@ func TestManyStepsAreFolded(t *testing.T) {
 	assert.Equal(t, "95 earlier steps", plan.Tasks[0].Title)
 	assert.Equal(t, "Looking at part 49.", plan.Tasks[maxShownSteps-2].Title)
 	assert.Equal(t, "Ran 6 commands", plan.Tasks[maxShownSteps-1].Title, "the newest is last")
-	assert.Regexp(t, `^Worked for \d+s$`, plan.Title)
+	assert.Regexp(t, `^Worked for \d+s · 100 steps$`, plan.Title, "the cards, folded ones too, not the 300 calls")
 }
 
 // A progress line is a card, not a message, and the conductor gets no id to edit; a notice
@@ -249,7 +249,7 @@ func TestTheAnswerEndsTheStepsAboveIt(t *testing.T) {
 
 	assert.Equal(t, []string{"chat.postMessage", "chat.update", "chat.postMessage", "chat.postMessage"}, f.methods())
 	ended := planOf(t, f, "chat.update", 0)
-	assert.Regexp(t, `^Worked for \d+s$`, ended.Title)
+	assert.Regexp(t, `^Worked for \d+s · 1 step$`, ended.Title)
 	assert.Equal(t, "complete", ended.Tasks[0].Status, "a turn waiting on a question is not working")
 	assert.Equal(t, "Which one?", f.form(t, "chat.postMessage", 1).Get("text"))
 	assert.Equal(t, []string{"Edited 1 file"}, titles(planOf(t, f, "chat.postMessage", 2)),
@@ -267,7 +267,7 @@ func TestAFailedTurnSaysItStopped(t *testing.T) {
 
 	assert.Equal(t, "in_progress", planOf(t, f, "chat.postMessage", 0).Tasks[0].Status)
 	ended := planOf(t, f, "chat.update", 0)
-	assert.Regexp(t, `^Stopped after \d+s$`, ended.Title)
+	assert.Regexp(t, `^Stopped after \d+s · 1 step$`, ended.Title)
 	assert.Equal(t, "complete", ended.Tasks[0].Status, "nothing is in progress once the turn is over")
 	s.stepsMu.Lock()
 	assert.Empty(t, s.steps, "an ended turn is forgotten")
