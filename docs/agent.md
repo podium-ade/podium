@@ -332,6 +332,15 @@ The rules that matter:
 - **A turn does not wait.** `podium_delegate` returns a delegation id;
   `podium_check_delegation` is polled. Nothing blocks for hours, and the human watches the
   container work in the chat rather than staring at a silent poll loop.
+- **A follow-up moves the task.** `podium_inject_delegation` from a later message's turn makes
+  that message the one the task answers under from then on: its steps, its answer and its
+  reactions. The row's `trigger_ref` is updated, so a restart relays to the same place.
+- **Slack shows one piece of work.** The conductor tells a source that implements `Handover`
+  when a turn's work went to a task and when the task answered. Slack uses it so a thread
+  reads question → one steps message → one answer: the turn's steps message stays open for
+  the task's steps, the turn's own words about handing over and the "Working on this in a …
+  task" line are not said, and ✅/❌ waits for the task's answer. Podium's delegation tools are
+  never steps (`DescribeActivity`). The web chat keeps all of it.
 
 A Linear issue delegated to Podium is unaffected: it keeps running as a task. Its playbook is the
 one that wants a repository and a Docker daemon, and nobody is watching a cursor. A Linear

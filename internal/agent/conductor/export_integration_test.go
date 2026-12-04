@@ -40,6 +40,19 @@ func (c *Conductor) MintTurnTokenForTest(sessionID, turnID, login string) (strin
 	return c.mintTurnToken(turnGrant{turnID: turnID, sessionID: sessionID, login: login})
 }
 
+// MintTurnTokenAtForTest issues the token of a turn answering the message ref on src, as a
+// follow-up's turn holds.
+func (c *Conductor) MintTurnTokenAtForTest(sessionID, turnID, ref string, src Source) (string, error) {
+	return c.mintTurnToken(turnGrant{turnID: turnID, sessionID: sessionID, ref: ref, src: src})
+}
+
+// FollowingForTest reports whether this conductor is following delegation id.
+func (c *Conductor) FollowingForTest(id string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.liveDelegations[id] != nil
+}
+
 // PlacedForTest is where a turn of playbook runs, against st's saved default.
 func PlacedForTest(ctx context.Context, st *store.Store, playbook profiles.Playbook) profiles.Playbook {
 	c := &Conductor{store: st, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}

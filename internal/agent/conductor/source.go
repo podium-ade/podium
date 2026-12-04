@@ -87,6 +87,10 @@ type Outbound struct {
 	// their picture's URL, which may be empty. Empty on everything else.
 	Author       string
 	AuthorAvatar string
+	// Handoff marks the line that says a turn handed its work to a delegated task ("Working on
+	// this in a `…` task: …"). A source that shows a turn and the task it delegated as one
+	// piece of work (Handover) may leave it unsaid; the conversation's record keeps it.
+	Handoff bool
 }
 
 // Speaker is the playbook behind one Outbound. The zero Speaker is the assistant, or the
@@ -329,6 +333,24 @@ type Attachment struct {
 // one is told none of it.
 type ActivityPoster interface {
 	PostActivity(ctx context.Context, ref string, out Outbound) error
+}
+
+// Handover is a Source that shows the work answering one message as one piece, however the
+// conductor split it up: a turn that handed the work to a delegated task, and that task, read
+// as one steps message, one answer and one outcome. The conductor says when the work under a
+// ref was handed to a task, and when that task stops answering under it. Everything that is
+// said is still posted and recorded as before; what a source leaves unsaid is its own choice.
+type Handover interface {
+	// HandedOver says the work answering ref was handed to delegation id: its steps, its
+	// answer, and the outcome of the work follow under ref. turnEnded is a delegation resumed
+	// after a restart, whose turn has long ended: there is no turn's outcome still to come.
+	// Saying it again is nothing.
+	HandedOver(ctx context.Context, ref, id string, turnEnded bool)
+	// HandoverEnded says delegation id no longer answers under ref: it answered, it ended, or
+	// a follow-up took it to another message. failed is whether its work under ref failed.
+	// Once no delegation answers under ref, whatever ref still shows as in flight is ended.
+	// Nothing, for a delegation not handed over there.
+	HandoverEnded(ctx context.Context, ref, id string, failed bool)
 }
 
 // Source is one place conversations happen. Steps 20 and 21 implement this same interface

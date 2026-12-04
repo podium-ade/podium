@@ -157,7 +157,10 @@ type Source struct {
 	// sessions is each thread's agent session as this source last set it, by
 	// channel/thread, guarded by stepsMu. sessionsOff is set once Slack refuses sessions
 	// (an app not declared as an agent); the "is thinking…" status is used instead.
-	sessions    map[string]threadSession
+	sessions map[string]threadSession
+	// handovers is the work under each ref that a turn handed to a delegated task
+	// (handover.go), guarded by stepsMu.
+	handovers   map[string]*handover
 	sessionsOff atomic.Bool
 	// stopWarned is set once the missing-subscription warning has been logged.
 	stopWarned atomic.Bool
@@ -792,6 +795,16 @@ func (s *Source) Post(ctx context.Context, ref string, out conductor.Outbound) (
 	if out.Text == conductor.Placeholder {
 		return "", nil
 	}
+	// The ⏳ and the steps message already say the work is going on, and who is doing it
+	// is the conductor's business, not the thread's (handover.go).
+	if out.Handoff {
+		return "", nil
+	}
+	// The turn handed the work to a task, whose answer is the answer: what the turn says
+	// about handing it over is left unsaid, and the steps stay open for the task.
+	if out.Type == conductor.OutFinal && turnsOwn(out) && s.handedOver(ref) {
+		return "", nil
+	}
 	// A progress line is a step in the turn's steps message (steps.go), not a message of
 	// its own. No id is returned, so the conductor never addresses an edit to it.
 	if out.Type == conductor.OutProgress {
@@ -968,6 +981,15 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 		return fmt.Errorf("slack: %q is not a reaction", kind)
 	}
 	if kind != conductor.ReactionWorking {
+		// A turn that handed its work to a task is not done until the task answers: the
+		// steps stay open, the ⏳ stays, and the outcome is shown then (handover.go).
+		hold, failed := s.holdOutcome(ref)
+		if hold {
+			return nil
+		}
+		if failed && kind == conductor.ReactionDone {
+			kind, add = conductor.ReactionFailed, emojiFailed
+		}
 		// The turn is over: its steps, if it had any, say how long it took, and once the
 		// outcome is showing, nothing is thinking any more.
 		s.endSteps(ctx, ref, kind == conductor.ReactionFailed, true)

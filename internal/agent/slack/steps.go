@@ -135,7 +135,6 @@ var workKinds = map[string]workKind{
 	"Listing":             {key: "list", one: "listed 1 directory", many: "listed %d directories"},
 	"Fetching":            {key: "fetch", one: "fetched 1 page", many: "fetched %d pages"},
 	"Delegating":          {key: "delegate", one: "delegated 1 task", many: "delegated %d tasks"},
-	"Delegating to":       {key: "delegate", one: "delegated 1 task", many: "delegated %d tasks"},
 	"Loading skill":       {key: "skill", one: "loaded 1 skill", many: "loaded %d skills"},
 	conductor.VerbBrowser: {key: "browser", one: "took 1 browser action", many: "took %d browser actions"},
 }
