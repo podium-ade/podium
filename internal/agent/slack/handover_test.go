@@ -47,12 +47,14 @@ func reactions(t *testing.T, f *fakeSlack) []string {
 
 // The whole of "do X": the turn works, hands the work to a task and ends; the task works and
 // answers. The thread shows one steps message, which the task's steps fill, and one answer —
-// nothing of the hand-over — and the question stays ⏳ until the answer is in.
+// nothing of the hand-over — and the question stays ⏳ until the answer is in. The reactions
+// are a workspace without agent sessions; with them, the session stays processing instead
+// (TestAHandedOverTurnKeepsItsSessionWorkingForTheTask).
 func TestAHandedOverTurnKeepsOneStepsMessageForTheTask(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.2"}`)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 	ctx := t.Context()
 
 	require.NoError(t, s.React(ctx, stepsRef, conductor.ReactionWorking))
@@ -101,7 +103,7 @@ func TestAHandedOverTurnKeepsOneStepsMessageForTheTask(t *testing.T) {
 // said, and its outcome is shown when it ends.
 func TestATurnWhoseDelegationDidNotStartSaysWhy(t *testing.T) {
 	f := newFakeSlack(t)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 	ctx := t.Context()
 
 	_, err := s.Post(ctx, stepsRef, conductor.Outbound{Type: conductor.OutFinal, Text: "The `coder` task could not start: no node."})
@@ -117,7 +119,7 @@ func TestATurnWhoseDelegationDidNotStartSaysWhy(t *testing.T) {
 func TestAHandedOverTaskThatFailsSaysSo(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 	ctx := t.Context()
 
 	activity(t, s, stepsRef, toolDoc("read", "filePath", "README.md"))
@@ -139,7 +141,7 @@ func TestATaskThatAnswersBeforeItsTurnEnds(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.2"}`)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 	ctx := t.Context()
 
 	activity(t, s, stepsRef, toolDoc("read", "filePath", "README.md"))
@@ -160,6 +162,28 @@ func TestATaskThatAnswersBeforeItsTurnEnds(t *testing.T) {
 	s.stepsMu.Unlock()
 }
 
+// With agent sessions, the work handed over is shown working by the session: it stays
+// processing while the task works and ends with the task's answer, and nothing goes on the
+// question.
+func TestAHandedOverTurnKeepsItsSessionWorkingForTheTask(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
+	s := testSource(t, f)
+	ctx := t.Context()
+
+	require.NoError(t, s.React(ctx, stepsRef, conductor.ReactionWorking))
+	s.HandedOver(ctx, stepsRef, "dlg_1", false)
+	require.NoError(t, s.React(ctx, stepsRef, conductor.ReactionDone))
+	assert.Equal(t, []string{"processing"}, sessionStatuses(t, f), "not over while the task works")
+
+	_, err := s.Post(ctx, stepsRef, taskSays(conductor.OutFinal, "Done: X is in."))
+	require.NoError(t, err)
+	s.HandoverEnded(ctx, stepsRef, "dlg_1", false)
+
+	assert.Equal(t, []string{"processing", "active"}, sessionStatuses(t, f))
+	assert.Empty(t, reactions(t, f), "the session said it was working, and the answer says how it went")
+}
+
 // A task moved to a follow-up leaves the first question finished: its steps end and its
 // outcome, held while the task worked, is shown. The follow-up gets the task from there.
 func TestATaskMovedToAFollowUpFinishesTheFirstQuestion(t *testing.T) {
@@ -167,7 +191,7 @@ func TestATaskMovedToAFollowUpFinishesTheFirstQuestion(t *testing.T) {
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.1"}`)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.2"}`)
 	f.reply("chat.postMessage", `{"ok":true,"channel":"C1","ts":"200.3"}`)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 	ctx := t.Context()
 	followUp := Ref("C1", "100.1", "100.12")
 
@@ -207,7 +231,7 @@ func TestAnUnknownHandoverEndIsNothing(t *testing.T) {
 // replaced ends failed, and the replacement that answered is what the question got.
 func TestTheLastDelegationToEndDecidesTheOutcome(t *testing.T) {
 	f := newFakeSlack(t)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 	ctx := t.Context()
 
 	s.HandedOver(ctx, stepsRef, "dlg_1", false)

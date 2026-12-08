@@ -238,8 +238,9 @@ SAML is not implemented.
     email of whoever wrote the prompt — each prompt, not only the one that opened the session —
     when Linear says they are an active, full member of the app's workspace (not a guest, not
     an app). The conductor keeps that email only when it is a login that has signed in to
-    Podium, on a `PODIUM_ALLOWED_DOMAINS` domain when that is set. Anybody else gets 🚫 in Slack
-    or a plain-words error in the Linear session ("sign in to Podium with the same email"), and
+    Podium, on a `PODIUM_ALLOWED_DOMAINS` domain when that is set. Anybody else gets a note only
+    they see in Slack, or a plain-words error in the Linear session ("sign in to Podium with the
+    same email"), and
     nothing runs; the message is the same whichever check they failed — unless an admin set
     *Settings → Identity* to answer them, when they run as nobody: any playbook in Slack, or in
     Linear either any playbook or ("delegated issues only") just the delegation itself, worded
