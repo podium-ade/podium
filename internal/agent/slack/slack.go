@@ -57,17 +57,39 @@ const writeRate = 1
 // because the point is to stop reads waiting on writes, not to run at the ceiling.
 const readRate = 10
 
-// The reaction names the three turn states show as. Since Slack posts no placeholder, the
-// running one is the ONLY thing that says work has started, so it says it in the shape a
-// reader already knows from the progress prefix: ⏳ while it runs, ✅ when it worked, ❌
-// when it did not.
+// The reaction names a turn's states show as, where the workspace has no agent sessions. A
+// session is Slack's own "working" beside the thread, with its Stop, and the steps message and
+// the answer say the rest, so a workspace that has them gets no reactions at all. One without
+// them has nothing else that says a message was heard before the first step, so there the
+// states are reactions: ⏳ while it runs, ✅ when it worked, ❌ when it did not.
 const (
 	emojiWorking = "hourglass_flowing_sand"
 	emojiDone    = "white_check_mark"
 	emojiFailed  = "x"
-	// emojiRefused is "I will not act on this": the speaker is not in Podium.
+	// emojiRefused is "I will not act on this": the speaker is not in Podium. It is what they
+	// see only when the note saying so privately could not be sent (refusedText).
 	emojiRefused = "no_entry_sign"
 )
+
+// refusedText is what somebody who is not in Podium is told, privately, when they mention the
+// bot. It is Linear's refusal (linear.refusedText), with Slack's name in it and the app's own
+// name for Podium: app is what the bot is called in this workspace, the name they just
+// mentioned.
+func refusedText(app string) string {
+	return "I can only work for people who are signed in to " + app + ". Sign in to " + app +
+		" with the same email address you use in Slack, then ask me again."
+}
+
+// appName is the bot's display name in this workspace, or "Podium" when Slack will not say.
+func (s *Source) appName(ctx context.Context) string {
+	if s.botUserID == "" {
+		return "Podium"
+	}
+	if name := s.displayName(ctx, s.botUserID); name != "" && name != s.botUserID {
+		return name
+	}
+	return "Podium"
+}
 
 // Options configures the source.
 type Options struct {
@@ -160,8 +182,14 @@ type Source struct {
 	sessions map[string]threadSession
 	// handovers is the work under each ref that a turn handed to a delegated task
 	// (handover.go), guarded by stepsMu.
-	handovers   map[string]*handover
+	handovers map[string]*handover
+	// reacting is every ref whose turn shows its state as reactions because no session showed
+	// it, and since when, guarded by stepsMu: its outcome takes the ⏳ off (outcomeShown).
+	reacting    map[string]time.Time
 	sessionsOff atomic.Bool
+	// sessionsOn is set once Slack has accepted a session in this process: the workspace does
+	// them. Before that, and before any refusal, which it is is not known.
+	sessionsOn atomic.Bool
 	// stopWarned is set once the missing-subscription warning has been logged.
 	stopWarned atomic.Bool
 	// stop is what a Stop in Slack calls (SetStopper).
@@ -940,18 +968,18 @@ func (s *Source) Attach(ctx context.Context, ref string, file conductor.Attachme
 	return nil
 }
 
-// React shows a turn's state on the message that started it, so a thread shows one state
-// rather than a history of them. "Already reacted" and "no reaction" are both fine
-// outcomes and not errors.
+// React shows a turn's state. Where the workspace does agent sessions that is the session's
+// alone (session.go): Slack's own "working" with its Stop while the turn runs, then the steps
+// message and the answer; nothing goes on the message. Where it does not, the state is a
+// reaction on the message that started the turn: ⏳, then ✅ or ❌. "Already reacted" and "no
+// reaction" are both fine outcomes and not errors.
 //
 // Only the running mark is ever removed, and only by the outcome that replaces it. A turn's
 // reactions go on the message that TRIGGERED it — a message a human has just sent, which is
 // a different message every turn — so nothing of this bot's can already be on it, and the state machine
-// is only ever working → done | failed. Removing the two emoji it was not setting on every
-// call meant three requests a turn that Slack answered "no_reaction" to, two of them ahead
-// of the working mark, where somebody is waiting to see that they were heard.
+// is only ever working → done | failed.
 func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction) error {
-	channel, _, trigger, err := ParseRef(ref)
+	channel, thread, trigger, err := ParseRef(ref)
 	if err != nil {
 		return err
 	}
@@ -959,19 +987,14 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 	var add string
 	switch kind {
 	case conductor.ReactionWorking:
-		add = emojiWorking
+		return s.working(ctx, ref, item)
 	case conductor.ReactionDone:
 		add = emojiDone
 	case conductor.ReactionFailed:
 		add = emojiFailed
 	case conductor.ReactionRefused:
 		// Nothing ran, so there is no working reaction to take off.
-		if _, err := s.write(ctx, func() (string, error) {
-			return "", s.api.AddReactionContext(ctx, emojiRefused, item)
-		}); err != nil && !isBenignReactionError(err) {
-			return fmt.Errorf("slack: react %s on %s: %w", emojiRefused, trigger, err)
-		}
-		return nil
+		return s.refuse(ctx, channel, thread, trigger, item)
 	case conductor.ReactionAwaiting:
 		// The question is in the thread; keep the working emoji so the mention still
 		// looks in-flight rather than done. The session waits on the person.
@@ -980,45 +1003,176 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 	default:
 		return fmt.Errorf("slack: %q is not a reaction", kind)
 	}
-	if kind != conductor.ReactionWorking {
-		// A turn that handed its work to a task is not done until the task answers: the
-		// steps stay open, the ⏳ stays, and the outcome is shown then (handover.go).
-		hold, failed := s.holdOutcome(ref)
-		if hold {
-			return nil
+	// A turn that handed its work to a task is not done until the task answers: the steps
+	// stay open, the session (or the ⏳) stays, and the outcome is shown then (handover.go).
+	hold, failed := s.holdOutcome(ref)
+	if hold {
+		return nil
+	}
+	if failed && kind == conductor.ReactionDone {
+		kind, add = conductor.ReactionFailed, emojiFailed
+	}
+	s.endSteps(ctx, ref, kind == conductor.ReactionFailed, true)
+	defer func() {
+		if !s.setSession(ctx, ref, sessionActive) {
+			s.thinking(ctx, ref, false)
 		}
-		if failed && kind == conductor.ReactionDone {
-			kind, add = conductor.ReactionFailed, emojiFailed
-		}
-		// The turn is over: its steps, if it had any, say how long it took, and once the
-		// outcome is showing, nothing is thinking any more.
-		s.endSteps(ctx, ref, kind == conductor.ReactionFailed, true)
-		defer func() {
-			if !s.setSession(ctx, ref, sessionActive) {
-				s.thinking(ctx, ref, false)
-			}
-		}()
-		if _, err := s.write(ctx, func() (string, error) {
-			return "", s.api.RemoveReactionContext(ctx, emojiWorking, item)
-		}); err != nil && !isBenignReactionError(err) {
-			s.logger.DebugContext(ctx, "removing the working reaction failed",
-				"emoji", emojiWorking, "error", err)
-		}
+	}()
+	shown := s.outcomeShown(ref)
+	if shown == outcomeSession {
+		// Slack's session said it was working, and the answer says how it went.
+		return nil
+	}
+	if _, err := s.write(ctx, func() (string, error) {
+		return "", s.api.RemoveReactionContext(ctx, emojiWorking, item)
+	}); err != nil && !isBenignReactionError(err) {
+		s.logger.DebugContext(ctx, "removing the working reaction failed",
+			"emoji", emojiWorking, "error", err)
+	}
+	if shown == outcomeClear {
+		return nil
 	}
 	if _, err := s.write(ctx, func() (string, error) {
 		return "", s.api.AddReactionContext(ctx, add, item)
 	}); err != nil && !isBenignReactionError(err) {
 		return fmt.Errorf("slack: react %s on %s: %w", add, trigger, err)
 	}
-	if kind == conductor.ReactionWorking {
-		// After the ⏳, which is the one thing that says somebody was heard. A processing
-		// session is what puts Slack's Stop beside the thread (session.go); a workspace
-		// without sessions gets the older "is thinking…" status.
-		if !s.setSession(ctx, ref, sessionProcessing) {
-			s.thinking(ctx, ref, true)
-		}
+	return nil
+}
+
+// working says a turn has started. A processing session is what puts Slack's "working" and
+// its Stop beside the thread, and where it holds, that is all: ⏳ on the message would say the
+// same thing twice. A workspace without sessions, or a session that failed to start, gets the
+// ⏳ — the one thing there that says somebody was heard — and, without sessions, the older
+// "is thinking…" status.
+func (s *Source) working(ctx context.Context, ref string, item slack.ItemRef) error {
+	got := s.moveSession(ctx, ref, sessionProcessing)
+	if got == sessionShown {
+		return nil
+	}
+	s.markReacted(ref)
+	if _, err := s.write(ctx, func() (string, error) {
+		return "", s.api.AddReactionContext(ctx, emojiWorking, item)
+	}); err != nil && !isBenignReactionError(err) {
+		return fmt.Errorf("slack: react %s on %s: %w", emojiWorking, item.Timestamp, err)
+	}
+	if got == sessionsUnavailable {
+		s.thinking(ctx, ref, true)
 	}
 	return nil
+}
+
+// markReacted notes that ref's turn shows its state as reactions, so its outcome replaces the
+// ⏳ rather than leaving it there for good.
+func (s *Source) markReacted(ref string) {
+	now := time.Now()
+	s.stepsMu.Lock()
+	defer s.stepsMu.Unlock()
+	for key, at := range s.reacting {
+		if now.Sub(at) > stepsTTL {
+			delete(s.reacting, key)
+		}
+	}
+	if s.reacting == nil {
+		s.reacting = map[string]time.Time{}
+	}
+	s.reacting[ref] = now
+}
+
+// outcome is how a turn's end shows on the message that started it.
+type outcome int
+
+const (
+	// outcomeSession is nothing on the message: Slack's session showed the turn working.
+	outcomeSession outcome = iota
+	// outcomeClear takes the ⏳ off and adds nothing: the turn may have had one, but the
+	// workspace does sessions, where an outcome is not a reaction.
+	outcomeClear
+	// outcomeReact replaces the ⏳ with ✅ or ❌: the turn's state is reactions.
+	outcomeReact
+)
+
+// outcomeShown reports, once, how ref's turn shows its end. A turn that put ⏳ on its message,
+// or that ran where sessions are refused, replaces it. A turn whose session this process
+// started shows nothing.
+//
+// A turn this process never saw start has neither: one recovered after a restart, which is
+// finished without being started again. The process before may have put ⏳ on it — every
+// turn got one before sessions replaced them, and a turn whose session failed to start still
+// does — so its ⏳ always comes off; taking off one that is not there is "no_reaction". Its
+// ✅ or ❌ follows only while this process does not know the workspace does sessions:
+// sessionsOff starts false and is only set by a new turn's refused session, so waiting for it
+// would leave a workspace without sessions with a ⏳ and no outcome. Where that guesses wrong,
+// a workspace with sessions gets a ✅ or ❌ it did not need.
+func (s *Source) outcomeShown(ref string) outcome {
+	s.stepsMu.Lock()
+	_, marked := s.reacting[ref]
+	delete(s.reacting, ref)
+	known := false
+	if channel, thread, _, err := ParseRef(ref); err == nil {
+		_, known = s.sessions[channel+"/"+thread]
+	}
+	s.stepsMu.Unlock()
+	switch {
+	case marked || s.sessionsOff.Load():
+		return outcomeReact
+	case known:
+		return outcomeSession
+	case s.sessionsOn.Load():
+		return outcomeClear
+	default:
+		return outcomeReact
+	}
+}
+
+// refuse tells somebody who is not in Podium, privately, that their mention will not be acted
+// on: a note only they see, where they asked. Where that cannot be sent — the message or its
+// author cannot be read back — the 🚫 on their message says it instead.
+func (s *Source) refuse(ctx context.Context, channel, thread, trigger string, item slack.ItemRef) error {
+	if user := s.authorOf(ctx, channel, thread, trigger); user != "" {
+		opts := []slack.MsgOption{slack.MsgOptionText(refusedText(s.appName(ctx)), false)}
+		if thread != trigger {
+			// Said in a thread: the note goes where they are reading. A mention at the top of a
+			// channel is answered in the channel, not in a thread of its own.
+			opts = append(opts, slack.MsgOptionTS(thread))
+		}
+		_, err := s.write(ctx, func() (string, error) {
+			return s.api.PostEphemeralContext(ctx, channel, user, opts...)
+		})
+		if err == nil {
+			return nil
+		}
+		s.logger.InfoContext(ctx, "telling somebody privately that they are not in podium failed; reacting instead",
+			"channel", channel, "error", err)
+	}
+	if _, err := s.write(ctx, func() (string, error) {
+		return "", s.api.AddReactionContext(ctx, emojiRefused, item)
+	}); err != nil && !isBenignReactionError(err) {
+		return fmt.Errorf("slack: react %s on %s: %w", emojiRefused, trigger, err)
+	}
+	return nil
+}
+
+// authorOf is the Slack user who wrote the message trigger in thread, or "" when it cannot be
+// read back. A refusal is rare, so it is asked for rather than remembered for every message.
+func (s *Source) authorOf(ctx context.Context, channel, thread, trigger string) string {
+	params := &slack.GetConversationRepliesParameters{
+		ChannelID: channel, Timestamp: thread, Oldest: trigger, Latest: trigger, Inclusive: true, Limit: 2,
+	}
+	msgs, _, _, err := s.readPage(ctx, func() ([]slack.Message, bool, string, error) {
+		return s.api.GetConversationRepliesContext(ctx, params)
+	})
+	if err != nil {
+		s.logger.DebugContext(ctx, "reading a refused message's author failed", "channel", channel, "error", err)
+		return ""
+	}
+	for _, m := range msgs {
+		// The thread's opening message comes back whatever the bounds, so match the one asked for.
+		if m.Timestamp == trigger && m.BotID == "" {
+			return m.User
+		}
+	}
+	return ""
 }
 
 // isBenignReactionError reports whether Slack refused a reaction change because the world

@@ -744,7 +744,13 @@ func (f *fakeSlack) form(t *testing.T, method string, n int) url.Values {
 		}
 		seen++
 	}
-	t.Fatalf("no call %d to %s; calls were %v", n, method, f.methods())
+	all := make([]string, 0, len(f.calls))
+	for _, c := range f.calls {
+		all = append(all, c.method)
+	}
+	// Not f.methods(): f.mu is held here, and asking for it again would hang the test
+	// instead of failing it.
+	t.Fatalf("no call %d to %s; calls were %v", n, method, all)
 	return nil
 }
 
@@ -772,9 +778,18 @@ func testSource(t *testing.T, f *fakeSlack) *Source {
 	return s
 }
 
-// Starting work is a ⏳ on the trigger and nothing posted. The conductor still offers the
-// "working…" placeholder (every source sees the same Post); Slack drops it.
-func TestStartingWorkReactsAndPostsNoPlaceholder(t *testing.T) {
+// withoutSessions is a workspace whose Slack app is not declared as an agent: Slack refuses
+// agent sessions there, and a turn's state shows as reactions on the message that started it.
+func withoutSessions(s *Source) *Source {
+	s.sessionsOff.Store(true)
+	return s
+}
+
+// Starting work where the workspace does agent sessions is the thread's processing session:
+// Slack's own "working", with its Stop. Nothing is posted — the conductor still offers the
+// "working…" placeholder (every source sees the same Post); Slack drops it — and nothing goes
+// on the message, which would say the same thing twice.
+func TestStartingWorkIsTheSessionAndNothingElse(t *testing.T) {
 	f := newFakeSlack(t)
 	s := testSource(t, f)
 
@@ -784,37 +799,98 @@ func TestStartingWorkReactsAndPostsNoPlaceholder(t *testing.T) {
 	assert.Empty(t, id)
 	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.1"), conductor.ReactionWorking))
 
-	assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus"}, f.methods(),
-		"the ⏳ and the thread's processing session, and no message")
-	assert.Equal(t, emojiWorking, f.form(t, "reactions.add", 0).Get("name"))
-	assert.Equal(t, "100.1", f.form(t, "reactions.add", 0).Get("timestamp"))
+	assert.Equal(t, []string{"agents.sessions.setStatus"}, f.methods(),
+		"the thread's processing session, and no message or reaction")
 }
 
-// The three emoji, pinned by name. They are the whole of what a reader sees about a turn's
-// state — Slack posts no placeholder, so the running mark is the ONLY thing that says work
-// has started — and the assertions above are symbolic, so nothing else would notice if one
-// of them changed.
-func TestTheThreeStatesAreHourglassCheckAndCross(t *testing.T) {
-	assert.Equal(t, "hourglass_flowing_sand", emojiWorking, "running: ⏳")
-	assert.Equal(t, "white_check_mark", emojiDone, "succeeded: ✅")
-	assert.Equal(t, "x", emojiFailed, "failed: ❌")
+// A turn that ends where the session showed it working ends the session, and that is all:
+// the steps message and the answer say how it went.
+func TestAnOutcomeTheSessionShowedAddsNoReaction(t *testing.T) {
+	for _, kind := range []conductor.Reaction{conductor.ReactionDone, conductor.ReactionFailed} {
+		t.Run(string(kind), func(t *testing.T) {
+			f := newFakeSlack(t)
+			s := testSource(t, f)
+
+			require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionWorking))
+			require.NoError(t, s.React(t.Context(), stepsRef, kind))
+
+			assert.Equal(t, []string{"agents.sessions.setStatus", "agents.sessions.setStatus"}, f.methods())
+			assert.Equal(t, []string{"processing", "active"}, sessionStatuses(t, f))
+		})
+	}
 }
 
-// The working mark is the first thing a turn does and it ADDS ONLY. The trigger is a
-// message a human has just sent, so there is nothing of the bot's on it to remove, and the
-// two removals this used to send were a second each of silence in front of the working mark.
-func TestReactWorkingOnlyAdds(t *testing.T) {
+// Where Slack refuses sessions, ⏳ is the one thing that says somebody was heard, so the
+// first turn there asks for a session, is refused, and reacts; every turn after that only
+// reacts.
+func TestStartingWorkWithoutSessionsIsAnHourglass(t *testing.T) {
 	f := newFakeSlack(t)
+	f.reply("agents.sessions.setStatus", `{"ok":false,"error":"feature_disabled"}`)
 	s := testSource(t, f)
 
 	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.1"), conductor.ReactionWorking))
+	require.NoError(t, s.React(t.Context(), Ref("C1", "300.1", "300.1"), conductor.ReactionWorking))
 
-	assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus"}, f.methods(),
-		"the ⏳ first; the session is after it")
+	assert.Equal(t, []string{"agents.sessions.setStatus", "reactions.add", "assistant.threads.setStatus",
+		"reactions.add", "assistant.threads.setStatus"}, f.methods())
 	form := f.form(t, "reactions.add", 0)
 	assert.Equal(t, emojiWorking, form.Get("name"))
 	assert.Equal(t, "C1", form.Get("channel"))
 	assert.Equal(t, "100.1", form.Get("timestamp"))
+}
+
+// A session that failed to start, in a workspace that does them, shows nothing, so that turn
+// falls back to the ⏳ and its outcome replaces it. Slack is asked again at the next turn.
+func TestASessionThatFailedToStartFallsBackToTheHourglass(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("agents.sessions.setStatus", `{"ok":false,"error":"internal_error"}`)
+	s := testSource(t, f)
+
+	require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionWorking))
+	require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
+	require.NoError(t, s.React(t.Context(), Ref("C1", "300.1", "300.1"), conductor.ReactionWorking))
+
+	assert.Equal(t, []string{"+hourglass_flowing_sand", "-hourglass_flowing_sand", "+white_check_mark"}, reactions(t, f))
+	assert.NotContains(t, f.methods(), "assistant.threads.setStatus", "the workspace does sessions")
+	assert.Equal(t, "processing", f.form(t, "agents.sessions.setStatus", 2).Get("status"),
+		"the next turn asks for a session again")
+}
+
+// A turn recovered after a restart is finished without being started again, and the process
+// before may have put ⏳ on it — every turn got one before sessions replaced them. So its ⏳
+// always comes off. While nothing in the new process has learned whether the workspace does
+// sessions, ✅ or ❌ replaces it; once Slack has accepted a session, nothing does.
+func TestARecoveredTurnsOutcomeReplacesItsHourglass(t *testing.T) {
+	t.Run("not yet known", func(t *testing.T) {
+		f := newFakeSlack(t)
+		f.reply("agents.sessions.setStatus", `{"ok":false,"error":"feature_disabled"}`)
+		s := testSource(t, f)
+
+		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
+
+		assert.Equal(t, []string{"-hourglass_flowing_sand", "+white_check_mark"}, reactions(t, f))
+		assert.Equal(t, "100.9", f.form(t, "reactions.add", 0).Get("timestamp"))
+	})
+	t.Run("sessions known", func(t *testing.T) {
+		f := newFakeSlack(t)
+		s := testSource(t, f)
+
+		require.NoError(t, s.React(t.Context(), Ref("C1", "300.1", "300.1"), conductor.ReactionWorking))
+		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
+
+		assert.Equal(t, []string{"-hourglass_flowing_sand"}, reactions(t, f),
+			"the old process's ⏳ comes off, and no outcome is added where sessions say it")
+		assert.Equal(t, "100.9", f.form(t, "reactions.remove", 0).Get("timestamp"))
+	})
+}
+
+// The three emoji, pinned by name. Where there are no agent sessions they are the whole of
+// what a reader sees about a turn's state before its answer, and the assertions around them
+// are symbolic, so nothing else would notice if one of them changed.
+func TestTheThreeStatesAreHourglassCheckAndCross(t *testing.T) {
+	assert.Equal(t, "hourglass_flowing_sand", emojiWorking, "running: ⏳")
+	assert.Equal(t, "white_check_mark", emojiDone, "succeeded: ✅")
+	assert.Equal(t, "x", emojiFailed, "failed: ❌")
 }
 
 // An outcome replaces the working mark, so it removes exactly that one and adds its own.
@@ -829,7 +905,7 @@ func TestReactOutcomeReplacesTheWorkingMark(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeSlack(t)
-			s := testSource(t, f)
+			s := withoutSessions(testSource(t, f))
 
 			require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.1"), tc.kind))
 
@@ -843,7 +919,7 @@ func TestReactOutcomeReplacesTheWorkingMark(t *testing.T) {
 // The reaction goes on the message that TRIGGERED the turn, not on the thread it replies in.
 func TestReactMarksTheTriggerNotTheThread(t *testing.T) {
 	f := newFakeSlack(t)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 
 	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.9"), conductor.ReactionWorking))
 
@@ -864,7 +940,7 @@ func TestReactToleratesSlackSayingItIsAlreadyDone(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("reactions.remove", `{"ok":false,"error":"no_reaction"}`)
 	f.reply("reactions.add", `{"ok":false,"error":"already_reacted"}`)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 
 	assert.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.1"), conductor.ReactionDone))
 }
@@ -873,11 +949,90 @@ func TestReactToleratesSlackSayingItIsAlreadyDone(t *testing.T) {
 func TestReactReportsARealFailure(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("reactions.add", `{"ok":false,"error":"channel_not_found"}`)
-	s := testSource(t, f)
+	s := withoutSessions(testSource(t, f))
 
 	require.ErrorContains(t,
 		s.React(t.Context(), Ref("C1", "100.1", "100.1"), conductor.ReactionWorking),
 		"channel_not_found")
+}
+
+// threadReplies is conversations.replies answering with the thread's opening message, which
+// Slack returns whatever the bounds, and the reply asked for.
+const threadReplies = `{"ok":true,"has_more":false,"messages":[` +
+	`{"type":"message","ts":"100.1","user":"UOPENER","text":"the question"},` +
+	`{"type":"message","ts":"100.9","user":"UOUTSIDER","text":"<@UBOT> do this"}]}`
+
+// Somebody who is not in Podium is told so privately, in the thread they asked in, and
+// nothing goes on their message for the channel to see. The note calls Podium by the name
+// they just mentioned: the app's display name in their workspace.
+func TestARefusalIsToldPrivatelyWhereItWasAsked(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("conversations.replies", threadReplies)
+	f.reply("users.info", `{"ok":true,"user":{"id":"UBOT","name":"podium","real_name":"Ada","is_bot":true}}`)
+	s := testSource(t, f)
+
+	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.9"), conductor.ReactionRefused))
+
+	assert.Equal(t, []string{"conversations.replies", "users.info", "chat.postEphemeral"}, f.methods())
+	assert.Equal(t, "UBOT", f.form(t, "users.info", 0).Get("user"))
+	read := f.form(t, "conversations.replies", 0)
+	assert.Equal(t, "100.1", read.Get("ts"))
+	assert.Equal(t, "100.9", read.Get("oldest"))
+	assert.Equal(t, "100.9", read.Get("latest"))
+	note := f.form(t, "chat.postEphemeral", 0)
+	assert.Equal(t, "C1", note.Get("channel"))
+	assert.Equal(t, "UOUTSIDER", note.Get("user"), "the person who asked, not whoever opened the thread")
+	assert.Equal(t, "100.1", note.Get("thread_ts"))
+	assert.Equal(t, "I can only work for people who are signed in to Ada. Sign in to Ada with the "+
+		"same email address you use in Slack, then ask me again.", note.Get("text"))
+}
+
+// A mention at the top of a channel is told so in the channel, not in a thread of its own.
+func TestARefusalAtTheTopOfAChannelIsToldInTheChannel(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("conversations.replies", `{"ok":true,"has_more":false,"messages":[`+
+		`{"type":"message","ts":"100.5","user":"UOUTSIDER","text":"<@UBOT> do this"}]}`)
+	s := testSource(t, f)
+
+	require.NoError(t, s.React(t.Context(), Ref("C1", "100.5", "100.5"), conductor.ReactionRefused))
+
+	note := f.form(t, "chat.postEphemeral", 0)
+	assert.Equal(t, "UOUTSIDER", note.Get("user"))
+	assert.Empty(t, note.Get("thread_ts"))
+	assert.Equal(t, refusedText("Podium"), note.Get("text"),
+		"Podium by its own name when Slack does not say what the app is called")
+}
+
+// When the note cannot be sent — the message cannot be read back, or Slack will not deliver
+// it — the 🚫 on the message says it instead, so a refusal is never silence.
+func TestARefusalThatCannotBeToldPrivatelyIsANoEntrySign(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		queue func(*fakeSlack)
+	}{
+		{"unreadable", func(f *fakeSlack) {
+			f.reply("conversations.replies", `{"ok":false,"error":"missing_scope"}`)
+		}},
+		{"gone", func(f *fakeSlack) {
+			f.reply("conversations.replies", `{"ok":true,"has_more":false,"messages":[`+
+				`{"type":"message","ts":"100.1","user":"UOPENER","text":"the question"}]}`)
+		}},
+		{"undelivered", func(f *fakeSlack) {
+			f.reply("conversations.replies", threadReplies)
+			f.reply("chat.postEphemeral", `{"ok":false,"error":"user_not_in_channel"}`)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeSlack(t)
+			tc.queue(f)
+			s := testSource(t, f)
+
+			require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.9"), conductor.ReactionRefused))
+
+			assert.Equal(t, []string{"+no_entry_sign"}, reactions(t, f))
+			assert.Equal(t, "100.9", f.form(t, "reactions.add", 0).Get("timestamp"))
+		})
+	}
 }
 
 func TestPostRepliesInTheThread(t *testing.T) {

@@ -70,17 +70,17 @@ somebody speaks with no host runtime to answer, or the Linear poller finds a tic
                                               session the linear: true playbook
   ↓  UpsertSession                            by source key — one thread, one session, one playbook;
                                               a Linear session runs a /playbook for that turn alone
-  ↓  React ⏳                                 before any work starts. Linear moves an assigned or
+  ↓  React "working"                          before any work starts. Linear moves an assigned or
                                               delegated issue to started
   ↓  post "👀 working…"                       a polled issue's working comment, or a thought in an
-                                              agent session. Slack skips it: ⏳ is the ack
+                                              agent session. Slack skips it: its agent session (or ⏳) is the ack
   ↓  FetchTranscript                          the thread so far
   ↓  brief                                    base64 JSON on PODIUM_AGENT_TURN, capped at 96 KiB
   ↓  CreateTask                               image + brief + the playbook's secrets + the model key
   ↓  StreamTaskEvents                         relay every `message` event, exactly once; a Linear
                                               agent session is also shown the turn's tool calls
   ↓  GetTask                                  the terminal status decides what is said last
-  ↓  FinishTurn  +  React ✅ or ❌
+  ↓  FinishTurn  +  React "done" or "failed"
 ```
 
 Everything below the brief is the same code in both cases: one function builds every brief there
@@ -339,7 +339,7 @@ The rules that matter:
   when a turn's work went to a task and when the task answered. Slack uses it so a thread
   reads question → one steps message → one answer: the turn's steps message stays open for
   the task's steps, the turn's own words about handing over and the "Working on this in a …
-  task" line are not said, and ✅/❌ waits for the task's answer. The card ends "Worked for 42s · 3 steps", counting its
+  task" line are not said, and the outcome — the session ending, or ✅/❌ — waits for the task's answer. The card ends "Worked for 42s · 3 steps", counting its
   condensed cards (folded ones included), not every tool call. Podium's delegation tools are
   never steps (`DescribeActivity`). The web chat keeps all of it.
 
@@ -694,7 +694,7 @@ and a test fails if one is read and missing from that file.
 | `PODIUM_AGENT_PROFILE_DIR` | no | `/etc/podium/agent` | `profile.yaml`, `playbooks/`, `prompts/`. In compose this is the path inside the container; bind your own tree with `PODIUM_AGENT_PROFILE_HOST` |
 | `PODIUM_AGENT_SKILLS_DIR` | no | — (`/etc/podium/skills` in compose) | one directory per Agent Skill, each with a `SKILL.md`. Bind your own tree with `PODIUM_AGENT_SKILLS_HOST` |
 | `PODIUM_AGENT_HOST_RUNTIME` | for the assistant | `/opt/podium-agent/dist/main.js` in the image; none for a bare binary | the built runtime's entrypoint on THIS host (`agent/runtime/dist/main.js` in a checkout). Set it, with the runner below, and every CONVERSATION — a web chat, a Slack thread, a pull request and a Linear @mention alike — is answered by the assistant in this process instead of by a playbook in a container (a Linear issue delegated to Podium still runs its playbook); set it to the EMPTY STRING and every turn is a task again. The `podium-agent` image builds `FROM` the runtime image and ships this and the runner already set, so host turns are on by default there — that is what lets a container deployment infer a playbook rather than refuse the thread. Read [`security.md`](security.md) first: the assistant has no container around it |
-| `PODIUM_AGENT_HOST_MAX_TURNS` | no | 4 | how many turns this host answers at once. A host turn is a `node` process on the conductor's own machine, and with Slack threads answered here it is a channel's traffic that decides how many conversations exist. Beyond the cap a conversation waits its turn — a Slack thread sits on its ⏳ for longer, a web chat on its `👀 working…` — and `podium_agent_host_turns_queued_total` counts how often that happens |
+| `PODIUM_AGENT_HOST_MAX_TURNS` | no | 4 | how many turns this host answers at once. A host turn is a `node` process on the conductor's own machine, and with Slack threads answered here it is a channel's traffic that decides how many conversations exist. Beyond the cap a conversation waits its turn — a Slack thread shows working for longer, a web chat on its `👀 working…` — and `podium_agent_host_turns_queued_total` counts how often that happens |
 | `PODIUM_AGENT_RUNNER_BIN` | with the above | `/usr/local/bin/podium-runner` in the image; none for a bare binary | `podium-runner` on this host. The assistant has no node to bind-mount one in, and it is how the runtime says anything at all. The image ships it beside the conductor |
 | `PODIUM_AGENT_HOST_NODE` | no | `node` | the node binary that runs it |
 | `PODIUM_AGENT_HOST_DIR` | no | the OS temp dir | where an assistant turn's own `HOME`, working directory and event socket are made |
@@ -2064,9 +2064,20 @@ Then, in a channel the bot is in:
 @Podium what does this repo do?
 ```
 
-⏳ appears on your message. That is the acknowledgement — there is no `👀 working…` chat
-message. Progress, if any, arrives as `⏳ …` lines; the answer is posted as a new message
-in the thread, and ⏳ becomes ✅.
+Slack shows the app working beside the thread, with a **Stop** button. That is the
+acknowledgement — there is no `👀 working…` chat message, and nothing is put on your message.
+Progress, if any, arrives in one steps message; the answer is posted as a new message in the
+thread, and the session goes back to idle.
+
+A workspace whose app is not declared as an agent has no agent sessions, and there the turn's
+state is a reaction on your message instead: ⏳ while it works, then ✅ or ❌. A turn whose
+session Slack failed to start gets the same ⏳ for that turn alone.
+
+Somebody who is not in Podium gets a note only they can see, where they asked: *I can only work
+for people who are signed in to Podium. Sign in to Podium with the same email address you use in
+Slack, then ask me again.* — with the app's display name in that workspace (the name they just
+mentioned) in place of "Podium", when Slack says what it is. When the note cannot be sent, 🚫
+goes on their message instead.
 
 ### Stopping a turn from Slack
 
@@ -2086,7 +2097,7 @@ the control plane records `stopped from Slack by <login>` as the reason.
 - It needs the app **declared as an agent** (`features.agent_view` and `assistant:write` in the
   manifest) and subscribed to `agent_session_stopped`. A workspace whose app is not one refuses
   the first session; the conductor logs `slack refused agent sessions` once, falls back to the
-  older "is thinking…" status, and there is no Stop. If the app is an agent but not subscribed,
+  older "is thinking…" status and to ⏳/✅/❌ on the message, and there is no Stop. If the app is an agent but not subscribed,
   it logs that Slack shows no Stop button.
 
 ### A thread is readable in the Podium UI
@@ -2381,7 +2392,7 @@ and has linked their Linear account to Podium — who created it, was assigned i
 and write** it, and every admin and owner reads it ([The Issues view](#the-issues-view)). Sharing a
 chat of a private team's issue warns first ([Sharing a chat](#sharing-a-chat)). Somebody refused
 is recorded, as in Slack, and is never a participant. The refusal itself is the source's word in
-Linear and is not recorded, as Slack's 🚫 is not. A ticket the poller saw has no chat.
+Linear and is not recorded, as Slack's private note is not. A ticket the poller saw has no chat.
 
 **In the chat rail.** An issue's conversation is in the rail of its people — those who touched it
 through a linked Linear account, and those who spoke in it — not of everybody who could read it:
@@ -3663,7 +3674,7 @@ What that decides:
 
 - **Only Podium people start turns**, by default ([Who a turn acts as](#who-a-turn-acts-as) can
   answer people outside it). A Slack mention from anybody else is recorded and gets
-  🚫; nothing runs. A Linear agent session from anybody else is told so in the session, which
+  a note only they see, saying to sign in to Podium (🚫 when it cannot be sent); nothing runs. A Linear agent session from anybody else is told so in the session, which
   ends; nothing runs. The Linear poller is the exception: it cannot tell who asked. On GitHub,
   a commenter who has not connected GitHub gets a confused reaction. What anybody may ask for
   with a command, `/review` or `@podium review`, is a routine's: one on **Asked with a
@@ -3727,7 +3738,7 @@ what the same page says, per surface:
 
 | Surface | Default | Choices |
 |---|---|---|
-| Slack | refuse (🚫) | answer as Podium |
+| Slack | refuse (a private note saying so) | answer as Podium |
 | Linear | refuse (the session says so) | delegated issues only · answer as Podium |
 
 A GitHub commenter who has not connected GitHub here is refused. A command they write is a

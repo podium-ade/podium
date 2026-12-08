@@ -88,17 +88,36 @@ type threadSession struct {
 	at     time.Time
 }
 
+// sessionResult is what one attempt to move a thread's session came to.
+type sessionResult int
+
+const (
+	// sessionShown is Slack holding the status asked for, or nothing having been needed.
+	sessionShown sessionResult = iota
+	// sessionFailed is this one call failing; the workspace does sessions otherwise.
+	sessionFailed
+	// sessionsUnavailable is a workspace or an app that does not do agent sessions at all.
+	sessionsUnavailable
+)
+
 // setSession moves a thread's session to status. It reports false when the workspace does
 // not do agent sessions, so the caller falls back to the "is thinking…" status. A session is
 // only created by processing: suspending or ending one this source never started is nothing
 // to do.
 func (s *Source) setSession(ctx context.Context, ref, status string) bool {
+	return s.moveSession(ctx, ref, status) != sessionsUnavailable
+}
+
+// moveSession is setSession, telling a call that failed apart from one Slack holds: the working
+// mark needs to know whether Slack is showing the turn, and a session that failed to start is
+// not showing anything.
+func (s *Source) moveSession(ctx context.Context, ref, status string) sessionResult {
 	if s.sessionsOff.Load() {
-		return false
+		return sessionsUnavailable
 	}
 	channel, thread, _, err := ParseRef(ref)
 	if err != nil {
-		return true
+		return sessionFailed
 	}
 	key := channel + "/" + thread
 	s.stepsMu.Lock()
@@ -106,10 +125,10 @@ func (s *Source) setSession(ctx context.Context, ref, status string) bool {
 	switch {
 	case !known && status != sessionProcessing:
 		s.stepsMu.Unlock()
-		return true
+		return sessionShown
 	case known && cur.status == status && (status != sessionProcessing || time.Since(cur.at) < sessionRefresh):
 		s.stepsMu.Unlock()
-		return true
+		return sessionShown
 	}
 	if s.sessions == nil {
 		s.sessions = map[string]threadSession{}
@@ -125,7 +144,8 @@ func (s *Source) setSession(ctx context.Context, ref, status string) bool {
 		return "", s.sessionStatus(ctx, channel, thread, status)
 	})
 	if err == nil {
-		return true
+		s.sessionsOn.Store(true)
+		return sessionShown
 	}
 	var resp slack.SlackErrorResponse
 	if errors.As(err, &resp) && sessionsRefused(resp.Err) {
@@ -134,13 +154,14 @@ func (s *Source) setSession(ctx context.Context, ref, status string) bool {
 		s.stepsMu.Unlock()
 		if !s.sessionsOff.Swap(true) {
 			s.logger.InfoContext(ctx, "slack refused agent sessions; there is no Stop button in Slack "+
-				"until the app is declared as an agent (agent_view) and reinstalled", "error", resp.Err)
+				"until the app is declared as an agent (agent_view) and reinstalled, and a turn's state "+
+				"shows as reactions on the message instead", "error", resp.Err)
 		}
-		return false
+		return sessionsUnavailable
 	}
 	s.logger.WarnContext(ctx, "setting the slack agent session's status failed",
 		"channel", channel, "thread", thread, "status", status, "error", err)
-	return true
+	return sessionFailed
 }
 
 // resumeSession puts a suspended session back to processing when the turn carries on, and
