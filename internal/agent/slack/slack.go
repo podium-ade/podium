@@ -184,7 +184,7 @@ type Source struct {
 	// (handover.go), guarded by stepsMu.
 	handovers map[string]*handover
 	// reacting is every ref whose turn shows its state as reactions because no session showed
-	// it, and since when, guarded by stepsMu: its outcome takes the ⏳ off.
+	// it, and since when, guarded by stepsMu: its outcome takes the ⏳ off (outcomeShown).
 	reacting    map[string]time.Time
 	sessionsOff atomic.Bool
 	// sessionsOn is set once Slack has accepted a session in this process: the workspace does
@@ -1018,7 +1018,8 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 			s.thinking(ctx, ref, false)
 		}
 	}()
-	if !s.reacted(ref) {
+	shown := s.outcomeShown(ref)
+	if shown == outcomeSession {
 		// Slack's session said it was working, and the answer says how it went.
 		return nil
 	}
@@ -1027,6 +1028,9 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 	}); err != nil && !isBenignReactionError(err) {
 		s.logger.DebugContext(ctx, "removing the working reaction failed",
 			"emoji", emojiWorking, "error", err)
+	}
+	if shown == outcomeClear {
+		return nil
 	}
 	if _, err := s.write(ctx, func() (string, error) {
 		return "", s.api.AddReactionContext(ctx, add, item)
@@ -1075,23 +1079,50 @@ func (s *Source) markReacted(ref string) {
 	s.reacting[ref] = now
 }
 
-// reacted reports, once, whether ref's turn shows its state as reactions: it put ⏳ on the
-// message, or it may have. A turn this process never saw start — one recovered after a
-// restart, which is finished without being started again — may have wherever sessions are
-// refused, and wherever this process has not yet learned either way: sessionsOff starts
-// false and is only set by a new turn's refused session, so waiting for it would leave that
-// turn's ⏳ on the message for good. Where it guesses wrong, a workspace with sessions gets a
-// ✅ or ❌ it did not need, and taking off a ⏳ that is not there is "no_reaction".
-func (s *Source) reacted(ref string) bool {
+// outcome is how a turn's end shows on the message that started it.
+type outcome int
+
+const (
+	// outcomeSession is nothing on the message: Slack's session showed the turn working.
+	outcomeSession outcome = iota
+	// outcomeClear takes the ⏳ off and adds nothing: the turn may have had one, but the
+	// workspace does sessions, where an outcome is not a reaction.
+	outcomeClear
+	// outcomeReact replaces the ⏳ with ✅ or ❌: the turn's state is reactions.
+	outcomeReact
+)
+
+// outcomeShown reports, once, how ref's turn shows its end. A turn that put ⏳ on its message,
+// or that ran where sessions are refused, replaces it. A turn whose session this process
+// started shows nothing.
+//
+// A turn this process never saw start has neither: one recovered after a restart, which is
+// finished without being started again. The process before may have put ⏳ on it — every
+// turn got one before sessions replaced them, and a turn whose session failed to start still
+// does — so its ⏳ always comes off; taking off one that is not there is "no_reaction". Its
+// ✅ or ❌ follows only while this process does not know the workspace does sessions:
+// sessionsOff starts false and is only set by a new turn's refused session, so waiting for it
+// would leave a workspace without sessions with a ⏳ and no outcome. Where that guesses wrong,
+// a workspace with sessions gets a ✅ or ❌ it did not need.
+func (s *Source) outcomeShown(ref string) outcome {
 	s.stepsMu.Lock()
-	_, ok := s.reacting[ref]
+	_, marked := s.reacting[ref]
 	delete(s.reacting, ref)
 	known := false
 	if channel, thread, _, err := ParseRef(ref); err == nil {
 		_, known = s.sessions[channel+"/"+thread]
 	}
 	s.stepsMu.Unlock()
-	return ok || s.sessionsOff.Load() || (!known && !s.sessionsOn.Load())
+	switch {
+	case marked || s.sessionsOff.Load():
+		return outcomeReact
+	case known:
+		return outcomeSession
+	case s.sessionsOn.Load():
+		return outcomeClear
+	default:
+		return outcomeReact
+	}
 }
 
 // refuse tells somebody who is not in Podium, privately, that their mention will not be acted

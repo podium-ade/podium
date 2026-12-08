@@ -856,10 +856,10 @@ func TestASessionThatFailedToStartFallsBackToTheHourglass(t *testing.T) {
 		"the next turn asks for a session again")
 }
 
-// A turn recovered after a restart is finished without being started again, and nothing in
-// the new process has asked Slack for a session yet. Its ⏳ may be on the message, so its
-// outcome replaces it; once this process knows the workspace does sessions, a turn it never
-// saw start ends with no reaction.
+// A turn recovered after a restart is finished without being started again, and the process
+// before may have put ⏳ on it — every turn got one before sessions replaced them. So its ⏳
+// always comes off. While nothing in the new process has learned whether the workspace does
+// sessions, ✅ or ❌ replaces it; once Slack has accepted a session, nothing does.
 func TestARecoveredTurnsOutcomeReplacesItsHourglass(t *testing.T) {
 	t.Run("not yet known", func(t *testing.T) {
 		f := newFakeSlack(t)
@@ -878,7 +878,9 @@ func TestARecoveredTurnsOutcomeReplacesItsHourglass(t *testing.T) {
 		require.NoError(t, s.React(t.Context(), Ref("C1", "300.1", "300.1"), conductor.ReactionWorking))
 		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
 
-		assert.Empty(t, reactions(t, f))
+		assert.Equal(t, []string{"-hourglass_flowing_sand"}, reactions(t, f),
+			"the old process's ⏳ comes off, and no outcome is added where sessions say it")
+		assert.Equal(t, "100.9", f.form(t, "reactions.remove", 0).Get("timestamp"))
 	})
 }
 
