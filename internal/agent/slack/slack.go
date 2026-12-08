@@ -72,9 +72,24 @@ const (
 )
 
 // refusedText is what somebody who is not in Podium is told, privately, when they mention the
-// bot. It is Linear's refusal (linear.refusedText), with Slack's name in it.
-const refusedText = "I can only work for people who are signed in to Podium. Sign in to Podium " +
-	"with the same email address you use in Slack, then ask me again."
+// bot. It is Linear's refusal (linear.refusedText), with Slack's name in it and the app's own
+// name for Podium: app is what the bot is called in this workspace, the name they just
+// mentioned.
+func refusedText(app string) string {
+	return "I can only work for people who are signed in to " + app + ". Sign in to " + app +
+		" with the same email address you use in Slack, then ask me again."
+}
+
+// appName is the bot's display name in this workspace, or "Podium" when Slack will not say.
+func (s *Source) appName(ctx context.Context) string {
+	if s.botUserID == "" {
+		return "Podium"
+	}
+	if name := s.displayName(ctx, s.botUserID); name != "" && name != s.botUserID {
+		return name
+	}
+	return "Podium"
+}
 
 // Options configures the source.
 type Options struct {
@@ -1072,7 +1087,7 @@ func (s *Source) reacted(ref string) bool {
 // author cannot be read back — the 🚫 on their message says it instead.
 func (s *Source) refuse(ctx context.Context, channel, thread, trigger string, item slack.ItemRef) error {
 	if user := s.authorOf(ctx, channel, thread, trigger); user != "" {
-		opts := []slack.MsgOption{slack.MsgOptionText(refusedText, false)}
+		opts := []slack.MsgOption{slack.MsgOptionText(refusedText(s.appName(ctx)), false)}
 		if thread != trigger {
 			// Said in a thread: the note goes where they are reading. A mention at the top of a
 			// channel is answered in the channel, not in a thread of its own.

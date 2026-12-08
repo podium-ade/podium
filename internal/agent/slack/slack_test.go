@@ -935,15 +935,18 @@ const threadReplies = `{"ok":true,"has_more":false,"messages":[` +
 	`{"type":"message","ts":"100.9","user":"UOUTSIDER","text":"<@UBOT> do this"}]}`
 
 // Somebody who is not in Podium is told so privately, in the thread they asked in, and
-// nothing goes on their message for the channel to see.
+// nothing goes on their message for the channel to see. The note calls Podium by the name
+// they just mentioned: the app's display name in their workspace.
 func TestARefusalIsToldPrivatelyWhereItWasAsked(t *testing.T) {
 	f := newFakeSlack(t)
 	f.reply("conversations.replies", threadReplies)
+	f.reply("users.info", `{"ok":true,"user":{"id":"UBOT","name":"podium","real_name":"Ada","is_bot":true}}`)
 	s := testSource(t, f)
 
 	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.9"), conductor.ReactionRefused))
 
-	assert.Equal(t, []string{"conversations.replies", "chat.postEphemeral"}, f.methods())
+	assert.Equal(t, []string{"conversations.replies", "users.info", "chat.postEphemeral"}, f.methods())
+	assert.Equal(t, "UBOT", f.form(t, "users.info", 0).Get("user"))
 	read := f.form(t, "conversations.replies", 0)
 	assert.Equal(t, "100.1", read.Get("ts"))
 	assert.Equal(t, "100.9", read.Get("oldest"))
@@ -952,7 +955,8 @@ func TestARefusalIsToldPrivatelyWhereItWasAsked(t *testing.T) {
 	assert.Equal(t, "C1", note.Get("channel"))
 	assert.Equal(t, "UOUTSIDER", note.Get("user"), "the person who asked, not whoever opened the thread")
 	assert.Equal(t, "100.1", note.Get("thread_ts"))
-	assert.Equal(t, refusedText, note.Get("text"))
+	assert.Equal(t, "I can only work for people who are signed in to Ada. Sign in to Ada with the "+
+		"same email address you use in Slack, then ask me again.", note.Get("text"))
 }
 
 // A mention at the top of a channel is told so in the channel, not in a thread of its own.
@@ -967,6 +971,8 @@ func TestARefusalAtTheTopOfAChannelIsToldInTheChannel(t *testing.T) {
 	note := f.form(t, "chat.postEphemeral", 0)
 	assert.Equal(t, "UOUTSIDER", note.Get("user"))
 	assert.Empty(t, note.Get("thread_ts"))
+	assert.Equal(t, refusedText("Podium"), note.Get("text"),
+		"Podium by its own name when Slack does not say what the app is called")
 }
 
 // When the note cannot be sent — the message cannot be read back, or Slack will not deliver

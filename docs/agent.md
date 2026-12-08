@@ -2075,7 +2075,9 @@ session Slack failed to start gets the same ⏳ for that turn alone.
 
 Somebody who is not in Podium gets a note only they can see, where they asked: *I can only work
 for people who are signed in to Podium. Sign in to Podium with the same email address you use in
-Slack, then ask me again.* When that cannot be sent, 🚫 goes on their message instead.
+Slack, then ask me again.* — with the app's display name in that workspace (the name they just
+mentioned) in place of "Podium", when Slack says what it is. When the note cannot be sent, 🚫
+goes on their message instead.
 
 ### Stopping a turn from Slack
 
