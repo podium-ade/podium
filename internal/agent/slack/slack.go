@@ -187,6 +187,9 @@ type Source struct {
 	// it, and since when, guarded by stepsMu: its outcome takes the ⏳ off.
 	reacting    map[string]time.Time
 	sessionsOff atomic.Bool
+	// sessionsOn is set once Slack has accepted a session in this process: the workspace does
+	// them. Before that, and before any refusal, which it is is not known.
+	sessionsOn atomic.Bool
 	// stopWarned is set once the missing-subscription warning has been logged.
 	stopWarned atomic.Bool
 	// stop is what a Stop in Slack calls (SetStopper).
@@ -1072,14 +1075,23 @@ func (s *Source) markReacted(ref string) {
 	s.reacting[ref] = now
 }
 
-// reacted reports, once, whether ref's turn shows its state as reactions. A turn this process
-// never saw start — one resumed after a restart — does wherever sessions are refused.
+// reacted reports, once, whether ref's turn shows its state as reactions: it put ⏳ on the
+// message, or it may have. A turn this process never saw start — one recovered after a
+// restart, which is finished without being started again — may have wherever sessions are
+// refused, and wherever this process has not yet learned either way: sessionsOff starts
+// false and is only set by a new turn's refused session, so waiting for it would leave that
+// turn's ⏳ on the message for good. Where it guesses wrong, a workspace with sessions gets a
+// ✅ or ❌ it did not need, and taking off a ⏳ that is not there is "no_reaction".
 func (s *Source) reacted(ref string) bool {
 	s.stepsMu.Lock()
 	_, ok := s.reacting[ref]
 	delete(s.reacting, ref)
+	known := false
+	if channel, thread, _, err := ParseRef(ref); err == nil {
+		_, known = s.sessions[channel+"/"+thread]
+	}
 	s.stepsMu.Unlock()
-	return ok || s.sessionsOff.Load()
+	return ok || s.sessionsOff.Load() || (!known && !s.sessionsOn.Load())
 }
 
 // refuse tells somebody who is not in Podium, privately, that their mention will not be acted

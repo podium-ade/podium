@@ -856,6 +856,32 @@ func TestASessionThatFailedToStartFallsBackToTheHourglass(t *testing.T) {
 		"the next turn asks for a session again")
 }
 
+// A turn recovered after a restart is finished without being started again, and nothing in
+// the new process has asked Slack for a session yet. Its ⏳ may be on the message, so its
+// outcome replaces it; once this process knows the workspace does sessions, a turn it never
+// saw start ends with no reaction.
+func TestARecoveredTurnsOutcomeReplacesItsHourglass(t *testing.T) {
+	t.Run("not yet known", func(t *testing.T) {
+		f := newFakeSlack(t)
+		f.reply("agents.sessions.setStatus", `{"ok":false,"error":"feature_disabled"}`)
+		s := testSource(t, f)
+
+		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
+
+		assert.Equal(t, []string{"-hourglass_flowing_sand", "+white_check_mark"}, reactions(t, f))
+		assert.Equal(t, "100.9", f.form(t, "reactions.add", 0).Get("timestamp"))
+	})
+	t.Run("sessions known", func(t *testing.T) {
+		f := newFakeSlack(t)
+		s := testSource(t, f)
+
+		require.NoError(t, s.React(t.Context(), Ref("C1", "300.1", "300.1"), conductor.ReactionWorking))
+		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
+
+		assert.Empty(t, reactions(t, f))
+	})
+}
+
 // The three emoji, pinned by name. Where there are no agent sessions they are the whole of
 // what a reader sees about a turn's state before its answer, and the assertions around them
 // are symbolic, so nothing else would notice if one of them changed.

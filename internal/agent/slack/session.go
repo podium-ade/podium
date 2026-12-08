@@ -144,6 +144,7 @@ func (s *Source) moveSession(ctx context.Context, ref, status string) sessionRes
 		return "", s.sessionStatus(ctx, channel, thread, status)
 	})
 	if err == nil {
+		s.sessionsOn.Store(true)
 		return sessionShown
 	}
 	var resp slack.SlackErrorResponse
