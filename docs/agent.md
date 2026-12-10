@@ -4289,7 +4289,7 @@ fed by the GitHub App's webhook instead of the Linear app's.
   | `pull_request.opened`, `.ready_for_review`, `.synchronize` (new commits), `.closed` | as GitHub sends them |
   | `pull_request.merged` | a pull request closed by merging it |
   | `pull_request_review.submitted` | a review submitted on a pull request |
-  | `pull_request.conflicted` | **Has conflicts**: an open pull request that cannot merge into its base for conflicts (below) — once per head commit |
+  | `pull_request.conflicted` | **Has conflicts**: an open pull request that cannot merge into its base for conflicts (below) — once per head commit, and only one opened or pushed to after the routine was made |
   | `pull_request.command` | **Asked with a command**: a new comment on a pull request with a command the routine names (below) |
   | `issues.opened` | an issue opened |
 
@@ -4346,11 +4346,15 @@ fed by the GitHub App's webhook instead of the Linear app's.
   about that pull request, so its run is in that pull request's chat. Its delivery id is
   `conflict:<owner>/<name>#<n>@<head sha>`: a pull request is given to a routine once per head
   commit, again when a fix or its author pushes and it conflicts later, and not again on every
-  push to the base while a conflict the routine could not resolve waits for the author. Only as
-  far back as the routines asking count a pull request's age (**Only recent pull requests**,
-  below), at most a hundred pull requests per base, and nothing is read unless an enabled routine
-  asks for it in that repository. The event says the pull request, its author, its head and base
-  branches and commits, and when it was opened and last updated. Who set it off is its author.
+  push to the base while a conflict the routine could not resolve waits for the author. **A
+  routine is given only the pull requests opened or pushed to after it was made**: one made today
+  is not handed every pull request that has conflicted for months, only those somebody is working
+  on. Touched means opened, the push that set off the read, or else when the head commit was made
+  (a commit made well before it was pushed reads as older than its push). So a base's pull
+  requests are listed only back to when the first routine asking was made, by last update, at
+  most a hundred per base, and nothing is read unless an enabled routine asks for it in that
+  repository. The event says the pull request, its author, its head and base branches and
+  commits, and when it was opened, last updated and last touched. Who set it off is its author.
 - **What is kept.** Not the delivery: GitHub repeats the whole repository and sender in every
   one. Each is read into what a run acts on — the repository, the workflow or CI app, the
   conclusion, the branch and commit, the pull requests it is on (number, link, head and base;
@@ -4375,14 +4379,7 @@ fed by the GitHub App's webhook instead of the Linear app's.
   command on a draft still counts, since somebody asked), and **Ignore these base branches** (patterns, each added with Enter, case sensitive: a plain name matches
   only itself; a glob follows GitHub Actions, so `feature/*` matches `feature/login` but not
   `feature/login/ui`, and `feature/**` matches both; text between slashes, `/^release-\d+$/`, is
-  a regular expression that may match any part of the name unless anchored), and **Only recent
-  pull requests** (`recent_days`, `recent_by`: **Opened** or **Updated** in the last so many days,
-  1 to 365; empty is any age). **Opened** counts from when the pull request was created, so it
-  stops counting when its days are up whatever happens to it. **Updated** counts from its last
-  activity on GitHub — a push, a comment, a review, the App's own included — so a routine that
-  pushes to a pull request keeps it recent. An event that does not say when its pull request was
-  opened or updated — a workflow run, a check suite — does not count while it is set; a pull
-  request's own events, reviews, commands, **All checks finished** and **Has conflicts** say. Who set an event off is
+  a regular expression that may match any part of the name unless anchored). Who set an event off is
   whoever opened, pushed, reviewed, ran it or wrote the command; for **All checks finished**, the
   pull request's author. An event whose person is not known does not count while any are allowed, and one about
   a pull request whose base is not known does not count while any branch is skipped. An event
@@ -4545,10 +4542,10 @@ under **Repositories** to keep it to them.
 ### Fix merge conflicts
 
 **Start from "Fix merge conflicts"** in the dialog (a system routine, on GitHub events) fills a
-routine that keeps a repository's recent pull requests mergeable: on **Has conflicts**
-(`pull_request.conflicted`), in each pull request's chat, with **Only recent pull requests**
-set to opened in the last 4 days and drafts skipped, so a repository with hundreds of pull
-requests open keeps the new ones up to date and leaves the rest alone. Its instruction is to
+routine that keeps the pull requests being worked on mergeable: on **Has conflicts**
+(`pull_request.conflicted`), in each pull request's chat, drafts skipped. That event only
+counts pull requests opened or pushed to after the routine was made, so a repository with
+hundreds of pull requests open keeps the active ones up to date and leaves the rest alone. Its instruction is to
 merge the base into the pull request's branch — never rebase or force-push — keep both sides'
 changes, run the tests the merge touched, and push one merge commit; where two changes cannot
 both stand, push nothing and say what the author has to decide.

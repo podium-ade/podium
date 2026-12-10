@@ -23,18 +23,6 @@ const (
 	maxBranchPattern = 200
 	// MaxFilterCommands is how many words one routine's command event may answer to.
 	MaxFilterCommands = 20
-	// MaxRecentDays bounds a routine's RecentDays: a year is "any age" in all but name.
-	MaxRecentDays = 365
-)
-
-// What a routine's RecentDays measures a pull request's age by.
-const (
-	// RecentByOpened is when the pull request was created. Nothing anybody does to it later
-	// moves it, so a pull request leaves the window when its days are up.
-	RecentByOpened = "opened"
-	// RecentByUpdated is its last activity on GitHub: a push, a comment, a label, a review —
-	// the App's own included, so a routine that pushes to it keeps it in the window.
-	RecentByUpdated = "updated"
 )
 
 // GitHubCommandEvent is a comment on a pull request that asks the App for something by a
@@ -65,25 +53,12 @@ type RoutineGitHubFilters struct {
 	// PodiumPeopleOnly counts an event only when whoever set it off has connected that GitHub
 	// account to Podium. An event whose actor is not known does not count.
 	PodiumPeopleOnly bool `json:"podium_people_only,omitempty"`
-	// RecentDays counts an event about a pull request only when the pull request was opened,
-	// or updated, within that many days, as RecentBy says; 0 is any age. An event that does not
-	// say when (a workflow run, a check suite) does not count while it is set.
-	RecentDays int `json:"recent_days,omitempty"`
-	// RecentBy is RecentByOpened or RecentByUpdated; "" is opened.
-	RecentBy string `json:"recent_by,omitempty"`
 }
 
 // IsZero reports whether f turns nothing away.
 func (f RoutineGitHubFilters) IsZero() bool {
 	return len(f.AllowedPeople) == 0 && len(f.IgnoredPeople) == 0 && !f.IgnoreBots &&
-		len(f.ExcludedBranches) == 0 && !f.SkipDrafts && len(f.Commands) == 0 && !f.PodiumPeopleOnly &&
-		f.RecentDays == 0
-}
-
-// RecentWindow is how far back a pull request may have been opened or updated and still count,
-// 0 for any age.
-func (f RoutineGitHubFilters) RecentWindow() time.Duration {
-	return time.Duration(f.RecentDays) * 24 * time.Hour
+		len(f.ExcludedBranches) == 0 && !f.SkipDrafts && len(f.Commands) == 0 && !f.PodiumPeopleOnly
 }
 
 // GitHubEventFacts are what a delivery says about who set it off and which pull request it
@@ -108,20 +83,16 @@ type GitHubEventFacts struct {
 	Pull  bool
 	Base  string
 	Draft bool
-	// Opened and Updated are when the pull request was created and last active on GitHub,
-	// zero when the event does not say.
-	Opened  time.Time
-	Updated time.Time
+	// Touched is when the pull request was last opened or pushed to, as far as the event
+	// knows; zero when it does not say. Only GitHubConflictEvent carries it: a routine is given
+	// a pull request's conflicts only once it was touched after the routine was made
+	// (ConflictCountsFor).
+	Touched time.Time
 }
 
 // Admits reports whether an event with these facts counts for a routine with conditions f,
 // and why not when it does not.
 func (f RoutineGitHubFilters) Admits(e GitHubEventFacts) (bool, string) {
-	return f.AdmitsAt(e, time.Now())
-}
-
-// AdmitsAt is Admits with now for the pull request's age.
-func (f RoutineGitHubFilters) AdmitsAt(e GitHubEventFacts, now time.Time) (bool, string) {
 	actor := normalizeLogin(e.Actor)
 	if f.IgnoreBots && (e.ActorBot || strings.HasSuffix(actor, "[bot]")) {
 		return false, "bot account"
@@ -156,18 +127,6 @@ func (f RoutineGitHubFilters) AdmitsAt(e GitHubEventFacts, now time.Time) (bool,
 			}
 		}
 	}
-	if f.RecentDays > 0 {
-		at := e.Opened
-		if f.RecentBy == RecentByUpdated {
-			at = e.Updated
-		}
-		if at.IsZero() {
-			return false, "pull request age unknown"
-		}
-		if now.Sub(at) > f.RecentWindow() {
-			return false, "older pull request"
-		}
-	}
 	return true, ""
 }
 
@@ -186,19 +145,6 @@ func NormalizeGitHubFilters(f RoutineGitHubFilters) (RoutineGitHubFilters, error
 	}
 	if f.Commands, err = NormalizeCommands(f.Commands); err != nil {
 		return RoutineGitHubFilters{}, fmt.Errorf("%w: %v", ErrInvalidRoutine, err)
-	}
-	if f.RecentDays < 0 || f.RecentDays > MaxRecentDays {
-		return RoutineGitHubFilters{}, fmt.Errorf("%w: a pull request's age is counted in days, from 1 to %d, or 0 for any age",
-			ErrInvalidRoutine, MaxRecentDays)
-	}
-	switch f.RecentBy = strings.ToLower(strings.TrimSpace(f.RecentBy)); {
-	case f.RecentDays == 0:
-		f.RecentBy = ""
-	case f.RecentBy == "":
-		f.RecentBy = RecentByOpened
-	case f.RecentBy != RecentByOpened && f.RecentBy != RecentByUpdated:
-		return RoutineGitHubFilters{}, fmt.Errorf("%w: a pull request's age is counted from when it was %q or %q, not %q",
-			ErrInvalidRoutine, RecentByOpened, RecentByUpdated, f.RecentBy)
 	}
 	return f, nil
 }

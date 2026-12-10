@@ -491,6 +491,9 @@ func (s *Store) StoreGitHubRoutineEvents(ctx context.Context, d GitHubDelivery) 
 			asked = true
 			d.Facts.ActorInPodium = s.githubAccountInPodium(ctx, d.Facts.ActorID)
 		}
+		if slices.Contains(events, GitHubConflictEvent) && !ConflictCountsFor(d.Facts, c.CreatedAt) {
+			continue
+		}
 		if ok, _ := f.Admits(d.Facts); ok {
 			ids = append(ids, c.ID)
 		}
@@ -974,23 +977,29 @@ func (s *Store) RoutineRanInChat(ctx context.Context, chatID string) (bool, erro
 	return ok, nil
 }
 
-// GitHubConflictWindow is how far back the conflict check reads repo's open pull requests for
-// the routines on GitHubConflictEvent there: the widest of their RecentDays windows, measured
-// by last update (which is never before a pull request was opened, so it covers both), and 0
-// when one of them counts any age. want is false when no enabled routine asks.
-func (s *Store) GitHubConflictWindow(ctx context.Context, repo string) (want bool, within time.Duration, err error) {
+// ConflictCountsFor reports whether a pull request with conflicts is new to a routine made at
+// created: whether it was opened or pushed to since. One untouched since is left alone, so a
+// routine made today is not given every pull request that has conflicted for months, only those
+// somebody is working on. A pull request whose last touch is not known does not count.
+func ConflictCountsFor(e GitHubEventFacts, created time.Time) bool {
+	return !e.Touched.IsZero() && !e.Touched.Before(created)
+}
+
+// GitHubConflictSince is how far back the conflict check reads repo's open pull requests for the
+// routines on GitHubConflictEvent there: from when the first of them was made, since one not
+// updated after that was not opened or pushed to after it either (ConflictCountsFor). want is
+// false when no enabled routine asks.
+func (s *Store) GitHubConflictSince(ctx context.Context, repo string) (want bool, since time.Time, err error) {
 	rows, err := s.q.RoutineEventCandidates(ctx, db.RoutineEventCandidatesParams{
 		Kind: RoutineKindGitHub, Events: []string{GitHubConflictEvent}, Scopes: githubScopes(repo),
 	})
 	if err != nil {
-		return false, 0, fmt.Errorf("routines on conflicts in %s: %w", repo, err)
+		return false, time.Time{}, fmt.Errorf("routines on conflicts in %s: %w", repo, err)
 	}
 	for _, r := range rows {
-		w := githubFiltersFrom(r.GithubFilters).RecentWindow()
-		if w == 0 {
-			return true, 0, nil
+		if since.IsZero() || r.CreatedAt.Before(since) {
+			since = r.CreatedAt
 		}
-		within = max(within, w)
 	}
-	return len(rows) > 0, within, nil
+	return len(rows) > 0, since, nil
 }

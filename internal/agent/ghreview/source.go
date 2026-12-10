@@ -111,9 +111,9 @@ type SourceOptions struct {
 	// RoutinesWant is asked before a commit's checks are read from GitHub for routines on
 	// "all checks finished" (commit_checks.go). Nil reads every commit that finishes.
 	RoutinesWant RoutineWants
-	// ConflictWindow is asked before a moved branch's pull requests are read from GitHub for
-	// routines on "has conflicts" (conflicts.go), and how far back. Nil looks for no conflicts.
-	ConflictWindow ConflictWindow
+	// ConflictSince is asked before a moved branch's pull requests are read from GitHub for
+	// routines on "has conflicts" (conflicts.go), and from when. Nil looks for no conflicts.
+	ConflictSince ConflictSince
 	// Serve, when set, serves the webhook handler on a listener the caller owns: the
 	// conductor's, which puts another app's webhooks on the same address when the two are
 	// configured alike. It blocks until ctx ends, like Run. Nil binds Listen here.
@@ -151,7 +151,7 @@ type Source struct {
 	// conflictCheck.key, and whether another delivery about one came in meanwhile; the reads
 	// are counted in checksWG (conflicts.go).
 	conflicting    map[string]bool
-	conflictWindow ConflictWindow
+	conflictSince  ConflictSince
 	conflictSettle time.Duration
 	conflictRetry  time.Duration
 
@@ -230,7 +230,7 @@ func NewSource(opts SourceOptions) (*Source, error) {
 		routines:       opts.Routines,
 		routinesWant:   opts.RoutinesWant,
 		checksSettle:   checksSettle,
-		conflictWindow: opts.ConflictWindow,
+		conflictSince:  opts.ConflictSince,
 		conflictSettle: conflictSettle,
 		conflictRetry:  conflictRetry,
 		seen:           map[string]time.Time{},

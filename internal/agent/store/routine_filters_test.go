@@ -159,52 +159,21 @@ func TestBranchPatterns(t *testing.T) {
 	}
 }
 
-func TestAPullRequestsAgeIsCountedFromWhenItWasOpenedOrUpdated(t *testing.T) {
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	fourDays := 4 * 24 * time.Hour
-	opened := GitHubEventFacts{Pull: true, Opened: now.Add(-6 * 24 * time.Hour), Updated: now.Add(-time.Hour)}
+func TestAConflictCountsOnlyForAPullRequestTouchedSinceTheRoutineWasMade(t *testing.T) {
+	made := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	for name, tc := range map[string]struct {
-		f    RoutineGitHubFilters
-		e    GitHubEventFacts
-		want string
+		touched time.Time
+		want    bool
 	}{
-		"any age":                     {RoutineGitHubFilters{}, opened, ""},
-		"opened too long ago":         {RoutineGitHubFilters{RecentDays: 4, RecentBy: RecentByOpened}, opened, "older pull request"},
-		"opened is the default":       {RoutineGitHubFilters{RecentDays: 4}, opened, "older pull request"},
-		"updated within the window":   {RoutineGitHubFilters{RecentDays: 4, RecentBy: RecentByUpdated}, opened, ""},
-		"opened within the window":    {RoutineGitHubFilters{RecentDays: 7}, opened, ""},
-		"on the window's last minute": {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{Pull: true, Opened: now.Add(-fourDays)}, ""},
-		"age not known":               {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{Pull: true}, "pull request age unknown"},
-		"about no pull request":       {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{}, ""},
+		"pushed to after":    {made.Add(time.Minute), true},
+		"at the same moment": {made, true},
+		"untouched since":    {made.Add(-24 * time.Hour), false},
+		"not known":          {time.Time{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			ok, why := tc.f.AdmitsAt(tc.e, now)
-			assert.Equal(t, tc.want == "", ok)
-			assert.Equal(t, tc.want, why)
+			assert.Equal(t, tc.want, ConflictCountsFor(GitHubEventFacts{Pull: true, Touched: tc.touched}, made))
 		})
 	}
-}
-
-func TestAPullRequestsAgeConditionIsChecked(t *testing.T) {
-	f, err := NormalizeGitHubFilters(RoutineGitHubFilters{RecentDays: 4})
-	require.NoError(t, err)
-	assert.Equal(t, RecentByOpened, f.RecentBy, "counted from when it was opened unless it says otherwise")
-	f, err = NormalizeGitHubFilters(RoutineGitHubFilters{RecentDays: 4, RecentBy: " Updated "})
-	require.NoError(t, err)
-	assert.Equal(t, RecentByUpdated, f.RecentBy)
-	f, err = NormalizeGitHubFilters(RoutineGitHubFilters{RecentBy: RecentByUpdated})
-	require.NoError(t, err)
-	assert.True(t, f.IsZero(), "no age, nothing to count it from")
-	for _, bad := range []RoutineGitHubFilters{
-		{RecentDays: -1}, {RecentDays: MaxRecentDays + 1}, {RecentDays: 4, RecentBy: "merged"},
-	} {
-		_, err := NormalizeGitHubFilters(bad)
-		require.ErrorIs(t, err, ErrInvalidRoutine, "%+v", bad)
-	}
-	assert.Equal(t, 4*24*time.Hour, RoutineGitHubFilters{RecentDays: 4}.RecentWindow())
-	assert.False(t, RoutineGitHubFilters{RecentDays: 4}.IsZero())
-	kept := RoutineGitHubFilters{RecentDays: 4, RecentBy: RecentByUpdated}
-	assert.Equal(t, kept, githubFiltersFrom(githubFiltersJSON(kept)))
 }
 
 func TestOnlyAPlaybookRunInEachConversationRunsSeveralAtOnce(t *testing.T) {

@@ -283,7 +283,7 @@ on conflict (routine_id, delivery_id) do nothing;
 -- of @scopes, with the conditions a GitHub routine puts on whose events it is given: the
 -- routines InsertRoutineEvents would keep a delivery for before those are asked.
 -- name: RoutineEventCandidates :many
-select r.id, r.github_filters from routines r
+select r.id, r.github_filters, r.created_at from routines r
  where r.enabled and r.trigger_kind = @kind::text and r.events && @events::text[]
    and (cardinality(r.teams) = 0 or r.teams && @scopes::text[])
  order by r.id;

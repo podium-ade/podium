@@ -10,8 +10,15 @@ package ghreview
 // pull requests are read from GitHub, most recently updated first, and each one GitHub says
 // cannot be merged for conflicts ("dirty") is kept for routines as one event,
 // "pull_request.conflicted". A pull request that gets new commits, or is opened, is read on
-// its own. Only as far back as the routines asking for the event count a pull request's age,
-// and only when one asks in that repository.
+// its own. Only when a routine asks in that repository.
+//
+// A routine is given a pull request's conflicts only when the pull request was opened or pushed
+// to after the routine was made (store.ConflictCountsFor): one made today is not handed the
+// hundreds of pull requests that have conflicted for months, only those somebody is working on.
+// So a base's pull requests are read only as far back as the first such routine was made, by
+// last update, and a pull request that conflicts says when it was last touched: when it was
+// opened, the push that set off the read, or else when its head commit was made. A commit made
+// well before it was pushed reads as older than its push.
 //
 // The event's delivery id is the pull request and its head commit. A pull request is given to
 // a routine once per head: when a fix is pushed and conflicts again later, or its author
@@ -30,9 +37,9 @@ import (
 	"github.com/podium-ade/podium/internal/agent/store"
 )
 
-// ConflictWindow reports whether a routine asks for conflicts on repo, and the widest age of
-// pull request any of them counts, 0 for any. The conductor's store implements it.
-type ConflictWindow func(ctx context.Context, repo string) (want bool, within time.Duration, err error)
+// ConflictSince reports whether a routine asks for conflicts on repo, and when the first of them
+// was made. The conductor's store implements it.
+type ConflictSince func(ctx context.Context, repo string) (want bool, since time.Time, err error)
 
 const (
 	// conflictSettle is how long after a base moves its pull requests are read: GitHub works
@@ -59,6 +66,9 @@ type conflictCheck struct {
 	install int64
 	base    string
 	pull    int
+	// pushed is whether the delivery was the pull request being opened or pushed to, which
+	// touches it now.
+	pushed bool
 }
 
 func (c conflictCheck) key() string {
@@ -116,6 +126,7 @@ func conflictTrigger(event string, body []byte) (conflictCheck, bool) {
 				return conflictCheck{}, false
 			}
 			c.pull = p.PR.Number
+			c.pushed = p.Action != "ready_for_review" && p.Action != "edited"
 		default:
 			return conflictCheck{}, false
 		}
@@ -130,7 +141,7 @@ func conflictTrigger(event string, body []byte) (conflictCheck, bool) {
 // about a base or pull request already waiting to be read is that read's; one that comes while
 // it is reading is read again once it ends, so the last change is never lost to one before it.
 func (s *Source) watchConflicts(ctx context.Context, event string, body []byte) {
-	if s.routines == nil || s.conflictWindow == nil {
+	if s.routines == nil || s.conflictSince == nil {
 		return
 	}
 	c, ok := conflictTrigger(event, body)
@@ -149,6 +160,11 @@ func (s *Source) watchConflicts(ctx context.Context, event string, body []byte) 
 	}
 	s.conflicting[key] = false
 	s.mu.Unlock()
+	// A push that comes while this one waits is read with it, from its head commit's date.
+	var pushed time.Time
+	if c.pushed {
+		pushed = s.now()
+	}
 
 	ctx = context.WithoutCancel(ctx)
 	s.checksWG.Add(1)
@@ -162,7 +178,7 @@ func (s *Source) watchConflicts(ctx context.Context, event string, body []byte) 
 			s.mu.Lock()
 			s.conflicting[key] = false
 			s.mu.Unlock()
-			s.keepConflicts(ctx, c)
+			s.keepConflicts(ctx, c, pushed)
 			s.mu.Lock()
 			again := s.conflicting[key]
 			if !again {
@@ -201,11 +217,12 @@ type ghConflictPull struct {
 
 func (p ghConflictPull) updated() time.Time { return parseGitHubTime(p.UpdatedAt) }
 
-// keepConflicts reads c's pull requests and keeps each that has conflicts for routines.
-func (s *Source) keepConflicts(ctx context.Context, c conflictCheck) {
+// keepConflicts reads c's pull requests and keeps each that has conflicts for routines. pushed
+// is when c's pull request was opened or pushed to, zero when c did not say.
+func (s *Source) keepConflicts(ctx context.Context, c conflictCheck, pushed time.Time) {
 	ctx, cancel := context.WithTimeout(ctx, conflictReadTimeout)
 	defer cancel()
-	want, within, err := s.conflictWindow(ctx, c.repo)
+	want, since, err := s.conflictSince(ctx, c.repo)
 	if err != nil {
 		s.logger.WarnContext(ctx, "github: asking whether routines want a repository's conflicts failed",
 			"repo", c.repo, "error", err)
@@ -221,7 +238,7 @@ func (s *Source) keepConflicts(ctx context.Context, c conflictCheck) {
 	if c.pull > 0 {
 		numbers = []int{c.pull}
 	} else {
-		if numbers, err = openPullsOn(ctx, get, c.repo, c.base, within, s.now()); err != nil {
+		if numbers, err = openPullsOn(ctx, get, c.repo, c.base, since); err != nil {
 			s.logger.WarnContext(ctx, "github: listing a branch's pull requests for conflicts failed",
 				"repo", c.repo, "base", c.base, "error", err)
 			return
@@ -242,7 +259,7 @@ func (s *Source) keepConflicts(ctx context.Context, c conflictCheck) {
 			case p.Mergeable == nil || p.MergeableState == "unknown":
 				later = append(later, n)
 			case p.MergeableState == "dirty":
-				kept += s.keepConflict(ctx, c.repo, p)
+				kept += s.keepConflict(ctx, get, c.repo, p, pushed)
 			}
 		}
 		if len(later) == 0 || attempt >= conflictAttempts {
@@ -267,9 +284,9 @@ func (s *Source) keepConflicts(ctx context.Context, c conflictCheck) {
 	}
 }
 
-// openPullsOn is the open pull requests on base, most recently updated first, as far back as
-// within (0 for any) and at most maxConflictPulls of them.
-func openPullsOn(ctx context.Context, get getJSON, repo, base string, within time.Duration, now time.Time) ([]int, error) {
+// openPullsOn is the open pull requests on base updated since then, most recently updated first,
+// and at most maxConflictPulls of them. A zero since reads as far as that cap.
+func openPullsOn(ctx context.Context, get getJSON, repo, base string, since time.Time) ([]int, error) {
 	var out []int
 	for page := 1; len(out) < maxConflictPulls; page++ {
 		var prs []ghConflictPull
@@ -279,7 +296,7 @@ func openPullsOn(ctx context.Context, get getJSON, repo, base string, within tim
 			return nil, err
 		}
 		for _, p := range prs {
-			if within > 0 && now.Sub(p.updated()) > within {
+			if !since.IsZero() && p.updated().Before(since) {
 				// Newest first: every one after this is older still.
 				return out, nil
 			}
@@ -298,9 +315,10 @@ func openPullsOn(ctx context.Context, get getJSON, repo, base string, within tim
 }
 
 // keepConflict keeps one pull request with conflicts for the routines that ask, and reports
-// how many it was kept for.
-func (s *Source) keepConflict(ctx context.Context, repo string, p ghConflictPull) int {
-	d := conflictDelivery(repo, p, s.now())
+// how many it was kept for. pushed is when the delivery that set off the read touched it, zero
+// when it did not.
+func (s *Source) keepConflict(ctx context.Context, get getJSON, repo string, p ghConflictPull, pushed time.Time) int {
+	d := conflictDelivery(repo, p, lastTouched(ctx, get, repo, p, pushed), s.now())
 	n, err := s.routines(ctx, d)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "github: keeping a pull request's conflicts for routines failed",
@@ -310,9 +328,37 @@ func (s *Source) keepConflict(ctx context.Context, repo string, p ghConflictPull
 	return n
 }
 
+// lastTouched is when p was last opened or pushed to: pushed when the delivery being read was
+// that, else the later of its opening and its head commit. A head that cannot be read leaves
+// its opening.
+func lastTouched(ctx context.Context, get getJSON, repo string, p ghConflictPull, pushed time.Time) time.Time {
+	if !pushed.IsZero() {
+		return pushed
+	}
+	touched := parseGitHubTime(p.CreatedAt)
+	if p.Head.SHA == "" {
+		return touched
+	}
+	var commit struct {
+		Commit struct {
+			Committer struct {
+				Date string `json:"date"`
+			} `json:"committer"`
+		} `json:"commit"`
+	}
+	if err := get(ctx, fmt.Sprintf("/repos/%s/commits/%s", repo, url.PathEscape(p.Head.SHA)), &commit); err != nil {
+		return touched
+	}
+	if at := parseGitHubTime(commit.Commit.Committer.Date); at.After(touched) {
+		return at
+	}
+	return touched
+}
+
 // conflictDelivery is a pull request with conflicts, kept for routines. Its id is the pull
-// request and its head, so it is given to a routine once per head commit.
-func conflictDelivery(repo string, p ghConflictPull, now time.Time) store.GitHubDelivery {
+// request and its head, so it is given to a routine once per head commit. touched is when it
+// was last opened or pushed to.
+func conflictDelivery(repo string, p ghConflictPull, touched, now time.Time) store.GitHubDelivery {
 	ev := routineEvent{
 		Source: "github", Type: "pull_request", Action: "conflicted",
 		URL:       p.HTMLURL,
@@ -323,7 +369,7 @@ func conflictDelivery(repo string, p ghConflictPull, now time.Time) store.GitHub
 		facts: store.GitHubEventFacts{
 			Actor: p.User.Login, ActorBot: isBot(p.User),
 			Pull: true, Base: p.Base.Ref, Draft: p.Draft,
-			Opened: parseGitHubTime(p.CreatedAt), Updated: p.updated(),
+			Touched: touched,
 		},
 	}
 	if p.User.ID != 0 {
@@ -340,6 +386,7 @@ func conflictDelivery(repo string, p ghConflictPull, now time.Time) store.GitHub
 		"base_branch": p.Base.Ref, "base_sha": p.Base.SHA,
 		"mergeable_state": p.MergeableState,
 		"opened_at":       p.CreatedAt, "updated_at": p.UpdatedAt,
+		"touched_at": touched.UTC().Format(time.RFC3339),
 	}
 	payload, _ := json.Marshal(ev)
 	return store.GitHubDelivery{

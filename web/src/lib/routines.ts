@@ -182,7 +182,7 @@ export const GITHUB_EVENTS: { event: string; label: string; short?: string; grou
     label: "Pull request has conflicts",
     short: "Has conflicts",
     group: "Pull requests",
-    hint: "Looked for when its base branch moves or it gets new commits, once per head commit.",
+    hint: "Looked for when its base branch moves or it gets new commits, once per head commit. Only pull requests opened or pushed to after the routine was made count.",
   },
   {
     event: COMMAND_EVENT,
@@ -348,12 +348,11 @@ export const CONFLICT_FIXER_PLAYBOOK = "conflict-fixer";
 /**
  * CONFLICT_FIXER_ON_GITHUB is the "Fix merge conflicts" template: each run is one pull request that
  * conflicts with its base, in that pull request's chat, and starts the conflict-fixer playbook right
- * away, several pull requests at once. Only pull requests opened in the last few days count, so a
- * repository with hundreds open keeps the recent ones mergeable and leaves the rest alone.
+ * away, several pull requests at once. Only pull requests opened or pushed to after the routine was
+ * made count (the server's rule for this event), so a repository with hundreds open keeps the ones
+ * being worked on mergeable and leaves the rest alone.
  */
 export const CONFLICT_FIXER_ON_GITHUB: Pick<RoutineDraft, "name" | "instruction" | "notes" | "events"> & {
-  recentDays: number;
-  recentBy: RecentBy;
   skipDrafts: boolean;
   parallelRuns: number;
 } = {
@@ -369,17 +368,9 @@ export const CONFLICT_FIXER_ON_GITHUB: Pick<RoutineDraft, "name" | "instruction"
     "5. Push one merge commit to the pull request's branch.",
   ].join("\n"),
   notes: "- Never resolve a conflict by dropping one side's change.\n- Leave a pull request alone when its author said not to merge into it.",
-  recentDays: 4,
-  recentBy: "opened",
   skipDrafts: true,
   parallelRuns: 3,
 };
-
-/**
- * RecentBy is what a routine's "only recent pull requests" condition counts from: when the pull
- * request was opened, or its last activity on GitHub.
- */
-export type RecentBy = "opened" | "updated";
 
 /**
  * REVIEW_PLAYBOOK, as a routine's playbook, is the reviewer of the pull request's repository: the

@@ -411,17 +411,8 @@ type RoutineGitHubFilters struct {
 	// podium_people_only counts an event only when whoever set it off has connected that GitHub
 	// account to Podium.
 	PodiumPeopleOnly bool `protobuf:"varint,7,opt,name=podium_people_only,json=podiumPeopleOnly,proto3" json:"podium_people_only,omitempty"`
-	// recent_days counts an event about a pull request only when the pull request was opened, or
-	// updated, within that many days (recent_by); 0 is any age. An event that does not say when
-	// its pull request was opened or updated (a workflow run, a check suite) does not count while
-	// it is set.
-	RecentDays int32 `protobuf:"varint,8,opt,name=recent_days,json=recentDays,proto3" json:"recent_days,omitempty"`
-	// recent_by is what recent_days measures: "opened" (when the pull request was created) or
-	// "updated" (its last activity on GitHub, the App's own pushes and comments included). Empty
-	// is "opened".
-	RecentBy      string `protobuf:"bytes,9,opt,name=recent_by,json=recentBy,proto3" json:"recent_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RoutineGitHubFilters) Reset() {
@@ -501,20 +492,6 @@ func (x *RoutineGitHubFilters) GetPodiumPeopleOnly() bool {
 		return x.PodiumPeopleOnly
 	}
 	return false
-}
-
-func (x *RoutineGitHubFilters) GetRecentDays() int32 {
-	if x != nil {
-		return x.RecentDays
-	}
-	return 0
-}
-
-func (x *RoutineGitHubFilters) GetRecentBy() string {
-	if x != nil {
-		return x.RecentBy
-	}
-	return ""
 }
 
 // RoutineRun is one firing of a routine.
@@ -18759,7 +18736,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\tchat_mode\x18! \x01(\tR\bchatMode\x12\x1a\n" +
 	"\bplaybook\x18\" \x01(\tR\bplaybook\x12L\n" +
 	"\x0egithub_filters\x18# \x01(\v2%.podium.agent.v1.RoutineGitHubFiltersR\rgithubFilters\x12#\n" +
-	"\rparallel_runs\x18$ \x01(\x05R\fparallelRuns\"\xdb\x02\n" +
+	"\rparallel_runs\x18$ \x01(\x05R\fparallelRuns\"\x9d\x02\n" +
 	"\x14RoutineGitHubFilters\x12%\n" +
 	"\x0eallowed_people\x18\x01 \x03(\tR\rallowedPeople\x12%\n" +
 	"\x0eignored_people\x18\x02 \x03(\tR\rignoredPeople\x12\x1f\n" +
@@ -18769,10 +18746,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\vskip_drafts\x18\x05 \x01(\bR\n" +
 	"skipDrafts\x12\x1a\n" +
 	"\bcommands\x18\x06 \x03(\tR\bcommands\x12,\n" +
-	"\x12podium_people_only\x18\a \x01(\bR\x10podiumPeopleOnly\x12\x1f\n" +
-	"\vrecent_days\x18\b \x01(\x05R\n" +
-	"recentDays\x12\x1b\n" +
-	"\trecent_by\x18\t \x01(\tR\brecentBy\"\xee\x02\n" +
+	"\x12podium_people_only\x18\a \x01(\bR\x10podiumPeopleOnly\"\xee\x02\n" +
 	"\n" +
 	"RoutineRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12?\n" +

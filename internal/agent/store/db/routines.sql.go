@@ -1220,7 +1220,7 @@ func (q *Queries) ReportRoutineRun(ctx context.Context, arg ReportRoutineRunPara
 }
 
 const routineEventCandidates = `-- name: RoutineEventCandidates :many
-select r.id, r.github_filters from routines r
+select r.id, r.github_filters, r.created_at from routines r
  where r.enabled and r.trigger_kind = $1::text and r.events && $2::text[]
    and (cardinality(r.teams) = 0 or r.teams && $3::text[])
  order by r.id
@@ -1235,6 +1235,7 @@ type RoutineEventCandidatesParams struct {
 type RoutineEventCandidatesRow struct {
 	ID            string
 	GithubFilters []byte
+	CreatedAt     time.Time
 }
 
 // RoutineEventCandidates is every enabled routine of @kind that asks for one of @events in one
@@ -1249,7 +1250,7 @@ func (q *Queries) RoutineEventCandidates(ctx context.Context, arg RoutineEventCa
 	items := []RoutineEventCandidatesRow{}
 	for rows.Next() {
 		var i RoutineEventCandidatesRow
-		if err := rows.Scan(&i.ID, &i.GithubFilters); err != nil {
+		if err := rows.Scan(&i.ID, &i.GithubFilters, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -812,7 +812,7 @@ describe("RoutineDialog for an admin", () => {
     );
   });
 
-  it("starts fixing merge conflicts from its template: recent pull requests, in their chats, three at once", async () => {
+  it("starts fixing merge conflicts from its template: in each pull request's chat, three at once", async () => {
     listPlaybooks.mockResolvedValue({ playbooks: [{ name: "conflict-fixer" }, { name: "podium-dev" }] });
     const onSave = vi.fn<(d: RoutineDraft, scope: string) => Promise<void>>().mockResolvedValue();
     mount(
@@ -826,8 +826,6 @@ describe("RoutineDialog for an admin", () => {
     expect(screen.getByTestId("routine-name")).toHaveValue("Fix merge conflicts");
     expect(screen.getByTestId("routine-event-pull_request.conflicted")).toHaveAttribute("data-state", "checked");
     expect(screen.getByTestId("routine-playbook")).toHaveTextContent("conflict-fixer");
-    expect(screen.getByTestId("routine-recent-days")).toHaveValue("4");
-    expect(screen.getByTestId("routine-recent-by")).toHaveTextContent("Opened");
     expect(screen.getByTestId("routine-skip-drafts")).toHaveAttribute("data-state", "checked");
     expect(screen.getByTestId("routine-parallel")).toHaveValue("3");
     await userEvent.click(screen.getByTestId("routine-save"));
@@ -840,7 +838,7 @@ describe("RoutineDialog for an admin", () => {
           chatMode: "subject",
           playbook: "conflict-fixer",
           parallelRuns: 3,
-          githubFilters: expect.objectContaining({ recentDays: 4, recentBy: "opened", skipDrafts: true }),
+          githubFilters: expect.objectContaining({ skipDrafts: true }),
         }),
         "system",
       ),
@@ -880,27 +878,19 @@ describe("RoutineDialog for an admin", () => {
     await userEvent.clear(screen.getByTestId("routine-parallel"));
     await userEvent.type(screen.getByTestId("routine-parallel"), "4");
 
-    await userEvent.type(screen.getByTestId("routine-recent-days"), "0");
-    expect(screen.getByText("Fix the pull request age to save.")).toBeInTheDocument();
-    await userEvent.clear(screen.getByTestId("routine-recent-days"));
-    await userEvent.type(screen.getByTestId("routine-recent-days"), "7");
-    await userEvent.click(screen.getByTestId("routine-recent-by"));
-    await userEvent.click(await screen.findByRole("option", { name: "Updated" }));
-
     await userEvent.click(screen.getByTestId("routine-save"));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
           playbook: "podium-dev",
           parallelRuns: 4,
-          githubFilters: expect.objectContaining({ recentDays: 7, recentBy: "updated" }),
         }),
         "personal",
       ),
     );
   });
 
-  it("saves one run at a time, and any age, when nothing says otherwise", async () => {
+  it("saves one run at a time when nothing says otherwise", async () => {
     const onSave = vi.fn<(d: RoutineDraft, scope: string) => Promise<void>>().mockResolvedValue();
     mount(
       <RoutineDialog
@@ -919,7 +909,6 @@ describe("RoutineDialog for an admin", () => {
         expect.objectContaining({
           playbook: "",
           parallelRuns: 1,
-          githubFilters: expect.objectContaining({ recentDays: 0, recentBy: "" }),
         }),
         "personal",
       ),

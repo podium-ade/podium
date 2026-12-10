@@ -100,7 +100,7 @@ func (l *liveConnections) build(cfg config.Config) (*agentslack.Source, *ghrevie
 	if cfg.GitHubSourceEnabled() {
 		var err error
 		gh, err = newGitHubSource(cfg, l.store, slack, l.webhooks, l.logger, l.githubRoutineEvents, l.githubRoutinesWant,
-			l.githubConflictWindow)
+			l.githubConflictSince)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -634,13 +634,13 @@ func (l *liveConnections) githubRoutinesWant(ctx context.Context, repo string, e
 	return l.store.GitHubRoutinesWant(ctx, repo, events)
 }
 
-// githubConflictWindow is whether a routine here asks for pull requests with conflicts on repo,
-// and how far back, before a moved branch's pull requests are read from GitHub for it.
-func (l *liveConnections) githubConflictWindow(ctx context.Context, repo string) (bool, time.Duration, error) {
+// githubConflictSince is whether a routine here asks for pull requests with conflicts on repo,
+// and since when, before a moved branch's pull requests are read from GitHub for it.
+func (l *liveConnections) githubConflictSince(ctx context.Context, repo string) (bool, time.Time, error) {
 	if l.store == nil || !l.routinesRun {
-		return false, 0, nil
+		return false, time.Time{}, nil
 	}
-	return l.store.GitHubConflictWindow(ctx, repo)
+	return l.store.GitHubConflictSince(ctx, repo)
 }
 
 // linearRevoked records on the saved app that Linear revoked it, so Settings → Connections
@@ -678,7 +678,7 @@ func (l *liveConnections) githubSource() *ghreview.Source {
 // Slack bound to a review.
 func newGitHubSource(
 	cfg config.Config, st *store.Store, slack *agentslack.Source, hooks *webhooks.Server, logger *slog.Logger,
-	routines ghreview.RoutineSink, routinesWant ghreview.RoutineWants, conflictWindow ghreview.ConflictWindow,
+	routines ghreview.RoutineSink, routinesWant ghreview.RoutineWants, conflictSince ghreview.ConflictSince,
 ) (*ghreview.Source, error) {
 	pem, err := cfg.GitHubAppPrivateKey()
 	if err != nil {
@@ -698,16 +698,16 @@ func newGitHubSource(
 		serve = hooks.Serve
 	}
 	return ghreview.NewSource(ghreview.SourceOptions{
-		AppID:          cfg.GitHubAppID,
-		PrivateKey:     key,
-		WebhookSecret:  cfg.GitHubWebhookSecret,
-		Listen:         cfg.GitHubWebhookListen,
-		Serve:          serve,
-		Slack:          bridge,
-		Routines:       routines,
-		RoutinesWant:   routinesWant,
-		ConflictWindow: conflictWindow,
-		Logger:         logger,
+		AppID:         cfg.GitHubAppID,
+		PrivateKey:    key,
+		WebhookSecret: cfg.GitHubWebhookSecret,
+		Listen:        cfg.GitHubWebhookListen,
+		Serve:         serve,
+		Slack:         bridge,
+		Routines:      routines,
+		RoutinesWant:  routinesWant,
+		ConflictSince: conflictSince,
+		Logger:        logger,
 		TaskURL: func(taskID string) string {
 			if taskID == "" {
 				return ""

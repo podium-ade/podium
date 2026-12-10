@@ -337,8 +337,7 @@ func commitPull(ctx context.Context, get getJSON, f commitFinish) *commitPullRef
 		slices.SortStableFunc(prs, func(a, b commitPullJSON) int { return a.rank(f.sha) - b.rank(f.sha) })
 		for _, p := range prs {
 			if p.State == "open" && p.Number > 0 {
-				return &commitPullRef{ref: p.ghPullRef, title: p.Title, draft: p.Draft, author: p.User,
-					opened: parseGitHubTime(p.CreatedAt), updated: parseGitHubTime(p.UpdatedAt)}
+				return &commitPullRef{ref: p.ghPullRef, title: p.Title, draft: p.Draft, author: p.User}
 			}
 		}
 	}
@@ -351,12 +350,10 @@ func commitPull(ctx context.Context, get getJSON, f commitFinish) *commitPullRef
 // commitPullJSON is a pull request as GET commits/{sha}/pulls lists it.
 type commitPullJSON struct {
 	ghPullRef
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	Draft     bool   `json:"draft"`
-	User      User   `json:"user"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	Title string `json:"title"`
+	State string `json:"state"`
+	Draft bool   `json:"draft"`
+	User  User   `json:"user"`
 }
 
 // rank orders a commit's pull requests: open before closed, and whose head the commit is
@@ -379,8 +376,6 @@ type commitPullRef struct {
 	// check suite only named it.
 	draft  bool
 	author User
-	// opened and updated are when it was created and last active, zero when not read.
-	opened, updated time.Time
 }
 
 // delivery is the commit kept for routines. Its id is the commit and the outcome, so a
@@ -413,7 +408,6 @@ func (c commitChecks) delivery(repo, sha string, pull *commitPullRef, now time.T
 		ev.facts = store.GitHubEventFacts{
 			Actor: pull.author.Login, ActorBot: isBot(pull.author),
 			Pull: true, Base: pull.ref.Base.Ref, Draft: pull.draft,
-			Opened: pull.opened, Updated: pull.updated,
 		}
 		ev.URL = PRURL(owner, name, pull.ref.Number) + "/checks"
 		ev.Data["pull_requests"] = pullRefs(repo, []ghPullRef{pull.ref})

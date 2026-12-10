@@ -19,13 +19,17 @@ import (
 )
 
 // conflictsAPI is GitHub as a branch's pull requests are read from it for conflicts. list is
-// GET pulls; pulls is each GET pulls/{n}, one answer per read and the last repeated.
+// GET pulls; pulls is each GET pulls/{n}, one answer per read and the last repeated; commits is
+// when each head commit was made, GET commits/{sha}.
 type conflictsAPI struct {
-	mu     sync.Mutex
-	list   []map[string]any
-	pulls  map[string][]map[string]any
-	reads  []string
-	listed []string
+	mu      sync.Mutex
+	list    []map[string]any
+	pulls   map[string][]map[string]any
+	commits map[string]time.Time
+	reads   []string
+	listed  []string
+	// commitReads are the head commits read for when they were made.
+	commitReads []string
 }
 
 func (a *conflictsAPI) serve(w http.ResponseWriter, r *http.Request) {
@@ -38,6 +42,18 @@ func (a *conflictsAPI) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/repos/acme/api/pulls" {
 		a.listed = append(a.listed, r.URL.RawQuery)
 		_ = json.NewEncoder(w).Encode(a.list)
+		return
+	}
+	if sha, ok := strings.CutPrefix(r.URL.Path, "/repos/acme/api/commits/"); ok {
+		a.commitReads = append(a.commitReads, sha)
+		at, ok := a.commits[sha]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"commit": map[string]any{
+			"committer": map[string]any{"date": at.Format(time.RFC3339)},
+		}})
 		return
 	}
 	a.reads = append(a.reads, r.URL.Path)
@@ -74,17 +90,17 @@ func conflictPull(n int, updated time.Time, state string, mergeable *bool) map[s
 }
 
 type conflictsHarness struct {
-	src    *Source
-	api    *conflictsAPI
-	mu     sync.Mutex
-	kept   []store.GitHubDelivery
-	want   bool
-	within time.Duration
+	src   *Source
+	api   *conflictsAPI
+	mu    sync.Mutex
+	kept  []store.GitHubDelivery
+	want  bool
+	since time.Time
 }
 
 func newConflictsHarness(t *testing.T) *conflictsHarness {
 	t.Helper()
-	h := &conflictsHarness{api: &conflictsAPI{pulls: map[string][]map[string]any{}}, want: true}
+	h := &conflictsHarness{api: &conflictsAPI{pulls: map[string][]map[string]any{}, commits: map[string]time.Time{}}, want: true}
 	srv := httptest.NewServer(http.HandlerFunc(h.api.serve))
 	t.Cleanup(srv.Close)
 	src, err := NewSource(SourceOptions{
@@ -98,9 +114,9 @@ func newConflictsHarness(t *testing.T) *conflictsHarness {
 			h.kept = append(h.kept, d)
 			return 1, nil
 		},
-		ConflictWindow: func(_ context.Context, repo string) (bool, time.Duration, error) {
+		ConflictSince: func(_ context.Context, repo string) (bool, time.Time, error) {
 			assert.Equal(t, "acme/api", repo)
-			return h.want, h.within, nil
+			return h.want, h.since, nil
 		},
 	})
 	require.NoError(t, err)
@@ -129,11 +145,14 @@ func no() *bool  { v := false; return &v }
 
 func TestAMergeKeepsEachPullRequestOnItsBaseThatNowConflicts(t *testing.T) {
 	h := newConflictsHarness(t)
-	h.within = 4 * 24 * time.Hour
+	h.since = routineNow.Add(-4 * 24 * time.Hour)
 	recent := routineNow.Add(-time.Hour)
+	// 42's head was pushed after it was opened; 44's head cannot be read.
+	h.api.commits["head42"] = recent.Add(-time.Minute)
 	h.api.list = []map[string]any{
 		conflictPull(42, recent, "", nil), conflictPull(43, recent, "", nil), conflictPull(44, recent, "", nil),
-		// Last updated before the window: every one after it is older still.
+		// Last updated before the first routine on conflicts was made: every one after it is
+		// older still, and none of them was opened or pushed to since.
 		conflictPull(9, routineNow.Add(-5*24*time.Hour), "", nil),
 		conflictPull(8, routineNow.Add(-6*24*time.Hour), "", nil),
 	}
@@ -150,7 +169,7 @@ func TestAMergeKeepsEachPullRequestOnItsBaseThatNowConflicts(t *testing.T) {
 	assert.Contains(t, h.api.listed[0], "base=main")
 	assert.Contains(t, h.api.listed[0], "sort=updated")
 	assert.Contains(t, h.api.listed[0], "direction=desc")
-	assert.NotContains(t, h.api.reads, "/repos/acme/api/pulls/9", "older than every routine's window: not read")
+	assert.NotContains(t, h.api.reads, "/repos/acme/api/pulls/9", "untouched since the routines were made: not read")
 	assert.NotContains(t, h.api.reads, "/repos/acme/api/pulls/8")
 	assert.Equal(t, 2, strings.Count(strings.Join(h.api.reads, " "), "/pulls/44"), "read again until GitHub knows")
 
@@ -164,8 +183,9 @@ func TestAMergeKeepsEachPullRequestOnItsBaseThatNowConflicts(t *testing.T) {
 	assert.Equal(t, "7", d.Facts.ActorID)
 	assert.True(t, d.Facts.Pull)
 	assert.Equal(t, "main", d.Facts.Base)
-	assert.Equal(t, recent, d.Facts.Updated)
-	assert.Equal(t, recent.Add(-time.Hour), d.Facts.Opened)
+	assert.Equal(t, recent.Add(-time.Minute), d.Facts.Touched, "its head commit, made after it was opened")
+	assert.Equal(t, recent.Add(-time.Hour), h.kept[1].Facts.Touched, "a head that cannot be read leaves its opening")
+	assert.ElementsMatch(t, []string{"head42", "head44"}, h.api.commitReads, "only the ones that conflict")
 
 	var ev struct {
 		Type   string         `json:"type"`
@@ -206,6 +226,23 @@ func TestNewCommitsOnAPullRequestReadThatOneAlone(t *testing.T) {
 	assert.Equal(t, []string{"/repos/acme/api/pulls/42"}, h.api.reads)
 	require.Len(t, h.kept, 1)
 	assert.Equal(t, "conflict:acme/api#42@head42", h.kept[0].DeliveryID)
+	assert.Equal(t, routineNow, h.kept[0].Facts.Touched, "pushed to now")
+	assert.Empty(t, h.api.commitReads, "the push says when: no commit to read")
+}
+
+func TestAnEditedPullRequestIsTouchedWhenItsHeadWasMade(t *testing.T) {
+	h := newConflictsHarness(t)
+	old := routineNow.Add(-30 * 24 * time.Hour)
+	h.api.commits["head42"] = old
+	h.api.pulls["/repos/acme/api/pulls/42"] = []map[string]any{conflictPull(42, old, "dirty", no())}
+
+	// Retargeting a pull request at another base is no push.
+	h.deliver(t, "pull_request", map[string]any{"action": "edited", "pull_request": map[string]any{
+		"number": 42, "base": map[string]any{"ref": "main"},
+	}})
+
+	require.Len(t, h.kept, 1)
+	assert.Equal(t, old, h.kept[0].Facts.Touched)
 }
 
 func TestAPushToABranchReadsItsPullRequests(t *testing.T) {
@@ -232,9 +269,9 @@ func TestNothingIsReadWhenNoRoutineAsksForConflicts(t *testing.T) {
 	assert.Empty(t, h.kept)
 }
 
-func TestASourceWithoutAConflictWindowLooksForNone(t *testing.T) {
+func TestASourceWithoutConflictSinceLooksForNone(t *testing.T) {
 	h := newConflictsHarness(t)
-	h.src.conflictWindow = nil
+	h.src.conflictSince = nil
 	h.api.list = []map[string]any{conflictPull(42, routineNow, "", nil)}
 
 	h.deliver(t, "pull_request", merged())
@@ -261,6 +298,10 @@ func TestWhatSetsOffAConflictCheck(t *testing.T) {
 		{"closed unmerged", "pull_request", map[string]any{"action": "closed", "pull_request": map[string]any{
 			"number": 1, "merged": false, "base": map[string]any{"ref": "main"}}}, conflictCheck{}, false},
 		{"opened", "pull_request", map[string]any{"action": "opened", "pull_request": map[string]any{"number": 5}},
+			conflictCheck{repo: "acme/api", install: 42, pull: 5, pushed: true}, true},
+		{"new commits", "pull_request", map[string]any{"action": "synchronize", "pull_request": map[string]any{"number": 5}},
+			conflictCheck{repo: "acme/api", install: 42, pull: 5, pushed: true}, true},
+		{"retargeted", "pull_request", map[string]any{"action": "edited", "pull_request": map[string]any{"number": 5}},
 			conflictCheck{repo: "acme/api", install: 42, pull: 5}, true},
 		{"labeled", "pull_request", map[string]any{"action": "labeled", "pull_request": map[string]any{"number": 5}},
 			conflictCheck{}, false},
@@ -294,7 +335,7 @@ func TestOpenPullsOnStopsAtAHundred(t *testing.T) {
 		*(out.(*[]ghConflictPull)) = page(calls * 100)
 		return nil
 	}
-	got, err := openPullsOn(context.Background(), get, "acme/api", "main", 0, routineNow)
+	got, err := openPullsOn(context.Background(), get, "acme/api", "main", time.Time{})
 	require.NoError(t, err)
 	assert.Len(t, got, maxConflictPulls)
 	assert.Equal(t, 1, calls, "one page holds the hundred")
