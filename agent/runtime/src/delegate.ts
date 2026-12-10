@@ -75,12 +75,25 @@ export interface DelegationState {
  * offered to this turn" is correctable, "invalid argument" is not. */
 export class DelegateError extends Error {
   readonly code: string;
+  /** forPerson is a refusal the conductor wrote for the person who asked: the message is
+   * theirs to read as it is, with the one thing they can do about it. */
+  readonly forPerson: boolean;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, forPerson = false) {
     super(message);
     this.name = "DelegateError";
     this.code = code;
+    this.forPerson = forPerson;
   }
+}
+
+/** ForPersonHeading opens a tool result whose text is for the person, word for word. The
+ * assistant's prompt (prompt.ts, delegationBlock) names it, so both say the same thing. */
+export const ForPersonHeading = "The task could not start. Post the message below to the person exactly as it is:";
+
+/** forPersonResult is a refusal the conductor wrote for the person who asked. */
+export function forPersonResult(message: string): string {
+  return `${ForPersonHeading}\n\n${message}`;
 }
 
 /** Client is the conductor's turn API. */
@@ -161,17 +174,17 @@ export class Client {
   }
 }
 
-/** connectError reads the conductor's {code, message} error document, falling back to the status line for a
- * body that is not one — which is what a proxy in front of the conductor would return. */
-function connectError(status: number, body: string): [string, string] {
+/** connectError reads the conductor's {code, message, forPerson} error document, falling back to the status
+ * line for a body that is not one — which is what a proxy in front of the conductor would return. */
+function connectError(status: number, body: string): [string, string, boolean] {
   try {
-    const parsed = JSON.parse(body) as { code?: string; message?: string };
+    const parsed = JSON.parse(body) as { code?: string; message?: string; forPerson?: boolean };
     if (parsed.code || parsed.message) {
-      return [parsed.code ?? String(status), parsed.message ?? `HTTP ${status}`];
+      return [parsed.code ?? String(status), parsed.message ?? `HTTP ${status}`, parsed.forPerson === true];
     }
   } catch {
     // Not the conductor's error document.
   }
   const trimmed = body.trim();
-  return [String(status), trimmed === "" ? `HTTP ${status}` : `HTTP ${status}: ${trimmed}`];
+  return [String(status), trimmed === "" ? `HTTP ${status}` : `HTTP ${status}: ${trimmed}`, false];
 }

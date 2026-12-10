@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -61,6 +62,30 @@ var (
 	// runtime and therefore no host turns to delegate from.
 	ErrNoDelegation = errors.New("conductor: this conductor runs no host turns, so nothing can delegate")
 )
+
+// PersonFacingError is a refusal written for the person who asked, in plain words with the
+// one thing they can do. Whoever relays it shows Message as it is, adding nothing: the
+// assistant is told so when a delegation returns one, and a playbook's own turn posts it.
+// Detail is the technical account, for the operator's log; the error logs as Detail.
+//
+// It is an ErrDelegationFailed: the delegated task it stops never starts.
+type PersonFacingError struct {
+	Message string
+	Detail  string
+}
+
+func (e *PersonFacingError) Error() string { return e.Message }
+
+// Is makes a delegation stopped by a PersonFacingError an ErrDelegationFailed.
+func (e *PersonFacingError) Is(target error) bool { return target == ErrDelegationFailed }
+
+// LogValue is what a log line records for it: the technical account, not the person's words.
+func (e *PersonFacingError) LogValue() slog.Value {
+	if e.Detail == "" {
+		return slog.StringValue(e.Message)
+	}
+	return slog.StringValue(e.Detail)
+}
 
 // turnTokenBytes is the size of a turn token. It is a bearer for one conversation, so it is
 // a full-strength random string rather than an id: 32 bytes, hex, from crypto/rand.
@@ -421,8 +446,11 @@ func (c *Conductor) delegate(
 		if _, err := c.launch(bg, g, sess, playbook, dlg, choice, opts); err != nil {
 			c.logger.WarnContext(bg, "starting a delegation that waited for its workspace failed",
 				"delegation_id", dlg.ID, "error", err)
-			c.post(bg, g.src, g.ref, Outbound{Type: OutFailure, Speaker: Speaker{Playbook: playbookName},
-				Text: fmt.Sprintf("The `%s` task could not start.", playbookName)})
+			text := fmt.Sprintf("The `%s` task could not start.", playbookName)
+			if pfe := (*PersonFacingError)(nil); errors.As(err, &pfe) {
+				text = pfe.Message
+			}
+			c.post(bg, g.src, g.ref, Outbound{Type: OutFailure, Speaker: Speaker{Playbook: playbookName}, Text: text})
 			c.handoverEnded(bg, g.src, g.ref, dlg.ID, true)
 		}
 	}()
@@ -814,6 +842,10 @@ func (c *Conductor) startDelegatedTask(
 	linear := c.linearAccessOf(ctx, login, c.routineRefOf(g.turnID), sourceKindOf(g.src, sess))
 	servers, unavailable, err := c.mcpServers(ctx, j, mcpOwner, linear)
 	if err != nil {
+		if pfe := (*PersonFacingError)(nil); errors.As(err, &pfe) {
+			// Kept as it is: the person reads these words, so nothing is put in front of them.
+			return nil, Byline{}, pfe
+		}
 		return nil, Byline{}, fmt.Errorf("conductor: the delegated task's mcp servers: %w", err)
 	}
 	brief := c.brief(ctx, sess, j, dlg.ID, ev, entries, bundles, servers, choice)
