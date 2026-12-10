@@ -200,14 +200,18 @@ func (e *routineEvent) command(repo string, body []byte, mention *regexp.Regexp)
 			Title       string          `json:"title"`
 			Draft       bool            `json:"draft"`
 			User        User            `json:"user"`
+			CreatedAt   string          `json:"created_at"`
+			UpdatedAt   string          `json:"updated_at"`
 			PullRequest json.RawMessage `json:"pull_request"`
 		} `json:"issue"`
 		PullRequest struct {
-			Number int    `json:"number"`
-			Title  string `json:"title"`
-			Draft  bool   `json:"draft"`
-			User   User   `json:"user"`
-			Head   struct {
+			Number    int    `json:"number"`
+			Title     string `json:"title"`
+			Draft     bool   `json:"draft"`
+			User      User   `json:"user"`
+			CreatedAt string `json:"created_at"`
+			UpdatedAt string `json:"updated_at"`
+			Head      struct {
 				Ref string `json:"ref"`
 				SHA string `json:"sha"`
 			} `json:"head"`
@@ -228,12 +232,14 @@ func (e *routineEvent) command(repo string, body []byte, mention *regexp.Regexp)
 		return nil, nil
 	}
 	number, title, draft, author := p.PullRequest.Number, p.PullRequest.Title, p.PullRequest.Draft, p.PullRequest.User
+	opened, updated := p.PullRequest.CreatedAt, p.PullRequest.UpdatedAt
 	data := map[string]any{}
 	if e.Type == "issue_comment" {
 		if len(p.Issue.PullRequest) == 0 || string(p.Issue.PullRequest) == "null" {
 			return nil, nil
 		}
 		number, title, draft, author = p.Issue.Number, p.Issue.Title, p.Issue.Draft, p.Issue.User
+		opened, updated = p.Issue.CreatedAt, p.Issue.UpdatedAt
 	} else {
 		data["base_branch"], data["head_branch"], data["head_sha"] = p.PullRequest.Base.Ref, p.PullRequest.Head.Ref, p.PullRequest.Head.SHA
 		data["path"], data["line"] = c.Path, c.Line
@@ -253,6 +259,7 @@ func (e *routineEvent) command(repo string, body []byte, mention *regexp.Regexp)
 		e.facts.ActorID = fmt.Sprint(c.User.ID)
 	}
 	e.facts.Pull, e.facts.Draft = true, draft
+	e.facts.Opened, e.facts.Updated = parseGitHubTime(opened), parseGitHubTime(updated)
 	e.facts.Command, e.facts.Commands = true, commands
 	data["repo"], data["number"], data["title"] = repo, number, clip(title, 300)
 	data["commands"], data["comment"] = commands, clip(c.Body, maxRoutineBodyRunes)
@@ -480,6 +487,7 @@ func (e *routineEvent) pullRequest(repo string, body []byte) ([]string, error) {
 			Deletions    int       `json:"deletions"`
 			ChangedFiles int       `json:"changed_files"`
 			Labels       []ghLabel `json:"labels"`
+			CreatedAt    string    `json:"created_at"`
 			UpdatedAt    string    `json:"updated_at"`
 			MergedBy     *User     `json:"merged_by"`
 		} `json:"pull_request"`
@@ -506,6 +514,7 @@ func (e *routineEvent) pullRequest(repo string, body []byte) ([]string, error) {
 	e.URL, e.CreatedAt = pr.HTMLURL, pr.UpdatedAt
 	e.pull, e.pullTitle = pr.Number, pr.Title
 	e.facts.Pull, e.facts.Base, e.facts.Draft = true, pr.Base.Ref, pr.Draft
+	e.facts.Opened, e.facts.Updated = parseGitHubTime(pr.CreatedAt), parseGitHubTime(pr.UpdatedAt)
 	e.Data = map[string]any{
 		"repo": repo, "number": pr.Number, "title": clip(pr.Title, 300), "body": clip(pr.Body, maxRoutineBodyRunes),
 		"author": pr.User.Login, "author_id": pr.User.ID, "state": pr.State, "draft": pr.Draft, "merged": pr.Merged,
@@ -530,11 +539,13 @@ func (e *routineEvent) review(repo string, body []byte) ([]string, error) {
 			SubmittedAt string `json:"submitted_at"`
 		} `json:"review"`
 		PullRequest struct {
-			Number int    `json:"number"`
-			Title  string `json:"title"`
-			Draft  bool   `json:"draft"`
-			User   User   `json:"user"`
-			Head   struct {
+			Number    int    `json:"number"`
+			Title     string `json:"title"`
+			Draft     bool   `json:"draft"`
+			User      User   `json:"user"`
+			CreatedAt string `json:"created_at"`
+			UpdatedAt string `json:"updated_at"`
+			Head      struct {
 				Ref string `json:"ref"`
 			} `json:"head"`
 			Base struct {
@@ -552,6 +563,7 @@ func (e *routineEvent) review(repo string, body []byte) ([]string, error) {
 	e.URL, e.CreatedAt = r.HTMLURL, r.SubmittedAt
 	e.pull, e.pullTitle = pr.Number, pr.Title
 	e.facts.Pull, e.facts.Base, e.facts.Draft = true, pr.Base.Ref, pr.Draft
+	e.facts.Opened, e.facts.Updated = parseGitHubTime(pr.CreatedAt), parseGitHubTime(pr.UpdatedAt)
 	e.Data = map[string]any{
 		"repo": repo, "number": pr.Number, "title": clip(pr.Title, 300), "author": pr.User.Login,
 		"author_id": pr.User.ID, "reviewer": r.User.Login, "state": strings.ToLower(r.State), "body": clip(r.Body, maxRoutineBodyRunes),

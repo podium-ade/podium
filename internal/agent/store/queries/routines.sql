@@ -8,12 +8,13 @@
 insert into routines (
   id, scope, owner_login, name, schedule, timezone, instruction, instruction_updated_at,
   notes, personality_id, model, effort, enabled, chat_id, next_run_at, created_at, updated_at,
-  repos, daily_cap_usd, created_by, trigger_kind, events, teams, chat_mode, playbook, github_filters
+  repos, daily_cap_usd, created_by, trigger_kind, events, teams, chat_mode, playbook, github_filters,
+  parallel_runs
 ) values (
   @id, @scope, sqlc.narg('owner_login'), @name, @schedule, @timezone, @instruction, @created_at,
   @notes, sqlc.narg('personality_id'), @model, @effort, true, sqlc.narg('chat_id'), @next_run_at, @created_at, @created_at,
   @repos::text[], sqlc.narg('daily_cap_usd'), @created_by, @trigger_kind, @events::text[], @teams::text[], @chat_mode,
-  @playbook, @github_filters::jsonb
+  @playbook, @github_filters::jsonb, @parallel_runs::int
 )
 returning *;
 
@@ -76,6 +77,7 @@ set name = @name,
     chat_mode = @chat_mode,
     playbook = @playbook,
     github_filters = @github_filters::jsonb,
+    parallel_runs = @parallel_runs::int,
     next_run_at = @next_run_at,
     updated_at = @updated_at
 where id = @id
@@ -247,6 +249,16 @@ select (coalesce((select sum(t.cost_usd) from turns t
 -- RunningRoutineRunOf is a routine's run still going, if any.
 -- name: RunningRoutineRunOf :one
 select * from routine_runs where routine_id = @routine_id and status = 'running' order by created_at desc limit 1;
+
+-- RunningRoutineRunKeys is the conversation each running run of a routine is in: the source key
+-- of the chat it runs in, '' for a run in the routine's own chat or one not yet in a chat. A
+-- routine that runs several at once (parallel_runs) runs one per conversation.
+-- name: RunningRoutineRunKeys :many
+select coalesce(c.source_key, '')::text as source_key
+  from routine_runs r
+  left join chats c on c.id = r.chat_id
+ where r.routine_id = @routine_id and r.status = 'running'
+ order by r.created_at;
 
 -- InsertRoutineEvents stores one delivery for every enabled routine of @kind that asks for one
 -- of its events, in its scope when the routine names one: a Linear team key, or a GitHub

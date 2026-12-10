@@ -129,9 +129,16 @@ type Routine struct {
 	Playbook string
 	// GitHubFilters are a routine on GitHub events' conditions on whose events it is given.
 	GitHubFilters RoutineGitHubFilters
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// ParallelRuns is how many of its runs may go at once, each in a conversation of its
+	// own. More than one is only for a routine that starts a playbook right away in each pull
+	// request's or ticket's conversation, which keeps no state for the runs to race on.
+	ParallelRuns int
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
+
+// MaxParallelRuns bounds a routine's ParallelRuns: each run is a task, a machine and its spend.
+const MaxParallelRuns = 10
 
 // RoutineReviewPlaybook is the Playbook naming the reviewer of the repository a routine's pull
 // request is in: the playbook naming it in github_repos, else the github: true one. Only a
@@ -158,6 +165,16 @@ func (r Routine) OnEvents() bool { return r.OnLinear() || r.OnGitHub() }
 // what the events are about — a Linear issue's or project's, a pull request's — rather than all
 // in its own chat.
 func (r Routine) PerSubject() bool { return r.OnEvents() && r.ChatMode == RoutineChatModeSubject }
+
+// RunsAtOnce is how many of r's runs may go at once, one per conversation: ParallelRuns for a
+// routine that starts a playbook right away in each conversation, 1 for any other, whatever
+// was saved.
+func (r Routine) RunsAtOnce() int {
+	if r.Playbook == "" || !r.PerSubject() || r.ParallelRuns < 1 {
+		return 1
+	}
+	return min(r.ParallelRuns, MaxParallelRuns)
+}
 
 // When is what starts the routine's runs as its history records it: the cron expression, or
 // the Linear events in words. Nothing parses it.
@@ -205,6 +222,29 @@ type RoutineDraft struct {
 	// check, which holds the profile.
 	Playbook      string
 	GitHubFilters RoutineGitHubFilters
+	// ParallelRuns: see Routine. 0 is 1.
+	ParallelRuns int
+}
+
+// prepareParallelRuns checks how many runs a draft may have at once. One at a time is every
+// routine's but one that starts a playbook right away in each conversation its events are
+// about: an assistant's run keeps the routine's state, which the next run reads and rewrites,
+// so two at once would lose one's; a playbook's run keeps none.
+func prepareParallelRuns(d *RoutineDraft) error {
+	switch {
+	case d.ParallelRuns <= 1:
+		d.ParallelRuns = 1
+		return nil
+	case d.ParallelRuns > MaxParallelRuns:
+		return fmt.Errorf("%w: a routine runs at most %d at once", ErrInvalidRoutine, MaxParallelRuns)
+	case d.Playbook == "":
+		return fmt.Errorf("%w: only a routine that starts a playbook right away runs more than one at once; "+
+			"an assistant's runs share the routine's state", ErrInvalidRoutine)
+	case d.ChatMode != RoutineChatModeSubject:
+		return fmt.Errorf("%w: only a routine that runs in each pull request's or ticket's conversation runs "+
+			"more than one at once, one per conversation", ErrInvalidRoutine)
+	}
+	return nil
 }
 
 // RoutineRun is one firing of a routine.
@@ -261,6 +301,9 @@ func PrepareRoutine(in RoutineDraft) (RoutineDraft, error) {
 	}
 	if utf8.RuneCountInString(out.Playbook) > MaxRoutinePlaybookRunes {
 		return RoutineDraft{}, fmt.Errorf("%w: the playbook name is longer than %d characters", ErrInvalidRoutine, MaxRoutinePlaybookRunes)
+	}
+	if err := prepareParallelRuns(&out); err != nil {
+		return RoutineDraft{}, err
 	}
 	if in.DailyCapUSD != nil {
 		if *in.DailyCapUSD < 0 {
@@ -388,6 +431,7 @@ func (s *Store) CreateRoutine(ctx context.Context, owner string, draft RoutineDr
 		ChatMode:      d.ChatMode,
 		Playbook:      d.Playbook,
 		GithubFilters: githubFiltersJSON(d.GitHubFilters),
+		ParallelRuns:  int32(max(d.ParallelRuns, 1)),
 	})
 	if err == nil && chatID != nil {
 		err = s.q.SetChatRoutine(ctx, db.SetChatRoutineParams{ID: *chatID, RoutineID: &row.ID})
@@ -450,6 +494,7 @@ func (s *Store) CreateSystemRoutine(ctx context.Context, actor string, draft Rou
 		ChatMode:      d.ChatMode,
 		Playbook:      d.Playbook,
 		GithubFilters: githubFiltersJSON(d.GitHubFilters),
+		ParallelRuns:  int32(max(d.ParallelRuns, 1)),
 	})
 	if err == nil && chatID != nil {
 		err = s.q.SetChatRoutine(ctx, db.SetChatRoutineParams{ID: *chatID, RoutineID: &row.ID})
@@ -709,6 +754,7 @@ func (s *Store) UpdateRoutine(ctx context.Context, id, actor string, draft Routi
 		ChatMode:      d.ChatMode,
 		Playbook:      d.Playbook,
 		GithubFilters: githubFiltersJSON(d.GitHubFilters),
+		ParallelRuns:  int32(max(d.ParallelRuns, 1)),
 		NextRunAt:     d.NextRunAt.UTC(),
 		UpdatedAt:     time.Now().UTC(),
 	})
@@ -1051,6 +1097,16 @@ func (s *Store) RunningRoutineRun(ctx context.Context, routineID string) (Routin
 	return routineRunFromRow(row), nil
 }
 
+// RunningRoutineRunKeys is the conversation each running run of a routine is in, as the source
+// key of its chat: "" for one in the routine's own chat, or not yet in any.
+func (s *Store) RunningRoutineRunKeys(ctx context.Context, routineID string) ([]string, error) {
+	keys, err := s.q.RunningRoutineRunKeys(ctx, routineID)
+	if err != nil {
+		return nil, fmt.Errorf("read the running runs of routine %s: %w", routineID, err)
+	}
+	return keys, nil
+}
+
 // NotifyRoutine puts a routine notice in login's inbox: their routine was paused, and why.
 func (s *Store) NotifyRoutine(ctx context.Context, login, chatID, actor, detail string) error {
 	if err := s.q.NotifyRoutine(ctx, db.NotifyRoutineParams{Login: login, ChatID: chatID, Actor: actor, Detail: detail}); err != nil {
@@ -1105,6 +1161,7 @@ func routineFromRow(r db.Routine) Routine {
 		CreatedBy:            r.CreatedBy,
 		Playbook:             r.Playbook,
 		GitHubFilters:        githubFiltersFrom(r.GithubFilters),
+		ParallelRuns:         int(r.ParallelRuns),
 		CreatedAt:            r.CreatedAt.UTC(),
 		UpdatedAt:            r.UpdatedAt.UTC(),
 	}

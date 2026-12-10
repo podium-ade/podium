@@ -228,6 +228,7 @@ func isGitHubEvent(e store.RoutineEvent) bool {
 
 // githubEventSubject names a GitHub event for the run's divider: "workflow “CI” failed on
 // acme/api#42", "all checks finished, 2 of 5 failed on acme/api#42", "acme/api#42 opened",
+// "acme/api#42 has conflicts with main",
 // "/review on acme/api#42 by mona", "issue acme/api#7 opened". It falls back to the event in
 // words, on the repository when it is known.
 func githubEventSubject(e store.RoutineEvent) string {
@@ -240,6 +241,7 @@ func githubEventSubject(e store.RoutineEvent) string {
 			Workflow     string   `json:"workflow"`
 			App          string   `json:"app"`
 			HeadBranch   string   `json:"head_branch"`
+			BaseBranch   string   `json:"base_branch"`
 			ChecksFailed int      `json:"checks_failed"`
 			Checks       int      `json:"checks"`
 			PullRequests []struct {
@@ -293,6 +295,9 @@ func githubEventSubject(e store.RoutineEvent) string {
 			}
 			if typ == "pull_request_review" {
 				return "review submitted on " + ref(d.Number)
+			}
+			if e.Event == store.GitHubConflictEvent && d.BaseBranch != "" {
+				return ref(d.Number) + " has conflicts with " + d.BaseBranch
 			}
 			return ref(d.Number) + " " + strings.TrimPrefix(label, "pull request ")
 		}

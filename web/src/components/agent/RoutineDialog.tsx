@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
+  GitMerge,
   GitPullRequest,
   MessageSquare,
   MessagesSquare,
@@ -16,6 +17,8 @@ import {
   browserZone,
   CI_FIXER,
   CI_FIXER_ON_GITHUB,
+  CONFLICT_FIXER_ON_GITHUB,
+  CONFLICT_FIXER_PLAYBOOK,
   REVIEW_ON_GITHUB,
   REVIEW_PLAYBOOK,
   COMMAND_EVENT,
@@ -36,6 +39,7 @@ import {
   cleanRepo,
   cleanTeamKey,
   type ChatMode,
+  type RecentBy,
   type Scope,
   type Trigger,
 } from "../../lib/routines";
@@ -200,7 +204,33 @@ type GitHubConditions = {
   podiumPeopleOnly: boolean;
   /** The words the command event answers to, as the editor shows them: "/review". */
   commands: string[];
+  /** How many days back a pull request counts, as typed; "" is any age. */
+  recentDays: string;
+  recentBy: RecentBy;
 };
+
+/** MAX_RECENT_DAYS is the most days back a pull request's age may be counted: the server's. */
+const MAX_RECENT_DAYS = 365;
+
+/** recentDaysProblem is why the typed number of days cannot be saved, or "". */
+function recentDaysProblem(v: string): string {
+  if (v.trim() === "") return "";
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_RECENT_DAYS
+    ? ""
+    : `A number of days, from 1 to ${MAX_RECENT_DAYS}, or empty for any age.`;
+}
+
+/** MAX_PARALLEL_RUNS is the most runs a routine may have at once: the server's. */
+const MAX_PARALLEL_RUNS = 10;
+
+/** parallelRunsProblem is why the typed number of runs at once cannot be saved, or "". */
+function parallelRunsProblem(v: string): string {
+  const n = Number(v);
+  return v.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= MAX_PARALLEL_RUNS
+    ? ""
+    : `A number of runs, from 1 to ${MAX_PARALLEL_RUNS}.`;
+}
 
 /**
  * GitHubConditionsField is whose events a routine on GitHub events is given, and about which pull
@@ -220,8 +250,11 @@ function GitHubConditionsField({
     bots: useId(),
     drafts: useId(),
     branches: useId(),
+    recent: useId(),
+    recentBy: useId(),
   };
   const set = (patch: Partial<GitHubConditions>) => onChange({ ...value, ...patch });
+  const recentProblem = recentDaysProblem(value.recentDays);
   const brand = useBrand();
   return (
     <fieldset data-testid="routine-github-conditions" className="m-0 grid gap-4 rounded-lg border border-border p-4">
@@ -324,6 +357,41 @@ function GitHubConditionsField({
         <p id={`${ids.branches}-hint`} className="text-xs text-muted">
           Pull requests into these branches don’t count. A name, a glob such as <code>release/*</code>, or a regular
           expression between slashes; Enter adds it.
+        </p>
+      </div>
+      <div className="grid gap-1.5">
+        <label htmlFor={ids.recent} className="text-sm font-medium">
+          Only recent pull requests
+        </label>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Select value={value.recentBy} onValueChange={(v) => set({ recentBy: v as RecentBy })}>
+            <SelectTrigger id={ids.recentBy} data-testid="routine-recent-by" aria-label="Counted from" className="w-auto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="opened">Opened</SelectItem>
+              <SelectItem value="updated">Updated</SelectItem>
+            </SelectContent>
+          </Select>
+          <span className="text-muted">in the last</span>
+          <Input
+            id={ids.recent}
+            data-testid="routine-recent-days"
+            inputMode="numeric"
+            value={value.recentDays}
+            onChange={(e) => set({ recentDays: e.target.value })}
+            placeholder="Any"
+            aria-invalid={recentProblem !== ""}
+            aria-describedby={`${ids.recent}-hint`}
+            className="w-20 tabular-nums"
+          />
+          <span className="text-muted">days</span>
+        </div>
+        <p id={`${ids.recent}-hint`} className={cn("text-xs leading-relaxed", recentProblem ? "text-warn" : "text-muted")}>
+          {recentProblem ||
+            (value.recentBy === "updated"
+              ? "Counted from its last activity on GitHub: a push, a comment, a review. The App’s own count too, so a routine that pushes to a pull request keeps it recent. CI events that don’t say when the pull request was updated don’t count while this is set."
+              : "Counted from when the pull request was opened, so it stops counting when its days are up whatever happens to it. CI events that don’t say when it was opened don’t count while this is set.")}
         </p>
       </div>
     </fieldset>
@@ -684,7 +752,7 @@ function GitHubEventsField({
               .
             </>
           ) : (
-            "The App must be subscribed to the matching events in its GitHub settings: Workflow runs, Check suites, Pull requests, Pull request reviews, Issue comments, Pull request review comments or Issues. All checks finished needs Workflow runs or Check suites, and Statuses for CI that reports commit statuses. Each run is given the events that arrived since the last one."
+            "The App must be subscribed to the matching events in its GitHub settings: Workflow runs, Check suites, Pull requests, Pull request reviews, Issue comments, Pull request review comments or Issues. All checks finished needs Workflow runs or Check suites, and Statuses for CI that reports commit statuses. Has conflicts is looked for when a pull request merges into its base, and on Pushes too if the App is subscribed to them. Each run is given the events that arrived since the last one."
           )}
         </p>
       </div>
@@ -852,7 +920,12 @@ export function RoutineDialog({
     branches: savedFilters?.excludedBranches ?? [],
     podiumPeopleOnly: savedFilters?.podiumPeopleOnly ?? false,
     commands: (savedFilters?.commands ?? []).map(cleanCommand),
+    recentDays: savedFilters?.recentDays ? String(savedFilters.recentDays) : "",
+    recentBy: savedFilters?.recentBy === "updated" ? "updated" : "opened",
   });
+  // How many runs may go at once, as typed. Only a playbook started right away in each
+  // conversation may run more than one; anything else is saved as one.
+  const [parallel, setParallel] = useState(String(Math.max(initial.parallelRuns ?? 1, 1)));
   const [personalityId, setPersonalityId] = useState(
     initial.personalityId ?? "",
   );
@@ -869,6 +942,7 @@ export function RoutineDialog({
     trigger: useId(),
     form: useId(),
     playbook: useId(),
+    parallel: useId(),
   };
   // The assistant is chosen when the routine is made: its chat is labelled with it for good.
   const voices = useQuery({
@@ -898,6 +972,11 @@ export function RoutineDialog({
   const reviewers = reviewPlaybooks(profile.data?.playbooks ?? []);
   // The review playbook is a pull request's: only a routine on GitHub events knows one.
   const work = playbook === REVIEW_PLAYBOOK && !github ? "" : playbook;
+  // Runs at once is a playbook's, one per conversation: the pull request's or the ticket's.
+  const subjectMode = linear ? chatMode === "subject" : github ? githubChatMode === "subject" : false;
+  const offerParallel = work !== "" && subjectMode;
+  const parallelProblem = offerParallel ? parallelRunsProblem(parallel) : "";
+  const recentProblem = github ? recentDaysProblem(conditions.recentDays) : "";
   const capValue = cap.trim() === "" ? 0 : Number(cap);
   const capProblem =
     cap.trim() !== "" && (!Number.isFinite(capValue) || capValue < 0)
@@ -919,6 +998,25 @@ export function RoutineDialog({
     setNotes(CI_FIXER.notes);
     setSchedule(CI_FIXER.schedule);
     setScheduleKey((k) => k + 1);
+  };
+
+  // Each pull request that conflicts with its base, in its own chat, a few at once: the
+  // conflict-fixer playbook when the profile has one, else the assistant decides what to start.
+  const useConflictTemplate = () => {
+    setTrigger("github");
+    setName(CONFLICT_FIXER_ON_GITHUB.name);
+    setInstruction(CONFLICT_FIXER_ON_GITHUB.instruction);
+    setNotes(CONFLICT_FIXER_ON_GITHUB.notes);
+    setGitHubEvents(CONFLICT_FIXER_ON_GITHUB.events);
+    setGitHubChatMode("subject");
+    setPlaybook(playbookNames.includes(CONFLICT_FIXER_PLAYBOOK) ? CONFLICT_FIXER_PLAYBOOK : "");
+    setParallel(String(CONFLICT_FIXER_ON_GITHUB.parallelRuns));
+    setConditions((c) => ({
+      ...c,
+      skipDrafts: CONFLICT_FIXER_ON_GITHUB.skipDrafts,
+      recentDays: String(CONFLICT_FIXER_ON_GITHUB.recentDays),
+      recentBy: CONFLICT_FIXER_ON_GITHUB.recentBy,
+    }));
   };
 
   // What the GitHub App once did on its own when a pull request opened: start the repository's
@@ -978,8 +1076,11 @@ export function RoutineDialog({
                 podiumPeopleOnly: conditions.podiumPeopleOnly,
                 // Only a routine on the command event answers commands.
                 commands: events.includes(COMMAND_EVENT) ? conditions.commands.map(commandWord) : [],
+                recentDays: conditions.recentDays.trim() === "" ? 0 : Number(conditions.recentDays),
+                recentBy: conditions.recentDays.trim() === "" ? "" : conditions.recentBy,
               }
             : undefined,
+          parallelRuns: offerParallel ? Number(parallel) : 1,
         },
         scope,
       );
@@ -1066,15 +1167,20 @@ export function RoutineDialog({
           ? "Choose at least one GitHub event to save."
           : github && events.includes(COMMAND_EVENT) && conditions.commands.length === 0
             ? "Name the command it answers to save, such as /review."
-            : capProblem
-          ? "Fix the spend cap to save."
-          : "";
+            : recentProblem
+              ? "Fix the pull request age to save."
+              : capProblem
+                ? "Fix the spend cap to save."
+                : parallelProblem
+                  ? "Fix the runs at once to save."
+                  : "";
   // The menu marks a section whose choice is unfinished, not one nobody has reached yet: an
   // empty name on a new routine is said beside Save, and is not a mark on the menu.
   const troubled = new Set<SectionKey>();
   if ((linear || github) && events.length === 0) troubled.add("trigger");
   if (github && events.includes(COMMAND_EVENT) && conditions.commands.length === 0) troubled.add("trigger");
-  if (capProblem) troubled.add("limits");
+  if (recentProblem) troubled.add("trigger");
+  if (capProblem || parallelProblem) troubled.add("limits");
 
   const timezoneField = (hint: string) => (
     <div className="grid gap-1.5">
@@ -1168,6 +1274,15 @@ export function RoutineDialog({
                     title="Start from “Review pull requests”"
                     onClick={useReviewTemplate}
                     detail="Starts the review playbook when a pull request opens or is marked ready, and posts its review on the pull request."
+                  />
+                ) : null}
+                {canChooseTrigger ? (
+                  <TemplateButton
+                    testId="routine-template-conflicts"
+                    icon={GitMerge}
+                    title="Start from “Fix merge conflicts”"
+                    onClick={useConflictTemplate}
+                    detail="Runs on each pull request opened in the last 4 days that conflicts with its base, in its chat, and merges the base in. Three at once."
                   />
                 ) : null}
               </div>
@@ -1378,7 +1493,34 @@ export function RoutineDialog({
             </Section>
           ) : null}
 
-          <Section id={sid("limits")} title="Limits" description="What the routine may spend in a day.">
+          <Section
+            id={sid("limits")}
+            title="Limits"
+            description={offerParallel ? "What the routine may spend in a day, and how many runs go at once." : "What the routine may spend in a day."}
+          >
+            {offerParallel ? (
+              <div className="grid gap-1.5">
+                <label htmlFor={ids.parallel} className="text-sm font-medium">
+                  Runs at once
+                </label>
+                <Input
+                  id={ids.parallel}
+                  data-testid="routine-parallel"
+                  inputMode="numeric"
+                  value={parallel}
+                  onChange={(e) => setParallel(e.target.value)}
+                  aria-invalid={parallelProblem !== ""}
+                  aria-describedby={`${ids.parallel}-hint`}
+                  className="w-20 tabular-nums"
+                />
+                <p id={`${ids.parallel}-hint`} className={cn("text-xs leading-relaxed", parallelProblem ? "text-warn" : "text-muted")}>
+                  {parallelProblem ||
+                    `Each run starts ${work === REVIEW_PLAYBOOK ? "the review playbook" : work} in a different ${
+                      github ? "pull request’s" : "ticket’s"
+                    } chat, and one chat has one run at a time. Each is a task on a machine of its own, and each costs what its task does.`}
+                </p>
+              </div>
+            ) : null}
             <div className="grid gap-1.5">
               <label htmlFor={ids.cap} className="text-sm font-medium">
                 Daily spend cap <span className="font-normal text-muted">(optional)</span>

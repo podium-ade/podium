@@ -19,6 +19,7 @@ const cancelRoutineRun = vi.fn();
 const listRoutineRevisions = vi.fn();
 const listRoutineRuns = vi.fn();
 const getConnections = vi.fn();
+const listPlaybooks = vi.fn();
 
 /** chips are the values a tag field holds, as its remove buttons name them. */
 function chips(testId: string): string[] {
@@ -42,7 +43,7 @@ vi.mock("../../lib/client", async () => {
       getConnections: (...a: unknown[]) => getConnections(...a),
       listLinearCatalog: async () => ({ teams: [{ key: "ENG", name: "Engineering" }], labels: [] }),
       listPersonalities: async () => ({ personalities: [] }),
-      listPlaybooks: async () => ({ playbooks: [{ name: "podium-dev" }, { name: "triage" }] }),
+      listPlaybooks: (...a: unknown[]) => listPlaybooks(...a),
       getProfile: async () => ({
         playbooks: [
           { name: "podium-dev", github: true, githubRepos: [] },
@@ -90,6 +91,8 @@ beforeEach(() => {
   listRoutineRuns.mockResolvedValue({ runs: [] });
   getConnections.mockReset();
   getConnections.mockResolvedValue({ linear: { configured: true } });
+  listPlaybooks.mockReset();
+  listPlaybooks.mockResolvedValue({ playbooks: [{ name: "podium-dev" }, { name: "triage" }] });
 });
 
 describe("RoutineCard", () => {
@@ -805,6 +808,120 @@ describe("RoutineDialog for an admin", () => {
           }),
         }),
         "system",
+      ),
+    );
+  });
+
+  it("starts fixing merge conflicts from its template: recent pull requests, in their chats, three at once", async () => {
+    listPlaybooks.mockResolvedValue({ playbooks: [{ name: "conflict-fixer" }, { name: "podium-dev" }] });
+    const onSave = vi.fn<(d: RoutineDraft, scope: string) => Promise<void>>().mockResolvedValue();
+    mount(
+      <RoutineDialog open title="Routine" canChooseScope canChooseTrigger initial={{ timezone: "UTC" }} onClose={() => {}} onSave={onSave} />,
+    );
+    await userEvent.click(screen.getByTestId("routine-scope-system"));
+    await waitFor(() => expect(listPlaybooks).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    await userEvent.click(screen.getByTestId("routine-template-conflicts"));
+    expect(screen.getByTestId("routine-trigger-github")).toHaveAttribute("data-state", "on");
+    expect(screen.getByTestId("routine-name")).toHaveValue("Fix merge conflicts");
+    expect(screen.getByTestId("routine-event-pull_request.conflicted")).toHaveAttribute("data-state", "checked");
+    expect(screen.getByTestId("routine-playbook")).toHaveTextContent("conflict-fixer");
+    expect(screen.getByTestId("routine-recent-days")).toHaveValue("4");
+    expect(screen.getByTestId("routine-recent-by")).toHaveTextContent("Opened");
+    expect(screen.getByTestId("routine-skip-drafts")).toHaveAttribute("data-state", "checked");
+    expect(screen.getByTestId("routine-parallel")).toHaveValue("3");
+    await userEvent.click(screen.getByTestId("routine-save"));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Fix merge conflicts",
+          trigger: "github",
+          events: ["pull_request.conflicted"],
+          chatMode: "subject",
+          playbook: "conflict-fixer",
+          parallelRuns: 3,
+          githubFilters: expect.objectContaining({ recentDays: 4, recentBy: "opened", skipDrafts: true }),
+        }),
+        "system",
+      ),
+    );
+  });
+
+  it("offers runs at once only to a playbook in each conversation, and checks the numbers it is given", async () => {
+    const onSave = vi.fn<(d: RoutineDraft, scope: string) => Promise<void>>().mockResolvedValue();
+    mount(
+      <RoutineDialog
+        open
+        title="Routine"
+        lockAssistant
+        canChooseTrigger
+        initial={{
+          name: "Fix",
+          instruction: "Fix it.",
+          trigger: "github",
+          events: ["pull_request.conflicted"],
+          chatMode: "subject",
+          parallelRuns: 2,
+        }}
+        onClose={() => {}}
+        onSave={onSave}
+      />,
+    );
+    // The assistant decides: its runs share the routine's state, so there is no choice to make.
+    expect(screen.queryByTestId("routine-parallel")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("routine-playbook"));
+    await userEvent.click(await screen.findByRole("option", { name: "podium-dev" }));
+    expect(screen.getByTestId("routine-parallel")).toHaveValue("2");
+
+    await userEvent.clear(screen.getByTestId("routine-parallel"));
+    await userEvent.type(screen.getByTestId("routine-parallel"), "11");
+    expect(screen.getByTestId("routine-save")).toBeDisabled();
+    expect(screen.getByText("Fix the runs at once to save.")).toBeInTheDocument();
+    await userEvent.clear(screen.getByTestId("routine-parallel"));
+    await userEvent.type(screen.getByTestId("routine-parallel"), "4");
+
+    await userEvent.type(screen.getByTestId("routine-recent-days"), "0");
+    expect(screen.getByText("Fix the pull request age to save.")).toBeInTheDocument();
+    await userEvent.clear(screen.getByTestId("routine-recent-days"));
+    await userEvent.type(screen.getByTestId("routine-recent-days"), "7");
+    await userEvent.click(screen.getByTestId("routine-recent-by"));
+    await userEvent.click(await screen.findByRole("option", { name: "Updated" }));
+
+    await userEvent.click(screen.getByTestId("routine-save"));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          playbook: "podium-dev",
+          parallelRuns: 4,
+          githubFilters: expect.objectContaining({ recentDays: 7, recentBy: "updated" }),
+        }),
+        "personal",
+      ),
+    );
+  });
+
+  it("saves one run at a time, and any age, when nothing says otherwise", async () => {
+    const onSave = vi.fn<(d: RoutineDraft, scope: string) => Promise<void>>().mockResolvedValue();
+    mount(
+      <RoutineDialog
+        open
+        title="Routine"
+        lockAssistant
+        canChooseTrigger
+        initial={{ name: "Fix", instruction: "Fix it.", trigger: "github", events: ["pull_request.opened"], parallelRuns: 4 }}
+        onClose={() => {}}
+        onSave={onSave}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("routine-save"));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          playbook: "",
+          parallelRuns: 1,
+          githubFilters: expect.objectContaining({ recentDays: 0, recentBy: "" }),
+        }),
+        "personal",
       ),
     );
   });

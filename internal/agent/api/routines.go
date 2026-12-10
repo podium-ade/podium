@@ -638,6 +638,7 @@ func (s *AgentService) routineDraft(
 		Kind: strings.TrimSpace(in.GetTrigger()), Events: in.GetEvents(), Teams: in.GetTeams(),
 		ChatMode: in.GetChatMode(), Playbook: strings.TrimSpace(in.GetPlaybook()),
 		GitHubFilters: filtersFromProto(in.GetGithubFilters()),
+		ParallelRuns:  int(in.GetParallelRuns()),
 	}
 	if c := in.GetDailyCapUsd(); c != 0 {
 		d.DailyCapUSD = &c
@@ -731,6 +732,7 @@ func filtersFromProto(in *agentv1.RoutineGitHubFilters) store.RoutineGitHubFilte
 		AllowedPeople: in.GetAllowedPeople(), IgnoredPeople: in.GetIgnoredPeople(), IgnoreBots: in.GetIgnoreBots(),
 		ExcludedBranches: in.GetExcludedBranches(), SkipDrafts: in.GetSkipDrafts(),
 		Commands: in.GetCommands(), PodiumPeopleOnly: in.GetPodiumPeopleOnly(),
+		RecentDays: int(in.GetRecentDays()), RecentBy: in.GetRecentBy(),
 	}
 }
 
@@ -739,6 +741,7 @@ func filtersToProto(f store.RoutineGitHubFilters) *agentv1.RoutineGitHubFilters 
 		AllowedPeople: f.AllowedPeople, IgnoredPeople: f.IgnoredPeople, IgnoreBots: f.IgnoreBots,
 		ExcludedBranches: f.ExcludedBranches, SkipDrafts: f.SkipDrafts,
 		Commands: f.Commands, PodiumPeopleOnly: f.PodiumPeopleOnly,
+		RecentDays: int32(f.RecentDays), RecentBy: f.RecentBy,
 	}
 }
 
@@ -754,6 +757,9 @@ func scheduleText(r store.Routine) string {
 func triggerDetails(r store.Routine, details map[string]any) map[string]any {
 	if r.Playbook != "" {
 		details["playbook"] = r.Playbook
+	}
+	if r.ParallelRuns > 1 {
+		details["parallel_runs"] = r.ParallelRuns
 	}
 	if r.OnEvents() {
 		details["trigger"], details["events"], details["teams"] = r.Kind, r.Events, r.Teams
@@ -818,6 +824,7 @@ func (s *AgentService) routineToProto(ctx context.Context, r store.Routine) *age
 		Repos:         r.Repos,
 		CreatedBy:     r.CreatedBy,
 		Playbook:      r.Playbook,
+		ParallelRuns:  int32(max(r.ParallelRuns, 1)),
 	}
 	if r.OnGitHub() {
 		out.GithubFilters = filtersToProto(r.GitHubFilters)

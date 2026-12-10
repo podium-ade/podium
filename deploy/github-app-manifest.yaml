@@ -53,3 +53,6 @@ default_events:
   - check_suite
   - status
   - issues
+  # "Has conflicts": a push straight to a branch moves it as a merge does, and its open pull
+  # requests are read for conflicts. Only when a routine asks for them in that repository.
+  - push

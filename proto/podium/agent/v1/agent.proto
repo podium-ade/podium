@@ -414,6 +414,10 @@ message Routine {
   // github_filters are a github routine's conditions on whose events count, and on which pull
   // requests. Unset on any other routine.
   RoutineGitHubFilters github_filters = 35;
+  // parallel_runs is how many of its runs may go at once, each in a conversation of its own:
+  // 1 for every routine but one that starts a playbook right away in each pull request's or
+  // ticket's conversation (chat_mode "subject"), which may run up to 10.
+  int32 parallel_runs = 36;
 }
 
 // RoutineGitHubFilters decide which of the GitHub events a routine asks for it is given. An
@@ -438,6 +442,15 @@ message RoutineGitHubFilters {
   // podium_people_only counts an event only when whoever set it off has connected that GitHub
   // account to Podium.
   bool podium_people_only = 7;
+  // recent_days counts an event about a pull request only when the pull request was opened, or
+  // updated, within that many days (recent_by); 0 is any age. An event that does not say when
+  // its pull request was opened or updated (a workflow run, a check suite) does not count while
+  // it is set.
+  int32 recent_days = 8;
+  // recent_by is what recent_days measures: "opened" (when the pull request was created) or
+  // "updated" (its last activity on GitHub, the App's own pushes and comments included). Empty
+  // is "opened".
+  string recent_by = 9;
 }
 
 // RoutineRun is one firing of a routine.
@@ -486,6 +499,8 @@ message RoutineDraft {
   string playbook = 15;
   // github_filters: see Routine. Refused on a routine that is not on GitHub events.
   RoutineGitHubFilters github_filters = 16;
+  // parallel_runs: see Routine. 0 is 1.
+  int32 parallel_runs = 17;
 }
 
 message ListRoutinesRequest {}

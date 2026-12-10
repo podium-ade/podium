@@ -3984,6 +3984,18 @@ requests** (`github: true`). The dialog says which playbook that is for each rep
 the profile's playbooks as a group of their own below it. A playbook the profile no longer has fails the run,
 saying so.
 
+**Runs at once.** A routine runs one run at a time: an assistant's run reads and rewrites the
+routine's state, and two at once would each lose the other's. A routine whose runs start a
+playbook right away keeps no state, so when it also runs in each pull request's or ticket's
+conversation (`chat_mode` `subject`), **Runs at once** under Limits (`parallel_runs`, 1 to 10) lets
+that many go together, each in a different conversation. A tick starts as many of the
+conversations that waited longest as there is room for, passing over one the routine already has
+a run in and one that is busy; a conversation still has one run of the routine at a time, and its
+next events wait for it. The run's task outlives the turn that started it, so it is the run, not
+the conversation, that holds the place until the task ends. Every run is a task on a machine of
+its own, counted by the spend caps and the 60-runs-an-hour guard as any run is. An assistant's
+routine runs one at a time whatever was saved.
+
 **Two scopes.** A routine runs as a person or as nobody:
 
 | | personal routine | system routine |
@@ -4242,8 +4254,9 @@ other on one. Changing it affects later runs only, and history records the chang
   routine's events about an issue whose conversation is busy — a delegation's task, somebody's
   mention, another routine — wait for it, and the next tick runs the next ticket that is free. The
   routine's state is one object every run rewrites, so while a run of the routine is going, in any
-  conversation, its other tickets wait for the ticks after it. **Stop run** on the routine's card
-  stops its run and nothing else running in the conversation.
+  conversation, its other tickets wait for the ticks after it — unless it starts a playbook right
+  away and runs several at once ([Runs at once](#routines)), one per conversation. **Stop run** on
+  the routine's card stops its run and nothing else running in the conversation.
 - The guards apply as before: a day's wait, 200 waiting, 60 event runs an hour, the spend caps,
   the owner still a member. There is no cap on conversations opened: they are the issues'
   and fill no one's chat list.
@@ -4276,6 +4289,7 @@ fed by the GitHub App's webhook instead of the Linear app's.
   | `pull_request.opened`, `.ready_for_review`, `.synchronize` (new commits), `.closed` | as GitHub sends them |
   | `pull_request.merged` | a pull request closed by merging it |
   | `pull_request_review.submitted` | a review submitted on a pull request |
+  | `pull_request.conflicted` | **Has conflicts**: an open pull request that cannot merge into its base for conflicts (below) — once per head commit |
   | `pull_request.command` | **Asked with a command**: a new comment on a pull request with a command the routine names (below) |
   | `issues.opened` | an issue opened |
 
@@ -4321,6 +4335,22 @@ fed by the GitHub App's webhook instead of the Linear app's.
   for an Actions job the job id `get_job_log` reads), the branch, and the pull request whose
   head the commit is — open ones first, so a pull request from a fork is found too — which
   is the conversation it runs in.
+- **Has conflicts.** GitHub sends nothing when a pull request starts to conflict: what usually
+  does it is another pull request merging into the same base, and the one that now conflicts is
+  not touched, so no delivery is about it. `pull_request.conflicted` is Podium's. When a base
+  moves — a pull request merged into it, or a push to it when the App is subscribed to *Pushes* —
+  the conductor waits ten seconds and lists the base's open pull requests, most recently updated
+  first, as the App; a pull request that is opened, reopened, edited or gets new commits is read
+  alone. It reads each one's mergeability (`mergeable_state`), again a few seconds later while
+  GitHub is still working it out, up to four times, and keeps each that is `dirty` as one event
+  about that pull request, so its run is in that pull request's chat. Its delivery id is
+  `conflict:<owner>/<name>#<n>@<head sha>`: a pull request is given to a routine once per head
+  commit, again when a fix or its author pushes and it conflicts later, and not again on every
+  push to the base while a conflict the routine could not resolve waits for the author. Only as
+  far back as the routines asking count a pull request's age (**Only recent pull requests**,
+  below), at most a hundred pull requests per base, and nothing is read unless an enabled routine
+  asks for it in that repository. The event says the pull request, its author, its head and base
+  branches and commits, and when it was opened and last updated. Who set it off is its author.
 - **What is kept.** Not the delivery: GitHub repeats the whole repository and sender in every
   one. Each is read into what a run acts on — the repository, the workflow or CI app, the
   conclusion, the branch and commit, the pull requests it is on (number, link, head and base;
@@ -4345,7 +4375,14 @@ fed by the GitHub App's webhook instead of the Linear app's.
   command on a draft still counts, since somebody asked), and **Ignore these base branches** (patterns, each added with Enter, case sensitive: a plain name matches
   only itself; a glob follows GitHub Actions, so `feature/*` matches `feature/login` but not
   `feature/login/ui`, and `feature/**` matches both; text between slashes, `/^release-\d+$/`, is
-  a regular expression that may match any part of the name unless anchored). Who set an event off is
+  a regular expression that may match any part of the name unless anchored), and **Only recent
+  pull requests** (`recent_days`, `recent_by`: **Opened** or **Updated** in the last so many days,
+  1 to 365; empty is any age). **Opened** counts from when the pull request was created, so it
+  stops counting when its days are up whatever happens to it. **Updated** counts from its last
+  activity on GitHub — a push, a comment, a review, the App's own included — so a routine that
+  pushes to a pull request keeps it recent. An event that does not say when its pull request was
+  opened or updated — a workflow run, a check suite — does not count while it is set; a pull
+  request's own events, reviews, commands, **All checks finished** and **Has conflicts** say. Who set an event off is
   whoever opened, pushed, reviewed, ran it or wrote the command; for **All checks finished**, the
   pull request's author. An event whose person is not known does not count while any are allowed, and one about
   a pull request whose base is not known does not count while any branch is skipped. An event
@@ -4410,7 +4447,9 @@ fed by the GitHub App's webhook instead of the Linear app's.
 review comments* for **Asked with a command**, *Issues*, and *Statuses* for **All checks
 finished** on CI that reports commit statuses — with *Actions*, *Checks* and *Commit statuses*
 read-only ([Setting it up](#setting-it-up)). **All checks finished** is read on *Workflow runs* or
-*Check suites* (either is enough for GitHub Actions; *Check suites* for any other CI app). The webhook is the one reviews use, so it needs the
+*Check suites* (either is enough for GitHub Actions; *Check suites* for any other CI app).
+**Has conflicts** is read on *Pull requests* (a merge moves its base); *Pushes* adds a push
+straight to a branch, and needs *Contents* read-only. The webhook is the one reviews use, so it needs the
 webhook secret and listen address under Connections; until they are saved the dialog says so, and
 a routine saves but is given nothing. Every verified delivery is offered to the routines before
 the review source looks at it, whatever that makes of it. Only a conductor that runs routines
@@ -4502,6 +4541,45 @@ it failed, and is given that commit — the pull request, the failed checks and 
 link — rather than looking through every open pull request. The guard rails are the same, and a
 failure on no pull request (a push to a branch) is reported and left alone. Name the repositories
 under **Repositories** to keep it to them.
+
+### Fix merge conflicts
+
+**Start from "Fix merge conflicts"** in the dialog (a system routine, on GitHub events) fills a
+routine that keeps a repository's recent pull requests mergeable: on **Has conflicts**
+(`pull_request.conflicted`), in each pull request's chat, with **Only recent pull requests**
+set to opened in the last 4 days and drafts skipped, so a repository with hundreds of pull
+requests open keeps the new ones up to date and leaves the rest alone. Its instruction is to
+merge the base into the pull request's branch — never rebase or force-push — keep both sides'
+changes, run the tests the merge touched, and push one merge commit; where two changes cannot
+both stand, push nothing and say what the author has to decide.
+
+When the profile has a playbook named `conflict-fixer`, the template starts it right away and
+runs **three at once** ([Runs at once](#routines)), so a merge that leaves several pull
+requests conflicting has them fixed side by side, each in its own chat, where its author sees
+it. Podium's own profile has one ([`profile/playbooks/conflict-fixer.yaml`](../profile/playbooks/conflict-fixer.yaml)):
+the -dev image, the repository, the GitHub token, and no Docker daemon or privileged node. Without
+it the assistant decides what to delegate, one run at a time. For a repository of your own:
+
+```yaml
+# playbooks/conflict-fixer.yaml
+image: registry.example.com/agent-coder:2026-12-01
+system_prompt: |
+  You resolve one pull request's merge conflicts with its base branch. Merge the base in (never
+  rebase or force-push), keep both sides' changes, build and run the tests the merge touched, and
+  push one merge commit. If two changes cannot both stand, push nothing and say which files and why.
+allowed_tools: [read, edit, write, bash, grep, glob]
+max_turns: 120
+timeout: 45m
+user_secrets:
+  - { name: github.token, target: env, key: GITHUB_TOKEN }
+repos:
+  - { name: api, url: https://github.com/acme/api, default_branch: main }
+```
+
+A system routine pushes as the GitHub App. Its push is a new head, so the pull request is read
+again: merged cleanly, nothing more happens; conflicting again later, it is given to the routine
+again. One the playbook could not resolve is not tried again until somebody pushes to it. Run it
+against a sandbox repository first.
 
 ### Needs
 

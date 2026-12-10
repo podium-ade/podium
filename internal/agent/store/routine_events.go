@@ -60,8 +60,13 @@ var (
 // "checks" is no delivery of GitHub's: it is a commit whose every check has finished, made
 // once per commit when its last workflow run, check suite or status finishes
 // (ghreview/commit_checks.go). "checks.failed" is one where at least one of them failed.
+//
+// GitHubConflictEvent is no delivery of GitHub's either: a pull request that cannot be merged
+// into its base for conflicts, found when its base moves or it gets new commits
+// (ghreview/conflicts.go).
 var RoutineGitHubEvents = []string{
 	"checks.completed", "checks.failed",
+	GitHubConflictEvent,
 	"workflow_run.failed", "workflow_run.completed",
 	"check_suite.failed", "check_suite.completed",
 	"pull_request.opened", "pull_request.ready_for_review", "pull_request.synchronize",
@@ -74,8 +79,12 @@ var RoutineGitHubEvents = []string{
 // completed with. A cancelled, skipped or neutral one has not failed.
 var GitHubFailedConclusions = []string{"failure", "timed_out", "startup_failure"}
 
+// GitHubConflictEvent is a pull request that has merge conflicts with its base branch.
+const GitHubConflictEvent = "pull_request.conflicted"
+
 var githubEventWords = map[string]string{
 	"checks.completed": "all checks finished", "checks.failed": "all checks finished, at least one failed",
+	GitHubConflictEvent:   "pull request has conflicts",
 	"workflow_run.failed": "workflow run failed", "workflow_run.completed": "workflow run completed",
 	"check_suite.failed": "check suite failed", "check_suite.completed": "check suite completed",
 	"pull_request.opened": "pull request opened", "pull_request.ready_for_review": "pull request ready for review",
@@ -963,4 +972,25 @@ func (s *Store) RoutineRanInChat(ctx context.Context, chatID string) (bool, erro
 		return false, fmt.Errorf("ask whether a routine ran in chat %s: %w", chatID, err)
 	}
 	return ok, nil
+}
+
+// GitHubConflictWindow is how far back the conflict check reads repo's open pull requests for
+// the routines on GitHubConflictEvent there: the widest of their RecentDays windows, measured
+// by last update (which is never before a pull request was opened, so it covers both), and 0
+// when one of them counts any age. want is false when no enabled routine asks.
+func (s *Store) GitHubConflictWindow(ctx context.Context, repo string) (want bool, within time.Duration, err error) {
+	rows, err := s.q.RoutineEventCandidates(ctx, db.RoutineEventCandidatesParams{
+		Kind: RoutineKindGitHub, Events: []string{GitHubConflictEvent}, Scopes: githubScopes(repo),
+	})
+	if err != nil {
+		return false, 0, fmt.Errorf("routines on conflicts in %s: %w", repo, err)
+	}
+	for _, r := range rows {
+		w := githubFiltersFrom(r.GithubFilters).RecentWindow()
+		if w == 0 {
+			return true, 0, nil
+		}
+		within = max(within, w)
+	}
+	return len(rows) > 0, within, nil
 }
