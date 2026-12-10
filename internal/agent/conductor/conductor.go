@@ -1335,12 +1335,20 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 	// way a web chat's always have. speaker is the same person, kept as its own name for
 	// the places that only want somebody to count or to pick MCP servers for.
 	login := c.turnLogin(ctx, src, sess, ev)
+	if err := c.personalAccountsOK(ctx, login, j.playbook); err != nil {
+		c.logger.InfoContext(ctx, "a playbook that requires personal accounts has nobody behind its turn",
+			"turn_id", turn.ID, "job", j.name)
+		c.post(ctx, src, ev.Ref, Outbound{Type: OutFailure, Text: err.Error()})
+		c.failTurn(ctx, src, sess, j, turn, ev.Ref, started, store.TurnFailed)
+		return
+	}
 	speaker := login
 	mcpOwner := login
 	if mcpOwner == "" {
 		mcpOwner = speaker
 	}
-	servers, unavailable, err := c.mcpServers(ctx, j, mcpOwner, c.linearAccessOf(ctx, login, ev.Routine, sourceKindOf(src, sess)))
+	servers, unavailable, err := c.mcpServers(ctx, j, mcpOwner,
+		c.linearAccessOf(ctx, login, ev.Routine, sourceKindOf(src, sess), j.playbook))
 	if err != nil {
 		// A playbook naming a server this turn cannot have, a registry that cannot be read,
 		// or a saved config that no longer parses. The assistant's missing servers are not
@@ -2274,6 +2282,23 @@ func (c *Conductor) personalSecretsOK(
 		"and the playbook %q needs %s of the person who asked (user_secrets). Give the playbook a company "+
 		"secret of that name under secrets: instead, or run the routine as a person",
 		name, playbook.Name, strings.Join(names, ", "))
+}
+
+// personalAccountsOK refuses a turn of a playbook that requires personal accounts
+// (profiles.Playbook.PersonalAccounts) when nobody in Podium is behind it: a system routine's
+// run, somebody outside Podium answered as Podium, an automatic review. Such a turn has no
+// accounts of anybody's to use, and the organization's are what the playbook rules out. A
+// person who is behind it but has not connected an account is refused where that account is
+// asked for (githubPersona, the playbook's MCP servers), which names the account.
+func (c *Conductor) personalAccountsOK(ctx context.Context, login string, playbook profiles.Playbook) error {
+	if !playbook.PersonalAccounts || turnOwner(login) != "" {
+		return nil
+	}
+	name := displayNameFor("", c.branding(ctx))
+	return fmt.Errorf("the playbook %q works only as the person who asked, with their own accounts, and nobody in %s "+
+		"is behind this turn: it is a system routine's run, an automatic one, or somebody who is not in %s. "+
+		"Ask from the %s web chat, or run the routine as a person",
+		playbook.Name, name, name, name)
 }
 
 // userSecretRefsOrEmpty is what a task spec attaches. A connected GitHub account is not

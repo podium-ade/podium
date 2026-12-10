@@ -102,6 +102,33 @@ sandbox:
 	assert.Contains(t, string(again), "runtime: vm")
 }
 
+// personal_accounts is read from a playbook's file and written back by the editor, and a
+// playbook without it writes nothing.
+func TestPersonalAccountsRoundTripsThroughThePlaybooksFile(t *testing.T) {
+	files := base()
+	files["playbooks/general.yaml"] = `image: alpine:3
+system_prompt: deploy it
+allowed_tools: [read]
+personal_accounts: true
+`
+	p, err := Load(write(t, files))
+	require.NoError(t, err)
+	pb := p.Playbooks["general"]
+	assert.True(t, pb.PersonalAccounts)
+
+	dir := t.TempDir()
+	require.NoError(t, WritePlaybook(dir, pb))
+	again, err := os.ReadFile(filepath.Join(dir, "playbooks", "general.yaml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(again), "personal_accounts: true")
+
+	pb.PersonalAccounts = false
+	require.NoError(t, WritePlaybook(dir, pb))
+	again, err = os.ReadFile(filepath.Join(dir, "playbooks", "general.yaml"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(again), "personal_accounts")
+}
+
 func TestAFilePromptIsRelativeToTheFileThatNamesIt(t *testing.T) {
 	files := base()
 	files["playbooks/general.yaml"] = `image: alpine:3

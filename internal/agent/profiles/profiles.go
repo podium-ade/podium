@@ -463,6 +463,16 @@ type Playbook struct {
 	// and environment.
 	Sandbox *PlaybookSandbox `yaml:"sandbox,omitempty" json:"sandbox,omitempty"`
 
+	// PersonalAccounts makes this playbook's turns act only as the person who asked, with
+	// their own accounts, whatever the organization's identity policy allows (Settings →
+	// Identity): its Linear and its GitHub pushes are theirs only, never the Linear app or
+	// the GitHub App standing in. A person who has not connected the account is refused and
+	// told which one, and a turn with nobody in Podium behind it — a system routine's run,
+	// somebody outside Podium answered as Podium, an automatic review — is refused outright.
+	// It only ever narrows the policy: nothing here lets a playbook use an account the
+	// policy would not. The model key is not an account: it stays the policy's.
+	PersonalAccounts bool `yaml:"personal_accounts,omitempty" json:"personal_accounts,omitempty"`
+
 	// Name is the file name without the extension.
 	Name string `yaml:"-" json:"-"`
 }

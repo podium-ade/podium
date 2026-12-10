@@ -22,6 +22,7 @@ import {
   sidecarProblem,
 } from "../../lib/sandboxProviders";
 import { checkRepo, cleanRepo } from "../../lib/routines";
+import { useBrand } from "../../lib/brand";
 import { problemText } from "../../lib/yaml";
 import { cn } from "../../lib/utils";
 import { Chip } from "../Badge";
@@ -161,6 +162,7 @@ export function PlaybookEditor({
   const creating = playbook === undefined;
   const locked = readOnly ?? false;
   const uid = useId();
+  const brand = useBrand();
 
   const [name, setName] = useState(playbook?.name ?? "");
   const [image, setImage] = useState(playbook?.image ?? "");
@@ -184,6 +186,7 @@ export function PlaybookEditor({
   const [docker, setDocker] = useState(playbook?.docker ?? false);
   const [browser, setBrowser] = useState(playbook?.browser ?? false);
   const [desktop, setDesktop] = useState(playbook?.desktop ?? false);
+  const [personalAccounts, setPersonalAccounts] = useState(playbook?.personalAccounts ?? false);
   const [runsOn, setRunsOn] = useState(playbook?.runsOn ?? "");
   const [overrides, setOverrides] = useState<SandboxOverrides>(() => definitionOverrides(playbook));
   const [skills, setSkills] = useState((playbook?.skills ?? []).join("\n"));
@@ -271,6 +274,7 @@ export function PlaybookEditor({
     docker,
     browser,
     desktop,
+    personalAccounts,
     runsOn,
     sandbox: overrides,
     skills: skillList,
@@ -621,6 +625,31 @@ export function PlaybookEditor({
           title="Access"
           hint="What a turn of this playbook can reach beyond its own image."
         >
+          <div className="flex items-start gap-3 rounded-lg border border-hairline px-3 py-2.5">
+            <Switch
+              id={`${uid}-personal-accounts`}
+              aria-label="Only the person's own accounts"
+              checked={personalAccounts}
+              onCheckedChange={setPersonalAccounts}
+              className="mt-0.5"
+            />
+            <div className="min-w-0 space-y-0.5">
+              <Label htmlFor={`${uid}-personal-accounts`} className="text-fg">
+                Only the person&rsquo;s own accounts
+              </Label>
+              <p className="max-w-2xl text-2xs leading-relaxed text-faint">
+                Linear and GitHub pushes run as the person who asked, never as the Linear app or the
+                GitHub App standing in for them, whatever{" "}
+                <Link to="/org/settings/identity" className="text-accent hover:underline">
+                  Identity
+                </Link>{" "}
+                allows. Somebody who has not connected an account is told to connect it, and a
+                system routine, an automatic review or somebody outside {brand} is refused. The
+                model key is not affected.
+              </p>
+            </div>
+          </div>
+
           <div className="space-y-2.5">
             <div className="space-y-1">
               <h3 className="text-xs font-medium text-fg">Secrets</h3>

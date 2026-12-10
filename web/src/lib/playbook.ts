@@ -41,6 +41,11 @@ export type PlaybookDraft = {
   browser: boolean
   /** desktop runs the turn on a shared desktop (docs/agent.md#desktop-true). Not with browser. */
   desktop: boolean
+  /**
+   * personalAccounts makes the turns act only as the person who asked, with their own Linear and
+   * GitHub, whatever Settings → Identity lets stand in for them. It only narrows the policy.
+   */
+  personalAccounts: boolean
   /** Empty follows Settings; "nodes" or a sandbox provider's name pins it. */
   runsOn: string
   /** Empty strings override nothing. */
@@ -89,6 +94,7 @@ export type PlaybookDoc = {
   docker?: boolean
   browser?: boolean
   desktop?: boolean
+  personal_accounts?: boolean
   linear?: boolean
   linear_teams?: string[]
   linear_labels?: string[]
@@ -132,6 +138,7 @@ const PLAYBOOK_KEYS = [
   "docker",
   "browser",
   "desktop",
+  "personal_accounts",
   "linear",
   "linear_teams",
   "linear_labels",
@@ -297,6 +304,8 @@ export function parsePlaybookValue(
   if (browser !== undefined) out.browser = browser
   const desktop = r.bool("desktop", root.desktop)
   if (desktop !== undefined) out.desktop = desktop
+  const personalAccounts = r.bool("personal_accounts", root.personal_accounts)
+  if (personalAccounts !== undefined) out.personal_accounts = personalAccounts
   const linear = r.bool("linear", root.linear)
   if (linear !== undefined) out.linear = linear
   const linearTeams = r.strings("linear_teams", root.linear_teams)
@@ -449,6 +458,7 @@ export function definitionToDoc(playbook: PlaybookDefinition): PlaybookDoc {
   if (playbook.docker) doc.docker = true
   if (playbook.browser) doc.browser = true
   if (playbook.desktop) doc.desktop = true
+  if (playbook.personalAccounts) doc.personal_accounts = true
   if (playbook.runsOn) doc.runs_on = playbook.runsOn
   const sandbox = overridesToDoc(definitionOverrides(playbook))
   if (sandbox) doc.sandbox = sandbox
@@ -532,6 +542,7 @@ export function draftToDoc(draft: PlaybookDraft): PlaybookDoc {
   if (draft.docker) doc.docker = true
   if (draft.browser) doc.browser = true
   if (draft.desktop) doc.desktop = true
+  if (draft.personalAccounts) doc.personal_accounts = true
   if (draft.runsOn) doc.runs_on = draft.runsOn
   const sandbox = overridesToDoc(draft.sandbox)
   if (sandbox) doc.sandbox = sandbox
@@ -594,6 +605,7 @@ export function docToDraft(name: string, doc: PlaybookDoc): PlaybookDraft {
     docker: doc.docker ?? false,
     browser: doc.browser ?? false,
     desktop: doc.desktop ?? false,
+    personalAccounts: doc.personal_accounts ?? false,
     runsOn: (doc.runs_on ?? "").trim(),
     sandbox: {
       boat: {
