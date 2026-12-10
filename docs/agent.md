@@ -4543,7 +4543,9 @@ under **Repositories** to keep it to them.
 
 **Start from "Fix merge conflicts"** in the dialog (a system routine, on GitHub events) fills a
 routine that keeps the pull requests being worked on mergeable: on **Has conflicts**
-(`pull_request.conflicted`), in each pull request's chat, drafts skipped. That event only
+(`pull_request.conflicted`), in each pull request's chat, drafts skipped, and **Who counts** set
+to **People in Podium**: the playbook builds and tests the pull request's code with a token that
+can push, so a stranger's pull request is never given to it ([security](security.md)). That event only
 counts pull requests opened or pushed to after the routine was made, so a repository with
 hundreds of pull requests open keeps the active ones up to date and leaves the rest alone. Its instruction is to
 merge the base into the pull request's branch — never rebase or force-push — keep both sides'

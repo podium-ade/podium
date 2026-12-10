@@ -827,6 +827,8 @@ describe("RoutineDialog for an admin", () => {
     expect(screen.getByTestId("routine-event-pull_request.conflicted")).toHaveAttribute("data-state", "checked");
     expect(screen.getByTestId("routine-playbook")).toHaveTextContent("conflict-fixer");
     expect(screen.getByTestId("routine-skip-drafts")).toHaveAttribute("data-state", "checked");
+    // It builds the pull request's code with a token that can push: never a stranger's.
+    expect(screen.getByTestId("routine-who")).toHaveTextContent("People in");
     expect(screen.getByTestId("routine-parallel")).toHaveValue("3");
     await userEvent.click(screen.getByTestId("routine-save"));
     await waitFor(() =>
@@ -838,7 +840,7 @@ describe("RoutineDialog for an admin", () => {
           chatMode: "subject",
           playbook: "conflict-fixer",
           parallelRuns: 3,
-          githubFilters: expect.objectContaining({ skipDrafts: true }),
+          githubFilters: expect.objectContaining({ skipDrafts: true, podiumPeopleOnly: true }),
         }),
         "system",
       ),

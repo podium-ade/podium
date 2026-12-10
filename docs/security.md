@@ -373,6 +373,14 @@ SAML is not implemented.
   read-only. Podium once ran `/review` from anybody itself, with a fixed instruction and the
   comment dropped; that is now the **Review pull requests** routine, and nothing about it is
   hidden.
+  **Has conflicts** with the `conflict-fixer` playbook is the same sharp case from the other
+  side: the playbook has a write-capable `GITHUB_TOKEN` in its environment and is told to build
+  the merge and run its tests, which runs **the pull request's own code next to that token**. On
+  a repository that takes outside contributions, anybody whose pull request conflicts with its
+  base would have their code run there. So the **Fix merge conflicts** template sets **Who
+  counts** to **People in Podium**: the event's person is the pull request's author, and only a
+  pull request by somebody who connected that GitHub account to Podium is given to the playbook.
+  Widen it only on repositories whose every contributor you would hand that token.
 - **The Linear API key is as sensitive as `PODIUM_LOCAL_TOKEN`.** It is a *personal* API key on a
   user seat: full read and write of every issue, comment, project and document that user can
   see. Give the bot user access to only what it needs, the way you would a contractor. Podium

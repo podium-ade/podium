@@ -354,6 +354,7 @@ export const CONFLICT_FIXER_PLAYBOOK = "conflict-fixer";
  */
 export const CONFLICT_FIXER_ON_GITHUB: Pick<RoutineDraft, "name" | "instruction" | "notes" | "events"> & {
   skipDrafts: boolean;
+  podiumPeopleOnly: boolean;
   parallelRuns: number;
 } = {
   name: "Fix merge conflicts",
@@ -369,6 +370,9 @@ export const CONFLICT_FIXER_ON_GITHUB: Pick<RoutineDraft, "name" | "instruction"
   ].join("\n"),
   notes: "- Never resolve a conflict by dropping one side's change.\n- Leave a pull request alone when its author said not to merge into it.",
   skipDrafts: true,
+  // The playbook builds and tests the pull request's code with a token that can push: only pull
+  // requests by people in Podium, never a stranger's (docs/security.md).
+  podiumPeopleOnly: true,
   parallelRuns: 3,
 };
 
