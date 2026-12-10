@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -431,8 +432,9 @@ func (s *AgentService) ListRoutineRevisions(
 	return connect.NewResponse(&agentv1.ListRoutineRevisionsResponse{Revisions: out}), nil
 }
 
-// CancelRoutineRun stops the run going now in one of the caller's routines. It is how an admin
-// stops a system routine's run, whose chat nobody may write in.
+// CancelRoutineRun stops the runs going now in one of the caller's routines: one, or every one
+// of a routine that runs several at once. It is how an admin stops a system routine's run, whose
+// chat nobody may write in.
 func (s *AgentService) CancelRoutineRun(
 	ctx context.Context, req *connect.Request[agentv1.CancelRoutineRunRequest],
 ) (*connect.Response[agentv1.CancelRoutineRunResponse], error) {
@@ -447,18 +449,27 @@ func (s *AgentService) CancelRoutineRun(
 	if s.canceller == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cancel routine run: no conductor is wired in"))
 	}
-	chatID, mine := s.runChat(ctx, r)
-	if !mine {
+	// Every run going now: a routine that runs several at once stops all of them, not only the
+	// newest while the rest keep spending.
+	chats := s.runChats(ctx, r)
+	stopped := 0
+	for _, chatID := range chats {
+		ok, err := s.canceller.CancelChatTurn(ctx, chatID)
+		if err != nil {
+			return nil, storeError(err)
+		}
+		if ok {
+			stopped++
+		}
+	}
+	if stopped == 0 {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the routine is not running"))
 	}
-	stopped, err := s.canceller.CancelChatTurn(ctx, chatID)
-	if err != nil {
-		return nil, storeError(err)
+	var details map[string]any
+	if stopped > 1 {
+		details = map[string]any{"runs": stopped}
 	}
-	if !stopped {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the routine is not running"))
-	}
-	s.auditRoutine(ctx, login, AuditRoutineCancel, r, nil)
+	s.auditRoutine(ctx, login, AuditRoutineCancel, r, details)
 	return connect.NewResponse(&agentv1.CancelRoutineRunResponse{Routine: s.routineToProto(ctx, r)}), nil
 }
 
@@ -847,7 +858,7 @@ func (s *AgentService) routineToProto(ctx context.Context, r store.Routine) *age
 	if spend, err := s.store.RoutineSpendSince(ctx, r.ID, time.Now().Add(-24*time.Hour)); err == nil {
 		out.SpendTodayUsd = spend
 	}
-	if _, mine := s.runChat(ctx, r); mine {
+	if len(s.runChats(ctx, r)) > 0 {
 		out.Running = true
 	}
 	if last, err := s.store.LastRoutineRuns(ctx, []string{r.ID}); err == nil {
@@ -856,24 +867,35 @@ func (s *AgentService) routineToProto(ctx context.Context, r store.Routine) *age
 	return out
 }
 
-// runChat is the chat a routine's run is going in, and whether the turn running there now is
-// the routine's: its own chat's turn, or, for a routine that runs in each ticket's conversation,
-// the turn of its run going now. That conversation is the issue's, and the turn running in it
-// may be somebody's delegation, which a routine's Stop run must never stop.
-func (s *AgentService) runChat(ctx context.Context, r store.Routine) (string, bool) {
+// runChats are the chats where the turn running now is one of the routine's runs: its own
+// chat's turn, or, for a routine that runs in each ticket's or pull request's conversation, the
+// turn of each of its runs going now — several, for one that runs several at once. Such a
+// conversation is the issue's or pull request's, and the turn running in it may be somebody's
+// delegation, which a routine's Stop run must never stop.
+func (s *AgentService) runChats(ctx context.Context, r store.Routine) []string {
 	if r.PerSubject() {
-		run, err := s.store.RunningRoutineRun(ctx, r.ID)
-		if err != nil || run.ChatID == "" || run.TurnID == "" {
-			return "", false
+		runs, err := s.store.RunningRunsOfRoutine(ctx, r.ID)
+		if err != nil {
+			return nil
 		}
-		turn, ok, err := s.store.RunningChatTurn(ctx, run.ChatID)
-		return run.ChatID, err == nil && ok && turn.ID == run.TurnID
+		var chats []string
+		for _, run := range runs {
+			if run.ChatID == "" || run.TurnID == "" || slices.Contains(chats, run.ChatID) {
+				continue
+			}
+			if turn, ok, err := s.store.RunningChatTurn(ctx, run.ChatID); err == nil && ok && turn.ID == run.TurnID {
+				chats = append(chats, run.ChatID)
+			}
+		}
+		return chats
 	}
 	if r.ChatID == "" {
-		return "", false
+		return nil
 	}
-	running, err := s.store.ChatTurnRunning(ctx, r.ChatID)
-	return r.ChatID, err == nil && running
+	if running, err := s.store.ChatTurnRunning(ctx, r.ChatID); err != nil || !running {
+		return nil
+	}
+	return []string{r.ChatID}
 }
 
 func routineRunToProto(r store.RoutineRun) *agentv1.RoutineRun {

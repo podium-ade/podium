@@ -1097,6 +1097,20 @@ func (s *Store) RunningRoutineRun(ctx context.Context, routineID string) (Routin
 	return routineRunFromRow(row), nil
 }
 
+// RunningRunsOfRoutine is every run of a routine still going, newest first: one, or for a
+// routine that runs several at once, one per conversation.
+func (s *Store) RunningRunsOfRoutine(ctx context.Context, routineID string) ([]RoutineRun, error) {
+	rows, err := s.q.RunningRoutineRunsOf(ctx, routineID)
+	if err != nil {
+		return nil, fmt.Errorf("read the running runs of routine %s: %w", routineID, err)
+	}
+	out := make([]RoutineRun, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, routineRunFromRow(row))
+	}
+	return out, nil
+}
+
 // RunningRoutineRunKeys is the conversation each running run of a routine is in, as the source
 // key of its chat: "" for one in the routine's own chat, or not yet in any.
 func (s *Store) RunningRoutineRunKeys(ctx context.Context, routineID string) ([]string, error) {

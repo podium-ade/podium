@@ -250,6 +250,11 @@ select (coalesce((select sum(t.cost_usd) from turns t
 -- name: RunningRoutineRunOf :one
 select * from routine_runs where routine_id = @routine_id and status = 'running' order by created_at desc limit 1;
 
+-- RunningRoutineRunsOf is every run of a routine still going, newest first: one, or for a
+-- routine that runs several at once (parallel_runs) one per conversation.
+-- name: RunningRoutineRunsOf :many
+select * from routine_runs where routine_id = @routine_id and status = 'running' order by created_at desc;
+
 -- RunningRoutineRunKeys is the conversation each running run of a routine is in: the source key
 -- of the chat it runs in, '' for a run in the routine's own chat or one not yet in a chat. A
 -- routine that runs several at once (parallel_runs) runs one per conversation.

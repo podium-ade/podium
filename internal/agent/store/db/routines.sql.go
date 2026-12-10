@@ -1560,6 +1560,45 @@ func (q *Queries) RunningRoutineRuns(ctx context.Context) ([]RoutineRun, error) 
 	return items, nil
 }
 
+const runningRoutineRunsOf = `-- name: RunningRoutineRunsOf :many
+select id, routine_id, scheduled_for, trigger, status, summary, reported, turn_id, cost_usd, created_at, finished_at, chat_id from routine_runs where routine_id = $1 and status = 'running' order by created_at desc
+`
+
+// RunningRoutineRunsOf is every run of a routine still going, newest first: one, or for a
+// routine that runs several at once (parallel_runs) one per conversation.
+func (q *Queries) RunningRoutineRunsOf(ctx context.Context, routineID string) ([]RoutineRun, error) {
+	rows, err := q.db.Query(ctx, runningRoutineRunsOf, routineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RoutineRun{}
+	for rows.Next() {
+		var i RoutineRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoutineID,
+			&i.ScheduledFor,
+			&i.Trigger,
+			&i.Status,
+			&i.Summary,
+			&i.Reported,
+			&i.TurnID,
+			&i.CostUsd,
+			&i.CreatedAt,
+			&i.FinishedAt,
+			&i.ChatID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sessionBusy = `-- name: SessionBusy :one
 select (
   exists (select 1 from turns t where t.session_id = $1::text and t.status = 'running')
