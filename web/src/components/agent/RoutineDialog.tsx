@@ -373,19 +373,22 @@ function GitHubConditionsField({
               <SelectItem value="updated">Updated</SelectItem>
             </SelectContent>
           </Select>
-          <span className="text-muted">in the last</span>
-          <Input
-            id={ids.recent}
-            data-testid="routine-recent-days"
-            inputMode="numeric"
-            value={value.recentDays}
-            onChange={(e) => set({ recentDays: e.target.value })}
-            placeholder="Any"
-            aria-invalid={recentProblem !== ""}
-            aria-describedby={`${ids.recent}-hint`}
-            className="w-20 tabular-nums"
-          />
-          <span className="text-muted">days</span>
+          {/* One unit, so a narrow screen wraps before "in the last" and never strands "days". */}
+          <span className="inline-flex items-center gap-2 whitespace-nowrap">
+            <span className="text-muted">in the last</span>
+            <Input
+              id={ids.recent}
+              data-testid="routine-recent-days"
+              inputMode="numeric"
+              value={value.recentDays}
+              onChange={(e) => set({ recentDays: e.target.value })}
+              placeholder="Any"
+              aria-invalid={recentProblem !== ""}
+              aria-describedby={`${ids.recent}-hint`}
+              className="w-20 tabular-nums"
+            />
+            <span className="text-muted">days</span>
+          </span>
         </div>
         <p id={`${ids.recent}-hint`} className={cn("text-xs leading-relaxed", recentProblem ? "text-warn" : "text-muted")}>
           {recentProblem ||
