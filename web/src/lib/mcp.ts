@@ -6,9 +6,20 @@
  * Nothing here is fetched, checked or ranked, and a preset only fills in a form — the URL an
  * operator ends up saving is the one this list would have given them, or their own.
  */
+/** McpCategory groups the picker's list, so it stays navigable as presets are added. */
+export type McpCategory =
+  | "Analytics"
+  | "Communication"
+  | "Design"
+  | "Development"
+  | "Docs & knowledge"
+  | "Payments"
+  | "Project tracking";
+
 export type McpPreset = {
   /** label is the product name on the picker. */
   label: string;
+  category: McpCategory;
   /** name becomes the registration's name and the prefix its tools carry. */
   name: string;
   url: string;
@@ -18,10 +29,12 @@ export type McpPreset = {
   tokenPlaceholder: string;
   /** tokenHint is how to get that key, and what format it has. */
   tokenHint: string;
+  /** signInOnly is a product whose server takes its own sign-in and no pasted key. */
+  signInOnly?: boolean;
 };
 
 const GENERIC_TOKEN_HINT =
-  "Sent as Authorization: Bearer. Stored as a Podium secret; only the last four characters are ever read back. Leave it empty for a server that needs no credential, or to sign in later.";
+  "Sent as Authorization: Bearer. Stored as a Podium secret; only the last four characters are ever read back.";
 
 export const CUSTOM_MCP_DESCRIPTION =
   "Point at any MCP endpoint the conductor can reach. Playbooks that name it get the tools that server advertises.";
@@ -30,66 +43,94 @@ export const MCP_PRESETS: McpPreset[] = [
   {
     label: "Linear",
     name: "linear",
+    category: "Project tracking",
     url: "https://mcp.linear.app/mcp",
     description:
       "Search, create and update issues, projects and cycles. Comment on issues and change status.",
     tokenPlaceholder: "lin_api_…",
     tokenHint:
-      "A Linear personal API key from Settings → Security & access. It starts with lin_api_. Leave empty to sign in later.",
+      "A Linear personal API key from Settings → Security & access. It starts with lin_api_.",
   },
   {
     label: "Notion",
     name: "notion",
+    category: "Docs & knowledge",
     url: "https://mcp.notion.com/mcp",
     description: "Read and write pages and databases. Search the workspace and add comments.",
     tokenPlaceholder: "ntn_…",
     tokenHint:
-      "A Notion internal integration token from notion.so/my-integrations. It starts with ntn_ (older ones, secret_). Leave empty to sign in later.",
+      "A Notion internal integration token from notion.so/my-integrations. It starts with ntn_ (older ones, secret_).",
   },
   {
     label: "Sentry",
     name: "sentry",
+    category: "Development",
     url: "https://mcp.sentry.dev/mcp",
     description: "Inspect issues and stack traces. List recent errors and pull event details.",
     tokenPlaceholder: "sntryu_…",
     tokenHint:
-      "A Sentry User Auth Token from Settings → Account → API → Auth Tokens. Organization tokens start with sntrys_. Leave empty to sign in later.",
+      "A Sentry User Auth Token from Settings → Account → API → Auth Tokens. Organization tokens start with sntrys_.",
   },
   {
     label: "GitHub",
     name: "github",
+    category: "Development",
     url: "https://api.githubcopilot.com/mcp/",
     description: "List and search repositories, issues and pull requests. Read files and checks.",
     tokenPlaceholder: "ghp_…",
     tokenHint:
-      "A GitHub personal access token. Classic tokens start with ghp_, fine-grained with github_pat_. Leave empty to sign in later.",
+      "A GitHub personal access token. Classic tokens start with ghp_, fine-grained with github_pat_.",
   },
   {
     label: "Slack",
     name: "slack",
+    category: "Communication",
     url: "https://mcp.slack.com/mcp",
     description: "Search channels, read threads and post messages.",
     tokenPlaceholder: "xoxb-…",
     tokenHint:
-      "A Slack bot token from api.slack.com/apps. It starts with xoxb- (bot) or xoxp- (user). Leave empty to sign in later.",
+      "A Slack bot token from api.slack.com/apps. It starts with xoxb- (bot) or xoxp- (user).",
   },
   {
     label: "Stripe",
     name: "stripe",
+    category: "Payments",
     url: "https://mcp.stripe.com",
     description: "Look up customers, payments, subscriptions and invoices.",
     tokenPlaceholder: "sk_live_…",
     tokenHint:
-      "A Stripe secret key from Dashboard → Developers → API keys. It starts with sk_live_ or sk_test_. Leave empty to sign in later.",
+      "A Stripe secret key from Dashboard → Developers → API keys. It starts with sk_live_ or sk_test_.",
   },
   {
     label: "Figma",
     name: "figma",
+    category: "Design",
     url: "https://mcp.figma.com/mcp",
     description: "Read file structure, components and design context from selected frames.",
     tokenPlaceholder: "figd_…",
     tokenHint:
-      "A Figma personal access token from Settings → Security. It starts with figd_. Leave empty to sign in later.",
+      "A Figma personal access token from Settings → Security. It starts with figd_.",
+  },
+  {
+    label: "PostHog",
+    name: "posthog",
+    category: "Analytics",
+    url: "https://mcp.posthog.com/mcp",
+    description: "Query product analytics, feature flags, experiments and errors.",
+    tokenPlaceholder: "phx_…",
+    tokenHint:
+      "A PostHog personal API key from Settings → Personal API keys. It starts with phx_.",
+  },
+  {
+    label: "Vercel",
+    name: "vercel",
+    category: "Development",
+    url: "https://mcp.vercel.com",
+    description: "Inspect projects, deployments and build logs. Search the Vercel docs.",
+    tokenPlaceholder: "",
+    tokenHint: "Vercel's MCP server signs in with your Vercel account.",
+    // Vercel's server takes its own sign-in, not a pasted account token.
+    signInOnly: true,
   },
 ];
 
@@ -101,7 +142,8 @@ export function tokenHelp(preset?: McpPreset): { placeholder: string; hint: stri
   return { placeholder: preset.tokenPlaceholder, hint: preset.tokenHint };
 }
 
-function hostnameOf(url: string): string {
+/** hostnameOf is a URL's host, lower case, or empty when it does not parse. */
+export function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase();
   } catch {

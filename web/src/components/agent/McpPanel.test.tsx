@@ -101,6 +101,13 @@ function person(role: string): Viewer {
   };
 }
 
+// pickPreset opens a known service from the list by its label.
+async function pickPreset(label: string) {
+  const row = screen.getAllByTestId("mcp-preset").find((b) => within(b).queryByText(label));
+  if (!row) throw new Error(`no preset ${label}`);
+  await userEvent.click(row);
+}
+
 function mount(viewer?: Viewer) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -182,11 +189,14 @@ describe("McpPanel", () => {
     createMcpServer.mockResolvedValue({ server: server() });
     mount();
     await userEvent.click(await screen.findByTestId("mcp-new"));
-    await userEvent.click(screen.getAllByTestId("mcp-preset")[0]);
+    await pickPreset("Linear");
     expect(
       screen.getByText("Search, create and update issues, projects and cycles. Comment on issues and change status."),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Description")).toBeNull();
+    // The key field only appears once a key is the chosen credential.
+    expect(screen.queryByLabelText("Token")).toBeNull();
+    await userEvent.click(screen.getByLabelText(/Paste an API key/));
     expect(screen.getByPlaceholderText("lin_api_…")).toBeInTheDocument();
     expect(screen.getByText(/starts with lin_api_/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Token"), "lin_api_secret");
@@ -202,6 +212,72 @@ describe("McpPanel", () => {
       "Search, create and update issues, projects and cycles. Comment on issues and change status.",
     );
     expect(req.token).toBe("lin_api_secret");
+    expect(startMcpOAuth).not.toHaveBeenCalled();
+  });
+
+  it("adds a preset and goes straight on to its sign-in", async () => {
+    createMcpServer.mockResolvedValue({ server: server({ tokenSet: false }) });
+    startMcpOAuth.mockResolvedValue({
+      flowId: "flow-1",
+      state: "st-1",
+      issuer: "https://linear.app",
+      authorizeUrl: "https://linear.app/oauth/authorize?x=1",
+    });
+    mount();
+    await userEvent.click(await screen.findByTestId("mcp-new"));
+    await pickPreset("Linear");
+    expect(screen.getByLabelText(/Sign in with Linear/)).toBeChecked();
+    expect(screen.getByTestId("mcp-save")).toHaveTextContent("Add and sign in");
+    await userEvent.click(screen.getByTestId("mcp-save"));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://linear.app/oauth/authorize?x=1"));
+    const [req] = createMcpServer.mock.calls[0] as [{ token: string; forBot: boolean }];
+    expect(req.token).toBe("");
+    expect(startMcpOAuth).toHaveBeenCalledWith({
+      name: "linear",
+      redirectUri: "https://podium.example.ts.net/agent/mcp/callback",
+      forBot: true,
+    });
+  });
+
+  it("keeps the server when its sign-in cannot start, and says so", async () => {
+    createMcpServer.mockResolvedValue({ server: server({ tokenSet: false }) });
+    startMcpOAuth.mockRejectedValue(new ConnectError("no authorization server", Code.FailedPrecondition));
+    mount();
+    await userEvent.click(await screen.findByTestId("mcp-new"));
+    await pickPreset("Linear");
+    await userEvent.click(screen.getByTestId("mcp-save"));
+
+    expect(await screen.findByText(/Signing in to linear could not start/)).toBeInTheDocument();
+    expect(screen.getByText(/linear added/)).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Add Linear" })).toBeNull();
+  });
+
+  it("finds a service by search and by category, and marks one already added", async () => {
+    listMcpServers.mockResolvedValue({ servers: [server()], maxPerPlaybook: 8 });
+    mount();
+    await userEvent.click(await screen.findByTestId("mcp-new"));
+    const linear = screen.getAllByTestId("mcp-preset").find((b) => within(b).queryByText("Linear"));
+    expect(linear).toBeDisabled();
+    expect(within(linear!).getByText("Added")).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Search services"), "deploy");
+    expect(screen.getAllByTestId("mcp-preset")).toHaveLength(1);
+    expect(screen.getByText("Vercel")).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Search services"));
+    await userEvent.click(screen.getByRole("button", { name: /^Analytics/ }));
+    expect(screen.getAllByTestId("mcp-preset")).toHaveLength(1);
+    expect(screen.getByText("PostHog")).toBeInTheDocument();
+  });
+
+  it("offers no key for a service that only signs in", async () => {
+    mount();
+    await userEvent.click(await screen.findByTestId("mcp-new"));
+    await pickPreset("Vercel");
+    expect(screen.getByLabelText(/Sign in with Vercel/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Paste an API key/)).toBeNull();
   });
 
   it("refuses a name that is already registered without asking the server", async () => {
@@ -210,7 +286,7 @@ describe("McpPanel", () => {
     await userEvent.click(await screen.findByTestId("mcp-new"));
     await userEvent.click(screen.getByTestId("mcp-preset-custom"));
     await userEvent.type(screen.getByLabelText("Name"), "linear");
-    await userEvent.type(screen.getByLabelText("URL"), "https://mcp.linear.app/mcp");
+    await userEvent.type(screen.getByLabelText("Endpoint"), "https://mcp.linear.app/mcp");
     expect(screen.getByText(/already registered/)).toBeInTheDocument();
     expect(screen.getByTestId("mcp-save")).toBeDisabled();
     expect(createMcpServer).not.toHaveBeenCalled();
@@ -219,7 +295,7 @@ describe("McpPanel", () => {
   it("offers Custom as its own option, with a generic token hint", async () => {
     mount();
     await userEvent.click(await screen.findByTestId("mcp-new"));
-    expect(screen.getByText("Custom")).toBeInTheDocument();
+    expect(screen.getByTestId("mcp-preset-custom")).toHaveTextContent("Connect by URL");
     expect(screen.queryByText("Issues and cycles")).toBeNull();
     expect(screen.queryByLabelText("Start from")).toBeNull();
 
@@ -231,15 +307,19 @@ describe("McpPanel", () => {
     expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(screen.getByLabelText("Name")).toHaveValue("");
-    expect(screen.getByLabelText("URL")).toHaveValue("");
+    expect(screen.getByLabelText("Endpoint")).toHaveValue("");
+    // A custom server may need nothing, so it does not start on a sign-in it may not support.
+    expect(screen.getByLabelText(/No credential/)).toBeChecked();
+    expect(screen.getByTestId("mcp-save")).toHaveTextContent("Add server");
+    await userEvent.click(screen.getByLabelText(/Paste a token/));
     expect(screen.getByLabelText("Token")).toHaveAttribute("placeholder", "");
-    expect(screen.getByText(/Leave it empty for a server that needs no credential/)).toBeInTheDocument();
+    expect(screen.getByText(/Sent as Authorization: Bearer\. Stored as a Podium secret/)).toBeInTheDocument();
   });
 
   it("goes back to the product picker from a chosen server", async () => {
     mount();
     await userEvent.click(await screen.findByTestId("mcp-new"));
-    await userEvent.click(screen.getAllByTestId("mcp-preset")[0]);
+    await pickPreset("Linear");
     expect(screen.getByRole("heading", { name: "Add Linear" })).toBeInTheDocument();
 
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
@@ -286,7 +366,7 @@ describe("McpPanel", () => {
     await userEvent.click(await screen.findByTestId("mcp-new"));
     await userEvent.click(screen.getByTestId("mcp-preset-custom"));
     await userEvent.type(screen.getByLabelText("Name"), "grafana");
-    await userEvent.type(screen.getByLabelText("URL"), "https://mcp.grafana.com/mcp");
+    await userEvent.type(screen.getByLabelText("Endpoint"), "https://mcp.grafana.com/mcp");
     await userEvent.click(screen.getByRole("button", { name: "Advanced options" }));
   }
 
@@ -302,9 +382,9 @@ describe("McpPanel", () => {
     await userEvent.clear(box);
     await userEvent.click(box);
     await userEvent.paste('{"type":"remote","url":"https://grafana.example/mcp","timeout":30000}');
-    expect(screen.getByLabelText("URL")).toHaveValue("https://grafana.example/mcp");
+    expect(screen.getByLabelText("Endpoint")).toHaveValue("https://grafana.example/mcp");
 
-    await userEvent.type(screen.getByLabelText("URL"), "2");
+    await userEvent.type(screen.getByLabelText("Endpoint"), "2");
     expect(JSON.parse((box as HTMLTextAreaElement).value)).toEqual({
       type: "remote",
       url: "https://grafana.example/mcp2",
@@ -599,7 +679,8 @@ describe("McpPanel", () => {
     );
     expect(await screen.findByRole("heading", { name: "Add Linear" })).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("linear");
-    expect(screen.getByLabelText("URL")).toHaveValue("https://mcp.linear.app/mcp");
+    expect(screen.getByLabelText("Endpoint")).toHaveValue("https://mcp.linear.app/mcp");
+    await userEvent.click(screen.getByLabelText(/Not now/));
     await userEvent.click(screen.getByTestId("mcp-save"));
     await waitFor(() => expect(createMcpServer).toHaveBeenCalled());
     const [req] = createMcpServer.mock.calls[0] as [{ server: { name: string }; forBot: boolean }];
