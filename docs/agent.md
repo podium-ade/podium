@@ -1176,6 +1176,33 @@ the preview is, and it keeps its node slot. Keep the ttl short, and end it soone
 lists the conversation's previews that are still up, and `podium_release_preview` takes one
 down.
 
+#### `personal_accounts: true` — only the person's own accounts
+
+```yaml
+personal_accounts: true
+```
+
+A turn of this playbook acts only as the person who asked, with their own Linear and GitHub,
+whatever [Settings → Identity](#who-a-turn-acts-as) lets stand in for them. Under the default
+policy ("theirs, else the organization's") the Linear app and the GitHub App stand in for somebody
+who has not connected the account; here they never do. It is the playbook's **Only the person's own
+accounts** switch, under Access in the editor.
+
+- **Linear and GitHub pushes are "theirs only" for this playbook.** A person who has not connected
+  GitHub, or whose GitHub account cannot push to the playbook's repositories, is refused and told
+  so; a playbook that names `linear` fails without their own Linear server, as a playbook fails on
+  any MCP server it names and cannot have.
+- **A turn with nobody in Podium behind it is refused**, before anything is asked for: a system
+  routine's run, an automatic review, somebody outside Podium whom Settings → Identity answers as
+  Podium. A delegation to the playbook is refused the same way.
+- **It only narrows.** Nothing here lets a playbook use an account the policy would not: a
+  playbook without it follows the policy, and the policy's "always the organization's" is not
+  overruled for anybody but this playbook, which then refuses rather than writing as the App.
+- **The model key is not an account.** Whose model key a turn spends stays the policy's.
+
+Settings → Identity names the playbooks that set it, under the access settings they are the
+exceptions to.
+
 #### `runs_on:` and `sandbox:` — where a turn runs
 
 A turn runs on this fleet's own nodes, or in a cloud sandbox of its own on a
@@ -3732,6 +3759,10 @@ subscription — never a personal API key, never somebody else's — and a Slack
 under it ([What answered](#what-answered)). A person who switched their own `linear` server off, or an operator who
 switched the shared one off, is not overruled. A turn that came from Linear has Linear in its
 assistant whether or not the assistant ticks `linear`; a playbook has it only if it names it.
+
+**A playbook can require the person's own accounts** ([`personal_accounts: true`](#personal_accounts-true--only-the-persons-own-accounts)):
+its Linear and its GitHub pushes are then theirs only, whatever this page says, and a turn of it
+with nobody behind it is refused. It only narrows the policy. The page lists the playbooks that do.
 
 **People outside Podium** — somebody whose Slack or Linear email is not a signed-in login — get
 what the same page says, per surface:

@@ -245,7 +245,10 @@ SAML is not implemented.
     *Settings → Identity* to answer them, when they run as nobody: any playbook in Slack, or in
     Linear either any playbook or ("delegated issues only") just the delegation itself, worded
     from the issue. The turn of a Podium person runs **as that
-    person**: their personal secrets, their MCP servers, their GitHub account. In a Linear agent
+    person**: their personal secrets, their MCP servers, their GitHub account. A playbook with
+    `personal_accounts: true` uses only those — the Linear app and the GitHub App never stand in
+    for the person, whatever *Settings → Identity* allows — and refuses a turn nobody in Podium is
+    behind; it can only narrow that page, never widen it. In a Linear agent
     session that is **any playbook**, as it is in Slack: a `/playbook` at the start of a prompt
     names one, and the assistant answering an @mention may delegate to any playbook it is offered,
     which is all of them. A delegated issue runs the playbook whose `linear_teams` and

@@ -205,6 +205,8 @@ func protoToPlaybook(in *agentv1.PlaybookDefinition) (profiles.Playbook, error) 
 		Env:            in.Env,
 		RunsOn:         strings.TrimSpace(in.RunsOn),
 		Sandbox:        playbookSandboxFromProto(in.GetSandbox()),
+
+		PersonalAccounts: in.PersonalAccounts,
 	}
 	if in.Timeout != "" {
 		d, err := time.ParseDuration(in.Timeout)

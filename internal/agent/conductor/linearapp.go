@@ -18,6 +18,7 @@ import (
 	"slices"
 
 	"github.com/podium-ade/podium/internal/agent/mcp"
+	"github.com/podium-ade/podium/internal/agent/profiles"
 	"github.com/podium-ade/podium/internal/agent/store"
 )
 
@@ -52,10 +53,17 @@ type linearAccess struct {
 	fromLinear bool
 }
 
-// linearAccessOf is where a turn's Linear comes from: the app's for a run as Podium, and the
-// identity policy's choice otherwise. kind is the surface the turn came from.
-func (c *Conductor) linearAccessOf(ctx context.Context, login string, ref *RoutineRef, kind string) linearAccess {
+// linearAccessOf is where a turn's Linear comes from: the app's for a run as Podium, the
+// person's own only for a playbook that requires personal accounts, and the identity policy's
+// choice otherwise. kind is the surface the turn came from; playbook is the turn's, zero for
+// the assistant's.
+func (c *Conductor) linearAccessOf(
+	ctx context.Context, login string, ref *RoutineRef, kind string, playbook profiles.Playbook,
+) linearAccess {
 	a := linearAccess{mode: c.identityPolicy(ctx).Linear, fromLinear: kind == SourceLinear}
+	if playbook.PersonalAccounts {
+		a.mode = store.IdentityPersonOnly
+	}
 	if c.runsAsPodium(ctx, login, ref) {
 		a.mode = store.IdentityApp
 	}

@@ -2504,6 +2504,10 @@ message PlaybookDefinition {
   // the Chromium its browser tools drive, streamed to the chat's desktop panel. Not with
   // browser. With no image, the turn runs podium-agent-runtime-desktop.
   bool desktop = 34;
+  // personal_accounts makes the playbook's turns act only as the person who asked, with their
+  // own Linear and GitHub, whatever the identity policy lets stand in for them. A turn with
+  // nobody in Podium behind it is refused. It only narrows the policy.
+  bool personal_accounts = 38;
 }
 
 message GetProfileRequest {}

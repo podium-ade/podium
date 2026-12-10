@@ -283,8 +283,12 @@ func (c *Conductor) provisionGitCapability(
 // that cannot be written as them is refused. A turn with nobody behind it writes as the App
 // unless the policy is "person_only".
 //
+// A playbook that requires personal accounts (profiles.Playbook.PersonalAccounts) is
+// "person_only" whatever the policy says.
+//
 // asPodium is a run as Podium (a system routine's, runsAsPodium): it writes as the App
-// whatever the policy says, as every other capability of such a run does.
+// whatever the policy says, as every other capability of such a run does. A playbook that
+// requires personal accounts never gets here as one: personalAccountsOK refused it.
 //
 // The error is written for the person who asked.
 func (c *Conductor) githubPersona(ctx context.Context, login string, playbook profiles.Playbook, asPodium bool) (*BriefGit, error) {
@@ -292,6 +296,9 @@ func (c *Conductor) githubPersona(ctx context.Context, login string, playbook pr
 		return nil, nil
 	}
 	policy := c.identityPolicy(ctx).GitHubWrite
+	if playbook.PersonalAccounts {
+		policy = store.IdentityPersonOnly
+	}
 	if asPodium {
 		policy = store.IdentityApp
 	}
