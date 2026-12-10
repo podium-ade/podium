@@ -226,6 +226,11 @@ func TestOnlyAPlaybookRunInEachConversationRunsSeveralAtOnce(t *testing.T) {
 	_, err = PrepareRoutine(tooMany)
 	require.ErrorIs(t, err, ErrInvalidRoutine)
 
+	negative := fixer
+	negative.ParallelRuns = -5
+	_, err = PrepareRoutine(negative)
+	require.ErrorIs(t, err, ErrInvalidRoutine, "refused, as a negative age is, rather than read as one")
+
 	assistant := fixer
 	assistant.Playbook = ""
 	_, err = PrepareRoutine(assistant)

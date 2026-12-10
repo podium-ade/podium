@@ -232,11 +232,11 @@ type RoutineDraft struct {
 // so two at once would lose one's; a playbook's run keeps none.
 func prepareParallelRuns(d *RoutineDraft) error {
 	switch {
+	case d.ParallelRuns < 0 || d.ParallelRuns > MaxParallelRuns:
+		return fmt.Errorf("%w: a routine runs from 1 to %d at once, or 0 for one at a time", ErrInvalidRoutine, MaxParallelRuns)
 	case d.ParallelRuns <= 1:
 		d.ParallelRuns = 1
 		return nil
-	case d.ParallelRuns > MaxParallelRuns:
-		return fmt.Errorf("%w: a routine runs at most %d at once", ErrInvalidRoutine, MaxParallelRuns)
 	case d.Playbook == "":
 		return fmt.Errorf("%w: only a routine that starts a playbook right away runs more than one at once; "+
 			"an assistant's runs share the routine's state", ErrInvalidRoutine)
