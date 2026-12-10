@@ -87,7 +87,6 @@ func TestAPlaybooksDesktopFlagSurvivesTheEditor(t *testing.T) {
 	require.False(t, playbookToProto(profiles.Playbook{}).GetDesktop())
 }
 
-// A playbook's Linear rules survive the editor both ways, as its Slack channels do.
 func TestAPlaybooksPersonalAccountsSurviveTheEditor(t *testing.T) {
 	pb, err := protoToPlaybook(&agentv1.PlaybookDefinition{
 		Name: "deploy", SystemPrompt: "deploy it", AllowedTools: []string{"read"}, PersonalAccounts: true,
@@ -98,6 +97,7 @@ func TestAPlaybooksPersonalAccountsSurviveTheEditor(t *testing.T) {
 	require.False(t, playbookToProto(profiles.Playbook{}).GetPersonalAccounts())
 }
 
+// A playbook's Linear rules survive the editor both ways, as its Slack channels do.
 func TestAPlaybooksLinearRulesSurviveTheEditor(t *testing.T) {
 	pb, err := protoToPlaybook(&agentv1.PlaybookDefinition{
 		Name: "bugs", LinearTeams: []string{"ENG"}, LinearLabels: []string{"bug", "regression"},
