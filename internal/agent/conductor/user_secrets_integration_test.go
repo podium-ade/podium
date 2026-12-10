@@ -129,6 +129,34 @@ func TestAMissingMCPServerFailsTheTurnBeforeATask(t *testing.T) {
 	assert.Empty(t, fake.Specs())
 }
 
+// A playbook that requires personal accounts refuses a turn nobody in Podium is behind, by
+// name, and never asks the control plane for a task.
+func TestAPlaybookThatRequiresPersonalAccountsRefusesATurnNobodyIsBehind(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	src := fakesource.New(conductor.KindDev)
+	t.Cleanup(src.Close)
+
+	p := testProfile(t)
+	pb := p.Playbooks["general"]
+	pb.PersonalAccounts = true
+	p.Playbooks["general"] = pb
+	startWith(t, st, fake, src, func(o *conductor.Options) {
+		o.Profiles = profiles.NewLive(p)
+	})
+
+	require.NoError(t, src.Send(context.Background(), inbound("C1/42.1", "deploy it")))
+	waitFor(t, 30*time.Second, "the turn to be refused", func() bool {
+		for _, rec := range posts(src.Records(), conductor.OutFailure) {
+			if strings.Contains(rec.Text, `the playbook "general" works only as the person who asked`) {
+				return true
+			}
+		}
+		return false
+	})
+	assert.Empty(t, fake.Specs())
+}
+
 // A Slack speaker who is a Podium person gets their own MCP server over the unowned row of
 // the same name, the way their web chat does.
 func TestASlackTurnUsesTheSpeakersOwnMCPServer(t *testing.T) {

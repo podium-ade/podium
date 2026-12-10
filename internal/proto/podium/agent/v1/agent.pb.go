@@ -14150,9 +14150,13 @@ type PlaybookDefinition struct {
 	// desktop runs the turn on a desktop a person shares with it: a virtual display, XFCE and
 	// the Chromium its browser tools drive, streamed to the chat's desktop panel. Not with
 	// browser. With no image, the turn runs podium-agent-runtime-desktop.
-	Desktop       bool `protobuf:"varint,34,opt,name=desktop,proto3" json:"desktop,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Desktop bool `protobuf:"varint,34,opt,name=desktop,proto3" json:"desktop,omitempty"`
+	// personal_accounts makes the playbook's turns act only as the person who asked, with their
+	// own Linear and GitHub, whatever the identity policy lets stand in for them. A turn with
+	// nobody in Podium behind it is refused. It only narrows the policy.
+	PersonalAccounts bool `protobuf:"varint,38,opt,name=personal_accounts,json=personalAccounts,proto3" json:"personal_accounts,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PlaybookDefinition) Reset() {
@@ -14440,6 +14444,13 @@ func (x *PlaybookDefinition) GetSandbox() *PlaybookSandbox {
 func (x *PlaybookDefinition) GetDesktop() bool {
 	if x != nil {
 		return x.Desktop
+	}
+	return false
+}
+
+func (x *PlaybookDefinition) GetPersonalAccounts() bool {
+	if x != nil {
+		return x.PersonalAccounts
 	}
 	return false
 }
@@ -19749,8 +19760,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x0edefault_branch\x18\x03 \x01(\tR\rdefaultBranch\"7\n" +
 	"\vPlaybookGit\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05email\x18\x02 \x01(\tR\x05email\"\xec\n" +
-	"\n" +
+	"\x05email\x18\x02 \x01(\tR\x05email\"\x99\v\n" +
 	"\x12PlaybookDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12#\n" +
@@ -19792,7 +19802,8 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\fuser_secrets\x18\x1d \x03(\v2\".podium.agent.v1.PlaybookSecretRefR\vuserSecrets\x12\x17\n" +
 	"\aruns_on\x18\x1f \x01(\tR\x06runsOn\x12:\n" +
 	"\asandbox\x18  \x01(\v2 .podium.agent.v1.PlaybookSandboxR\asandbox\x12\x18\n" +
-	"\adesktop\x18\" \x01(\bR\adesktop\x1a6\n" +
+	"\adesktop\x18\" \x01(\bR\adesktop\x12+\n" +
+	"\x11personal_accounts\x18& \x01(\bR\x10personalAccounts\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x13\n" +

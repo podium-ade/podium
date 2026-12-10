@@ -789,6 +789,9 @@ func (c *Conductor) startDelegatedTask(
 	if login == "" && !c.isRoutineTurn(g.turnID) {
 		login = c.asker(ctx, g.src, sess)
 	}
+	if err := c.personalAccountsOK(ctx, login, playbook); err != nil {
+		return nil, Byline{}, err
+	}
 	asPodium := c.runsAsPodium(ctx, login, c.routineRefOf(g.turnID))
 	persona, err := c.githubPersona(ctx, login, playbook, asPodium)
 	if err != nil {
@@ -811,7 +814,7 @@ func (c *Conductor) startDelegatedTask(
 	// A playbook is strict: a server it names that this person cannot have fails here.
 	// A task a run as Podium delegates acts as Podium too: its Linear is the Linear app's. One
 	// delegated from Linear has Linear as its turn did: the person's own, else the app's.
-	linear := c.linearAccessOf(ctx, login, c.routineRefOf(g.turnID), sourceKindOf(g.src, sess))
+	linear := c.linearAccessOf(ctx, login, c.routineRefOf(g.turnID), sourceKindOf(g.src, sess), playbook)
 	servers, unavailable, err := c.mcpServers(ctx, j, mcpOwner, linear)
 	if err != nil {
 		return nil, Byline{}, fmt.Errorf("conductor: the delegated task's mcp servers: %w", err)

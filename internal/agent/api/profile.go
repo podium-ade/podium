@@ -245,6 +245,8 @@ func playbookToProto(s profiles.Playbook) *agentv1.PlaybookDefinition {
 		Editable:       true,
 		RunsOn:         s.RunsOn,
 		Sandbox:        playbookSandboxToProto(s.Sandbox),
+
+		PersonalAccounts: s.PersonalAccounts,
 	}
 	if s.Timeout > 0 {
 		out.Timeout = s.Timeout.String()

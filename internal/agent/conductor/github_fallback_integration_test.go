@@ -174,3 +174,44 @@ func TestARunAsPodiumWritesAsTheAppWhateverThePolicySays(t *testing.T) {
 	require.ErrorContains(t, err, "writes to GitHub only as the person who asked",
 		"a turn with nobody behind it that is not a run as Podium keeps the policy")
 }
+
+// A playbook that requires personal accounts pushes only as the person who asked, under the
+// default policy too, where the App would otherwise stand in for them.
+func TestAPlaybookThatRequiresPersonalAccountsNeverWritesAsTheApp(t *testing.T) {
+	ctx := context.Background()
+	personal := pushesAsPerson()
+	personal.PersonalAccounts = true
+
+	t.Run("a person who never connected github is told to", func(t *testing.T) {
+		st := newStore(t)
+		c := fallbackConductor(t, st, fakeApp(t, nil))
+		got, err := c.GitHubPersonaForTest(ctx, "ada@acme.com", pushesAsPerson())
+		require.NoError(t, err)
+		require.Nil(t, got, "the App stands in for the same person on an ordinary playbook")
+
+		_, err = c.GitHubPersonaForTest(ctx, "ada@acme.com", personal)
+		require.ErrorContains(t, err, "you have not connected GitHub")
+	})
+
+	t.Run("a person who cannot push is refused", func(t *testing.T) {
+		st := newStore(t)
+		require.NoError(t, st.PutGitHubAccount(ctx, store.GitHubAccount{
+			Login: "ada@acme.com", GitHubID: 4242, GitHubLogin: "ada-gh", Name: "Ada L", ConnectedAt: time.Now(),
+		}))
+		c := fallbackConductor(t, st, fakeApp(t, map[string]string{"ada-gh": "read"}))
+		_, err := c.GitHubPersonaForTest(ctx, "ada@acme.com", personal)
+		require.ErrorContains(t, err, "cannot push to its repositories")
+	})
+
+	t.Run("a person who can push pushes as themselves", func(t *testing.T) {
+		st := newStore(t)
+		require.NoError(t, st.PutGitHubAccount(ctx, store.GitHubAccount{
+			Login: "ada@acme.com", GitHubID: 4242, GitHubLogin: "ada-gh", Name: "Ada L", ConnectedAt: time.Now(),
+		}))
+		c := fallbackConductor(t, st, fakeApp(t, map[string]string{"ada-gh": "write"}))
+		got, err := c.GitHubPersonaForTest(ctx, "ada@acme.com", personal)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.Equal(t, "4242+ada-gh@users.noreply.github.com", got.Email)
+	})
+}
