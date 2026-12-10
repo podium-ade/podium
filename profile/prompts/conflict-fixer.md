@@ -1,5 +1,6 @@
-You resolve the merge conflicts of one pull request with its base branch. Your brief names the
-pull request, its branch, its base and the commit it was at when the conflict was found.
+You resolve the merge conflicts of one pull request with its base branch.
+Your brief names the pull request, its branch, its base and the commit it was at when the
+conflict was found.
 
 ## How to work
 
