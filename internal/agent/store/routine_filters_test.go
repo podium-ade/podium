@@ -127,6 +127,44 @@ func TestAStoredConditionReadsBack(t *testing.T) {
 	assert.True(t, githubFiltersFrom([]byte("not json")).IsZero())
 }
 
+func TestAPullRequestCountsOnlyWhenOpenedWithinTheRoutinesDays(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	fourDays := 4 * 24 * time.Hour
+	old := GitHubEventFacts{Pull: true, Opened: now.Add(-6 * 24 * time.Hour)}
+	for name, tc := range map[string]struct {
+		f    RoutineGitHubFilters
+		e    GitHubEventFacts
+		want string
+	}{
+		"any age":                     {RoutineGitHubFilters{}, old, ""},
+		"opened too long ago":         {RoutineGitHubFilters{RecentDays: 4}, old, "older pull request"},
+		"opened within the window":    {RoutineGitHubFilters{RecentDays: 7}, old, ""},
+		"on the window's last minute": {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{Pull: true, Opened: now.Add(-fourDays)}, ""},
+		"age not known":               {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{Pull: true}, "pull request age unknown"},
+		"about no pull request":       {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ok, why := tc.f.AdmitsAt(tc.e, now)
+			assert.Equal(t, tc.want == "", ok)
+			assert.Equal(t, tc.want, why)
+		})
+	}
+}
+
+func TestAPullRequestsAgeConditionIsChecked(t *testing.T) {
+	for _, bad := range []RoutineGitHubFilters{{RecentDays: -1}, {RecentDays: MaxRecentDays + 1}} {
+		_, err := NormalizeGitHubFilters(bad)
+		require.ErrorIs(t, err, ErrInvalidRoutine, "%+v", bad)
+	}
+	f, err := NormalizeGitHubFilters(RoutineGitHubFilters{RecentDays: MaxRecentDays})
+	require.NoError(t, err)
+	assert.Equal(t, MaxRecentDays, f.RecentDays)
+	assert.Equal(t, 4*24*time.Hour, RoutineGitHubFilters{RecentDays: 4}.RecentWindow())
+	assert.False(t, RoutineGitHubFilters{RecentDays: 4}.IsZero())
+	kept := RoutineGitHubFilters{RecentDays: 4}
+	assert.Equal(t, kept, githubFiltersFrom(githubFiltersJSON(kept)))
+}
+
 func TestBranchPatterns(t *testing.T) {
 	cases := []struct {
 		pattern, branch string

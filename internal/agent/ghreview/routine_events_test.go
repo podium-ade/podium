@@ -124,6 +124,7 @@ func pullRequest(action string, merged bool) map[string]any {
 			"merged": merged, "html_url": "https://github.com/acme/api/pull/7", "user": map[string]any{"login": "sam"},
 			"head": map[string]any{"ref": "retries", "sha": "aaa"}, "base": map[string]any{"ref": "main"},
 			"labels": []any{map[string]any{"name": "backend"}}, "merged_by": map[string]any{"login": "lee"},
+			"created_at": "2026-11-20T08:00:00Z",
 		},
 	}
 }
@@ -137,6 +138,7 @@ func TestAPullRequestClosedByMergingIsMergedAndClosed(t *testing.T) {
 	assert.Equal(t, "PullRequest:acme/api#7", d.SubjectKey)
 	assert.Equal(t, "#7: Add retries", d.SubjectTitle)
 	assert.Equal(t, []any{"backend"}, data["labels"])
+	assert.Equal(t, time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC), d.Facts.Opened, "for a routine's age condition")
 
 	d, ok = RoutineDelivery("pull_request", "del-4", ghBody(t, pullRequest("closed", false)), nil, nil, routineNow)
 	require.True(t, ok)
@@ -183,11 +185,13 @@ func TestAReviewAndAnIssueAreKept(t *testing.T) {
 			"state": "CHANGES_REQUESTED", "body": "Please add a test", "html_url": "https://github.com/acme/api/pull/7#pullrequestreview-1",
 			"user": map[string]any{"login": "lee"}, "commit_id": "aaa", "submitted_at": "2026-11-24T11:00:00Z",
 		},
-		"pull_request": map[string]any{"number": 7, "title": "Add retries", "user": map[string]any{"login": "sam"}},
+		"pull_request": map[string]any{"number": 7, "title": "Add retries", "user": map[string]any{"login": "sam"},
+			"created_at": "2026-11-20T08:00:00Z"},
 	})
 	d, ok := RoutineDelivery("pull_request_review", "del-10", review, nil, nil, routineNow)
 	require.True(t, ok)
 	assert.Equal(t, []string{"pull_request_review.submitted"}, d.Events)
+	assert.Equal(t, time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC), d.Facts.Opened)
 	_, data := keptData(t, d)
 	assert.Equal(t, "changes_requested", data["state"])
 
@@ -245,7 +249,8 @@ func TestAKeptDeliverySaysWhoSetItOffAndIntoWhichBranch(t *testing.T) {
 	opened["sender"] = map[string]any{"login": "dependabot[bot]", "type": "Bot"}
 	d, ok := RoutineDelivery("pull_request", "del-f1", ghBody(t, opened), appIs("podium"), nil, routineNow)
 	require.True(t, ok)
-	assert.Equal(t, store.GitHubEventFacts{Actor: "dependabot[bot]", ActorBot: true, Pull: true, Base: "main", Draft: true}, d.Facts)
+	assert.Equal(t, store.GitHubEventFacts{Actor: "dependabot[bot]", ActorBot: true, Pull: true, Base: "main", Draft: true,
+		Opened: time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)}, d.Facts)
 
 	d, ok = RoutineDelivery("workflow_run", "del-f2", ghBody(t, workflowRun("failure")), appIs("podium"), nil, routineNow)
 	require.True(t, ok)

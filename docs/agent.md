@@ -4410,7 +4410,13 @@ fed by the GitHub App's webhook instead of the Linear app's.
   command on a draft still counts, since somebody asked), and **Ignore these base branches** (patterns, each added with Enter, case sensitive: a plain name matches
   only itself; a glob follows GitHub Actions, so `feature/*` matches `feature/login` but not
   `feature/login/ui`, and `feature/**` matches both; text between slashes, `/^release-\d+$/`, is
-  a regular expression that may match any part of the name unless anchored). Who set an event off is
+  a regular expression that may match any part of the name unless anchored), and **Only recent
+  pull requests** (`recent_days`: opened in the last so many days, 1 to 365; empty is any age).
+  It counts from when the pull request was created, so a pull request stops counting when its
+  days are up whatever happens to it later: with **Has conflicts**, a merge that breaks an old
+  pull request is not given to the routine. An event that does not say when its pull request was
+  opened — a workflow run, a check suite — does not count while it is set; a pull request's own
+  events, reviews, commands, **All checks finished** and **Has conflicts** say. Who set an event off is
   whoever opened, pushed, reviewed, ran it or wrote the command; for **All checks finished**, the
   pull request's author. An event whose person is not known does not count while any are allowed, and one about
   a pull request whose base is not known does not count while any branch is skipped. An event
@@ -4578,7 +4584,9 @@ routine that keeps the pull requests being worked on mergeable: on **Has conflic
 to **People in Podium**: the playbook builds and tests the pull request's code with a token that
 can push, so a stranger's pull request is never given to it ([security](security.md)). That event only
 counts pull requests opened or pushed to after the routine was made, so a repository with
-hundreds of pull requests open keeps the active ones up to date and leaves the rest alone. Its instruction is to
+hundreds of pull requests open keeps the active ones up to date and leaves the rest alone. To
+leave old pull requests alone even when somebody pushes to them, set **Only recent pull
+requests** (above); the template leaves it empty. Its instruction is to
 merge the base into the pull request's branch — never rebase or force-push — keep both sides'
 changes, run the tests the merge touched, and push one merge commit; where two changes cannot
 both stand, push nothing and say what the author has to decide.

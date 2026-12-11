@@ -183,6 +183,7 @@ func TestAMergeKeepsEachPullRequestOnItsBaseThatNowConflicts(t *testing.T) {
 	assert.Equal(t, "7", d.Facts.ActorID)
 	assert.True(t, d.Facts.Pull)
 	assert.Equal(t, "main", d.Facts.Base)
+	assert.Equal(t, recent.Add(-time.Hour), d.Facts.Opened, "when it was opened, for a routine's age condition")
 	assert.Equal(t, recent.Add(-time.Minute), d.Facts.Touched, "its head commit, made after it was opened")
 	assert.Equal(t, recent.Add(-time.Hour), h.kept[1].Facts.Touched, "a head that cannot be read leaves its opening")
 	assert.ElementsMatch(t, []string{"head42", "head44"}, h.api.commitReads, "only the ones that conflict")

@@ -201,12 +201,26 @@ type GitHubConditions = {
   skipDrafts: boolean;
   branches: string[];
   podiumPeopleOnly: boolean;
+  /** How many days back a pull request may have been opened, as typed; "" is any age. */
+  recentDays: string;
   /** The words the command event answers to, as the editor shows them: "/review". */
   commands: string[];
 };
 
 /** MAX_PARALLEL_RUNS is the most runs a routine may have at once: the server's. */
 const MAX_PARALLEL_RUNS = 10;
+
+/** MAX_RECENT_DAYS is the most days back a pull request's age may be counted: the server's. */
+const MAX_RECENT_DAYS = 365;
+
+/** recentDaysProblem is why the typed number of days cannot be saved, or "". */
+function recentDaysProblem(v: string): string {
+  if (v.trim() === "") return "";
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_RECENT_DAYS
+    ? ""
+    : `A number of days, from 1 to ${MAX_RECENT_DAYS}, or empty for any age.`;
+}
 
 /** parallelRunsProblem is why the typed number of runs at once cannot be saved, or "". */
 function parallelRunsProblem(v: string): string {
@@ -234,7 +248,9 @@ function GitHubConditionsField({
     bots: useId(),
     drafts: useId(),
     branches: useId(),
+    recent: useId(),
   };
+  const recentProblem = recentDaysProblem(value.recentDays);
   const set = (patch: Partial<GitHubConditions>) => onChange({ ...value, ...patch });
   const brand = useBrand();
   return (
@@ -338,6 +354,31 @@ function GitHubConditionsField({
         <p id={`${ids.branches}-hint`} className="text-xs text-muted">
           Pull requests into these branches don’t count. A name, a glob such as <code>release/*</code>, or a regular
           expression between slashes; Enter adds it.
+        </p>
+      </div>
+      <div className="grid gap-1.5">
+        <label htmlFor={ids.recent} className="text-sm font-medium">
+          Only recent pull requests
+        </label>
+        {/* One unit, so a narrow screen never strands "days" on a line of its own. */}
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm">
+          <span className="text-muted">Opened in the last</span>
+          <Input
+            id={ids.recent}
+            data-testid="routine-recent-days"
+            inputMode="numeric"
+            value={value.recentDays}
+            onChange={(e) => set({ recentDays: e.target.value })}
+            placeholder="Any"
+            aria-invalid={recentProblem !== ""}
+            aria-describedby={`${ids.recent}-hint`}
+            className="w-20 tabular-nums"
+          />
+          <span className="text-muted">days</span>
+        </span>
+        <p id={`${ids.recent}-hint`} className={cn("text-xs leading-relaxed", recentProblem ? "text-warn" : "text-muted")}>
+          {recentProblem ||
+            "Older pull requests don’t count, whatever happens to them. Empty is any age. CI events that don’t say when the pull request was opened don’t count while this is set."}
         </p>
       </div>
     </fieldset>
@@ -865,6 +906,7 @@ export function RoutineDialog({
     skipDrafts: savedFilters?.skipDrafts ?? false,
     branches: savedFilters?.excludedBranches ?? [],
     podiumPeopleOnly: savedFilters?.podiumPeopleOnly ?? false,
+    recentDays: savedFilters?.recentDays ? String(savedFilters.recentDays) : "",
     commands: (savedFilters?.commands ?? []).map(cleanCommand),
   });
   // How many runs may go at once, as typed. Only a playbook started right away in each
@@ -920,6 +962,7 @@ export function RoutineDialog({
   const subjectMode = linear ? chatMode === "subject" : github ? githubChatMode === "subject" : false;
   const offerParallel = work !== "" && subjectMode;
   const parallelProblem = offerParallel ? parallelRunsProblem(parallel) : "";
+  const recentProblem = github ? recentDaysProblem(conditions.recentDays) : "";
   const capValue = cap.trim() === "" ? 0 : Number(cap);
   const capProblem =
     cap.trim() !== "" && (!Number.isFinite(capValue) || capValue < 0)
@@ -1016,6 +1059,7 @@ export function RoutineDialog({
                 skipDrafts: conditions.skipDrafts,
                 excludedBranches: conditions.branches,
                 podiumPeopleOnly: conditions.podiumPeopleOnly,
+                recentDays: conditions.recentDays.trim() === "" ? 0 : Number(conditions.recentDays),
                 // Only a routine on the command event answers commands.
                 commands: events.includes(COMMAND_EVENT) ? conditions.commands.map(commandWord) : [],
               }
@@ -1107,9 +1151,11 @@ export function RoutineDialog({
           ? "Choose at least one GitHub event to save."
           : github && events.includes(COMMAND_EVENT) && conditions.commands.length === 0
             ? "Name the command it answers to save, such as /review."
-            : capProblem
-              ? "Fix the spend cap to save."
-              : parallelProblem
+            : recentProblem
+              ? "Fix the pull request age to save."
+              : capProblem
+                ? "Fix the spend cap to save."
+                : parallelProblem
                   ? "Fix the runs at once to save."
                   : "";
   // The menu marks a section whose choice is unfinished, not one nobody has reached yet: an
@@ -1117,6 +1163,7 @@ export function RoutineDialog({
   const troubled = new Set<SectionKey>();
   if ((linear || github) && events.length === 0) troubled.add("trigger");
   if (github && events.includes(COMMAND_EVENT) && conditions.commands.length === 0) troubled.add("trigger");
+  if (recentProblem) troubled.add("trigger");
   if (capProblem || parallelProblem) troubled.add("limits");
 
   const timezoneField = (hint: string) => (

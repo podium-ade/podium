@@ -743,6 +743,7 @@ func filtersFromProto(in *agentv1.RoutineGitHubFilters) store.RoutineGitHubFilte
 		AllowedPeople: in.GetAllowedPeople(), IgnoredPeople: in.GetIgnoredPeople(), IgnoreBots: in.GetIgnoreBots(),
 		ExcludedBranches: in.GetExcludedBranches(), SkipDrafts: in.GetSkipDrafts(),
 		Commands: in.GetCommands(), PodiumPeopleOnly: in.GetPodiumPeopleOnly(),
+		RecentDays: int(in.GetRecentDays()),
 	}
 }
 
@@ -751,6 +752,7 @@ func filtersToProto(f store.RoutineGitHubFilters) *agentv1.RoutineGitHubFilters 
 		AllowedPeople: f.AllowedPeople, IgnoredPeople: f.IgnoredPeople, IgnoreBots: f.IgnoreBots,
 		ExcludedBranches: f.ExcludedBranches, SkipDrafts: f.SkipDrafts,
 		Commands: f.Commands, PodiumPeopleOnly: f.PodiumPeopleOnly,
+		RecentDays: int32(f.RecentDays),
 	}
 }
 

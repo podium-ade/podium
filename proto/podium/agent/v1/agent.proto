@@ -442,6 +442,10 @@ message RoutineGitHubFilters {
   // podium_people_only counts an event only when whoever set it off has connected that GitHub
   // account to Podium.
   bool podium_people_only = 7;
+  // recent_days counts an event about a pull request only when the pull request was opened
+  // within that many days, 1 to 365; 0 is any age. An event that does not say when its pull
+  // request was opened (a workflow run, a check suite) does not count while it is set.
+  int32 recent_days = 8;
 }
 
 // RoutineRun is one firing of a routine.

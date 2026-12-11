@@ -830,6 +830,7 @@ describe("RoutineDialog for an admin", () => {
     // It builds the pull request's code with a token that can push: never a stranger's.
     expect(screen.getByTestId("routine-who")).toHaveTextContent("People in");
     expect(screen.getByTestId("routine-parallel")).toHaveValue("3");
+    expect(screen.getByTestId("routine-recent-days")).toHaveValue("");
     await userEvent.click(screen.getByTestId("routine-save"));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
@@ -840,7 +841,7 @@ describe("RoutineDialog for an admin", () => {
           chatMode: "subject",
           playbook: "conflict-fixer",
           parallelRuns: 3,
-          githubFilters: expect.objectContaining({ skipDrafts: true, podiumPeopleOnly: true }),
+          githubFilters: expect.objectContaining({ skipDrafts: true, podiumPeopleOnly: true, recentDays: 0 }),
         }),
         "system",
       ),
@@ -887,6 +888,56 @@ describe("RoutineDialog for an admin", () => {
           playbook: "podium-dev",
           parallelRuns: 4,
         }),
+        "personal",
+      ),
+    );
+  });
+
+  it("counts only pull requests opened in the last so many days, when asked, and checks the number", async () => {
+    const onSave = vi.fn<(d: RoutineDraft, scope: string) => Promise<void>>().mockResolvedValue();
+    mount(
+      <RoutineDialog
+        open
+        title="Routine"
+        lockAssistant
+        canChooseTrigger
+        initial={{
+          name: "Fix",
+          instruction: "Fix it.",
+          trigger: "github",
+          events: ["pull_request.conflicted"],
+          githubFilters: { $typeName: "podium.agent.v1.RoutineGitHubFilters", recentDays: 7 } as RoutineDraft["githubFilters"],
+        }}
+        onClose={() => {}}
+        onSave={onSave}
+      />,
+    );
+    const days = screen.getByTestId("routine-recent-days");
+    expect(days).toHaveValue("7");
+    await userEvent.clear(days);
+    await userEvent.type(days, "0");
+    expect(screen.getByTestId("routine-save")).toBeDisabled();
+    expect(screen.getByText("Fix the pull request age to save.")).toBeInTheDocument();
+    await userEvent.clear(days);
+    await userEvent.type(days, "366");
+    expect(screen.getByTestId("routine-save")).toBeDisabled();
+    await userEvent.clear(days);
+    await userEvent.type(days, "5");
+    await userEvent.click(screen.getByTestId("routine-save"));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ githubFilters: expect.objectContaining({ recentDays: 5 }) }),
+        "personal",
+      ),
+    );
+
+    // Empty is any age.
+    onSave.mockClear();
+    await userEvent.clear(days);
+    await userEvent.click(screen.getByTestId("routine-save"));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ githubFilters: expect.objectContaining({ recentDays: 0 }) }),
         "personal",
       ),
     );

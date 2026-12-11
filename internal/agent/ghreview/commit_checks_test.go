@@ -97,7 +97,7 @@ func fiveJobs(api *checksAPI, running string, failing ...string) {
 	api.set(base+"/pulls", []any{
 		map[string]any{"number": 7, "title": "Old one", "state": "closed", "head": map[string]any{"ref": "x", "sha": "zzz"}},
 		map[string]any{"number": 42, "title": "Fix login", "state": "open", "user": map[string]any{"login": "pat", "type": "User"},
-			"head": map[string]any{"ref": "fix-login", "sha": checksSHA}, "base": map[string]any{"ref": "main"}},
+			"created_at": "2026-11-20T08:00:00Z", "head": map[string]any{"ref": "fix-login", "sha": checksSHA}, "base": map[string]any{"ref": "main"}},
 	})
 }
 
@@ -178,7 +178,8 @@ func TestACommitIsKeptOnceItsLastCheckFinishesWithOneFailed(t *testing.T) {
 		"url": "https://github.com/acme/api/runs/web", "job_id": float64(101),
 	}}, data["failed"], "with the job whose log a run reads")
 	assert.Equal(t, "fix-login", data["head_branch"])
-	assert.Equal(t, store.GitHubEventFacts{Actor: "pat", Pull: true, Base: "main"}, d.Facts,
+	assert.Equal(t, store.GitHubEventFacts{Actor: "pat", Pull: true, Base: "main",
+		Opened: time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)}, d.Facts,
 		"nobody set the finish off: a routine's conditions on people ask about the pull request's author")
 }
 

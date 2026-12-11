@@ -369,7 +369,7 @@ func conflictDelivery(repo string, p ghConflictPull, touched, now time.Time) sto
 		facts: store.GitHubEventFacts{
 			Actor: p.User.Login, ActorBot: isBot(p.User),
 			Pull: true, Base: p.Base.Ref, Draft: p.Draft,
-			Touched: touched,
+			Opened: parseGitHubTime(p.CreatedAt), Touched: touched,
 		},
 	}
 	if p.User.ID != 0 {
