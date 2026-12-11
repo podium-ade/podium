@@ -50,6 +50,7 @@ import {
   type Totals,
 } from "../lib/usage";
 import { cn } from "../lib/utils";
+import { useBrand } from "../lib/brand";
 
 /**
  * The views. Each is a real route, so the back button and a deep link both work, and the
@@ -107,6 +108,7 @@ function tabOf(pathname: string): string {
  * money that left the company, so it is never folded into the billed figure.
  */
 export function UsagePage() {
+  const brand = useBrand();
   const viewer = useViewer();
   const location = useLocation();
   const navigate = useNavigate();
@@ -327,7 +329,7 @@ export function UsagePage() {
       Each turn is counted against the person who started it, wherever they started it: in a
       shared chat or a Slack thread several people talk in, every turn runs as its sender, not as
       the chat&apos;s owner. A delegated task counts against the person whose turn delegated it.
-      A system routine counts as itself. Reviews for people outside Podium run as the GitHub App.
+      A system routine counts as itself. Reviews for people outside {brand} run as the GitHub App.
     </>,
     <PeopleTable people={u?.people ?? []} routines={routines} onPick={(person) => drill({ person })} />,
   );

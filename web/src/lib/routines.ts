@@ -412,7 +412,7 @@ export function routineStatus(r: Routine): string {
   }
   if (r.enabled) return `Next ${upcoming(r.nextRunAt)}`;
   if (r.pausedUntil) return `Paused until ${upcoming(r.pausedUntil)}`;
-  return r.pausedReason ? "Paused by Podium" : "Paused";
+  return r.pausedReason ? "Paused automatically" : "Paused";
 }
 
 /** browserZone is where the person is, which is what most routines mean by "09:00". */
