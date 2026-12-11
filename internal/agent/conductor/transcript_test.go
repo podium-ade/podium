@@ -59,12 +59,12 @@ func TestOverBudgetTheChatterIsCondensedAndWhatWasAskedIsKept(t *testing.T) {
 	lines := []transcriptLine{
 		{BriefEntry: BriefEntry{Role: RoleAssistant, Author: "summary", Text: "earlier summary", TS: "t0"}, keep: true},
 		line(RoleUser, "Dana (slack, no account here)", "chatter one "+long, false), // condensed
-		line(RoleUser, "Bob", "the question", true),                               // kept: addressed
-		line(RoleAssistant, "Podium", "the answer", false),                        // kept: its answer
+		line(RoleUser, "Bob", "the question", true),                                 // kept: addressed
+		line(RoleAssistant, "Podium", "the answer", false),                          // kept: its answer
 		line(RoleUser, "Dana (slack, no account here)", "chatter two "+long, false), // condensed
-		line(RoleAssistant, "Podium", "an unprompted line "+long, false),          // condensed: answers nothing addressed
-		line(RoleUser, "Eve", "recent one", false),                                // kept: recent
-		line(RoleUser, "Bob", "the trigger", true),                                // kept: recent
+		line(RoleAssistant, "Podium", "an unprompted line "+long, false),            // condensed: answers nothing addressed
+		line(RoleUser, "Eve", "recent one", false),                                  // kept: recent
+		line(RoleUser, "Bob", "the trigger", true),                                  // kept: recent
 	}
 	out := budgetTranscript(lines, 2000, 2, extractiveSummarizer{})
 

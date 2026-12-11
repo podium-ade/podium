@@ -328,7 +328,6 @@ type AgentService struct {
 	keys keyHealth
 }
 
-// NewAgentService returns the handlers.
 // appName is what this deployment is called now: its display name, or "Podium" when it was
 // never renamed.
 func (s *AgentService) appName(ctx context.Context) string {
@@ -340,6 +339,7 @@ func (s *AgentService) appName(ctx context.Context) string {
 	return "Podium"
 }
 
+// NewAgentService returns the handlers.
 func NewAgentService(opts AgentServiceOptions) *AgentService {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
