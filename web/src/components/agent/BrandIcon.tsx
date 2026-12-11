@@ -6,9 +6,11 @@ import grok from "../../assets/marks/grok.svg";
 import linear from "../../assets/marks/linear.svg";
 import notion from "../../assets/marks/notion.svg";
 import openai from "../../assets/marks/openai.svg";
+import posthog from "../../assets/marks/posthog.svg";
 import sentry from "../../assets/marks/sentry.svg";
 import slack from "../../assets/marks/slack.svg";
 import stripe from "../../assets/marks/stripe.svg";
+import vercel from "../../assets/marks/vercel.svg";
 import { cn } from "../../lib/utils";
 
 /**
@@ -23,13 +25,16 @@ const MARKS: Record<string, string> = {
   linear,
   notion,
   openai,
+  posthog,
   sentry,
   slack,
   stripe,
+  vercel,
 };
 
 const TILE = {
   row: { box: "size-10", img: "h-6 w-6 max-h-6" },
+  list: { box: "size-9", img: "h-5 w-5 max-h-5" },
   dialog: { box: "size-8", img: "h-[18px] w-[18px] max-h-[18px]" },
   detail: { box: "size-14", img: "h-8 w-8 max-h-8" },
 } as const;

@@ -1,6 +1,19 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import { ChevronRight, KeyRound, LogIn, Pencil, Plug, Plus, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Globe,
+  Info,
+  KeyRound,
+  LogIn,
+  Pencil,
+  Plug,
+  Plus,
+  Search,
+  Trash2,
+  User,
+} from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { McpServer } from "../../gen/podium/agent/v1/agent_pb";
 import { IdentityKind } from "../../gen/podium/v1/identity_pb";
@@ -10,6 +23,7 @@ import {
   MCP_ADD_PARAM,
   MCP_PRESETS,
   callbackURL,
+  hostnameOf,
   presetFor,
   presetNamed,
   rememberPending,
@@ -341,23 +355,37 @@ export function McpPanel() {
         </section>
       ) : null}
 
-      <ServerDialog
-        key={creating ? `${editing}:${startPreset?.name ?? ""}` : (editingServer?.name ?? "closed")}
-        server={editingServer}
-        forBot={editingForBot}
+      <ConnectDialog
+        key={`${editing}:${startPreset?.name ?? ""}`}
+        forBot={editing === "new-bot"}
         preset={editing === "new" ? startPreset : undefined}
-        open={editing !== undefined}
-        taken={new Set((editingForBot ? global : yours).map((s) => s.name))}
+        open={creating}
+        taken={new Set((editing === "new-bot" ? global : yours).map((s) => s.name))}
         onOpenChange={(open) => {
           if (!open) {
             setEditing(undefined);
             setStartPreset(undefined);
           }
         }}
-        onDone={async (name, created) => {
+        onDone={async (name, signInError) => {
           setEditing(undefined);
           setStartPreset(undefined);
-          toast(`${name} ${created ? "added" : "saved"}. It applies to the next turn.`, "ok");
+          toast(`${name} added. It applies to the next turn.`, "ok");
+          if (signInError) toast(`Signing in to ${name} could not start: ${signInError} Sign in from its details.`);
+          await reload();
+        }}
+      />
+      <ServerDialog
+        key={editingServer?.name ?? "closed"}
+        server={editingServer}
+        forBot={editingForBot}
+        open={editingServer !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setEditing(undefined);
+        }}
+        onDone={async (name) => {
+          setEditing(undefined);
+          toast(`${name} saved. It applies to the next turn.`, "ok");
           await reload();
         }}
       />
@@ -887,189 +915,744 @@ function DetailField({
 }
 
 /**
- * ServerDialog adds a registration or edits one. The name is immutable after creation: it is
- * what playbooks name and what the token's secret is called, so renaming would silently
- * detach both.
- *
- * Adding starts on a product picker — known MCP endpoints with their icons, plus Custom —
- * because the hard part of a well-known server is remembering its URL. A wrong URL produces
- * a turn that fails on a tool call rather than a form that says no.
+ * ServerDialog edits a registration. The name is immutable after creation: it is what
+ * playbooks name and what the token's secret is called, so renaming would silently detach
+ * both. Adding one is ConnectDialog's job.
  */
 function ServerDialog({
   server,
   forBot = false,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  server?: McpServer;
+  forBot?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDone: (name: string) => void | Promise<void>;
+}) {
+  const uid = useId();
+  const [url, setUrl] = useState(server?.url ?? "");
+  const [enabled, setEnabled] = useState(server?.enabled ?? true);
+  const [fallback, setFallback] = useState(server?.fallback ?? false);
+  const [config, setConfig] = useState(server?.config ?? "");
+  const [advanced, setAdvanced] = useState(config !== "");
+  const [error, setError] = useState<string>();
+  const name = server?.name ?? "";
+  const description = server?.description ?? "";
+
+  const { changeUrl, changeConfig, toggleAdvanced } = entrySync({ url, setUrl, config, setConfig, setAdvanced });
+
+  const save = useMutation({
+    mutationFn: () =>
+      agent.updateMcpServer({
+        server: {
+          name,
+          url: url.trim(),
+          description: description.trim(),
+          enabled,
+          config: config.trim(),
+          fallback: forBot ? fallback : false,
+        },
+        forBot,
+      }),
+    onSuccess: async () => {
+      await onDone(name);
+    },
+    onError: (err) => setError(errorMessage(err)),
+  });
+
+  const configProblems = configProblemsOf(config);
+  const ready = url.trim() !== "" && configProblems.length === 0;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[720px]">
+        <DialogHeader>
+          <DialogTitle className="text-2xl leading-tight font-bold tracking-normal">Edit {name}</DialogTitle>
+          <DialogDescription className="text-base text-soft">
+            {description || CUSTOM_MCP_DESCRIPTION}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setError(undefined);
+            save.mutate();
+          }}
+        >
+          <Field
+            id={`${uid}-name`}
+            label="Name"
+            required
+            hint="The name cannot change: playbooks name it, and so does its stored token."
+          >
+            {(control) => <Input {...control} value={name} disabled spellCheck={false} className="font-mono" />}
+          </Field>
+          <Field id={`${uid}-url`} label="Endpoint" required>
+            {(control) => (
+              <Input
+                {...control}
+                value={url}
+                onChange={(e) => changeUrl(e.target.value)}
+                spellCheck={false}
+                placeholder="https://mcp.example.com/mcp"
+                className="font-mono text-xs"
+              />
+            )}
+          </Field>
+          <AdvancedConfig
+            id={`${uid}-config`}
+            open={advanced}
+            onOpenChange={toggleAdvanced}
+            config={config}
+            onChange={changeConfig}
+            problems={configProblems}
+          />
+          <ToggleRow
+            id={`${uid}-enabled`}
+            title="Enabled"
+            body="Make this registered server available to playbooks that name it."
+            checked={enabled}
+            onChange={setEnabled}
+          />
+          {forBot ? (
+            <ToggleRow
+              id={`${uid}-fallback`}
+              title="Use when someone has none"
+              body="Global fallback applies when a person has no personal server with this name."
+              label="Use when someone has no server of this name"
+              checked={fallback}
+              onChange={setFallback}
+            />
+          ) : null}
+          {error ? (
+            <Alert variant="destructive" role="alert">
+              {error}
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={save.isPending}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" data-testid="mcp-save" disabled={!ready || save.isPending}>
+              {save.isPending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * entrySync keeps the URL field and the Advanced JSON's url as one value, so editing either
+ * updates the other.
+ */
+function entrySync({
+  url,
+  setUrl,
+  config,
+  setConfig,
+  setAdvanced,
+}: {
+  url: string;
+  setUrl: (v: string) => void;
+  config: string;
+  setConfig: (v: string) => void;
+  setAdvanced: (v: boolean) => void;
+}) {
+  return {
+    changeUrl(next: string) {
+      setUrl(next);
+      const entry = parseEntry(config);
+      if (entry) setConfig(entryJSON({ ...entry, url: next.trim() }));
+    },
+    changeConfig(next: string) {
+      setConfig(next);
+      const entry = parseEntry(next);
+      if (typeof entry?.url === "string") setUrl(entry.url);
+    },
+    toggleAdvanced(open: boolean) {
+      setAdvanced(open);
+      if (open && config.trim() === "") setConfig(entryJSON({ type: "remote", url: url.trim() }));
+    },
+  };
+}
+
+function configProblemsOf(config: string) {
+  return config.trim() !== "" && parseEntry(config) === undefined ? ["Config must be a JSON object."] : [];
+}
+
+function AdvancedConfig({
+  id,
+  open,
+  onOpenChange,
+  config,
+  onChange,
+  problems,
+}: {
+  id: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  config: string;
+  onChange: (v: string) => void;
+  problems: string[];
+}) {
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} className="rounded-md border border-border p-3">
+      <CollapsibleTrigger asChild>
+        <button type="button" className="flex min-h-9 items-center gap-1.5 font-bold">
+          <ChevronRight
+            aria-hidden
+            className={cn("size-3.5 transition-transform duration-150", open && "rotate-90")}
+          />
+          Advanced options
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-2">
+        <Field
+          id={id}
+          label="Config"
+          problems={problems}
+          hint="The harness's whole entry for this server: add headers, timeout (ms) or any other option. Its url follows the endpoint, and Enabled stays the switch. Stored in clear, so not for secrets — the token sets Authorization."
+        >
+          {(control) => (
+            <Textarea
+              {...control}
+              value={config}
+              onChange={(e) => onChange(e.target.value)}
+              spellCheck={false}
+              rows={8}
+              className="font-mono text-xs"
+            />
+          )}
+        </Field>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function ToggleRow({
+  id,
+  title,
+  body,
+  label,
+  checked,
+  onChange,
+}: {
+  id: string;
+  title: string;
+  body: string;
+  label?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label htmlFor={id} className="flex items-center justify-between gap-4 rounded-md border border-border p-3.5">
+      <span className="min-w-0">
+        <strong className="block">{title}</strong>
+        <small className="mt-0.5 block text-sm leading-normal text-soft">{body}</small>
+      </span>
+      <Switch
+        id={id}
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-label={label ?? title}
+        className="shrink-0"
+      />
+    </label>
+  );
+}
+
+type AuthChoice = "signin" | "token" | "none";
+
+type ConnectResult = { redirecting: true } | { redirecting: false; signInError?: string };
+
+/** The categories the presets use, in a stable order, so the rail does not reshuffle. */
+const MCP_CATEGORIES = [...new Set(MCP_PRESETS.map((p) => p.category))].sort();
+
+/**
+ * ConnectDialog adds a registration in two steps. The first is a searchable list of known
+ * services, grouped by category, because the hard part of a well-known server is remembering
+ * its URL — and a wrong URL produces a turn that fails on a tool call rather than a form that
+ * says no. The second sets it up, and asks how Podium should sign in: a sign-in starts right
+ * after the server is added, since the OAuth flow needs a registration to attach to.
+ */
+function ConnectDialog({
+  forBot,
   preset: startPreset,
   open,
   taken,
   onOpenChange,
   onDone,
 }: {
-  server?: McpServer;
-  forBot?: boolean;
-  /** preset starts a new server on a product rather than on the picker (?add=linear). */
+  forBot: boolean;
+  /** preset starts on a product rather than on the list (?add=linear). */
   preset?: McpPreset;
   open: boolean;
   taken: Set<string>;
   onOpenChange: (open: boolean) => void;
-  onDone: (name: string, created: boolean) => void | Promise<void>;
+  onDone: (name: string, signInError?: string) => void | Promise<void>;
+}) {
+  const [picked, setPicked] = useState<McpPreset | "custom" | undefined>(startPreset);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>("All");
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex h-[min(780px,calc(100vh-2rem))] max-w-[880px] flex-col gap-0 overflow-hidden p-0">
+        {picked === undefined ? (
+          <ServicePicker
+            forBot={forBot}
+            taken={taken}
+            query={query}
+            onQuery={setQuery}
+            category={category}
+            onCategory={setCategory}
+            onPick={setPicked}
+            onCancel={() => onOpenChange(false)}
+          />
+        ) : (
+          <ConnectForm
+            key={picked === "custom" ? "custom" : picked.name}
+            preset={picked === "custom" ? undefined : picked}
+            forBot={forBot}
+            taken={taken}
+            onBack={() => setPicked(undefined)}
+            onDone={onDone}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ScopeChip({ forBot }: { forBot: boolean }) {
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong bg-raised px-2 text-xs font-bold text-soft">
+      {forBot ? <Globe aria-hidden className="size-3" /> : <User aria-hidden className="size-3" />}
+      {forBot ? "Global" : "Personal"}
+    </span>
+  );
+}
+
+function ServicePicker({
+  forBot,
+  taken,
+  query,
+  onQuery,
+  category,
+  onCategory,
+  onPick,
+  onCancel,
+}: {
+  forBot: boolean;
+  taken: Set<string>;
+  query: string;
+  onQuery: (q: string) => void;
+  category: string;
+  onCategory: (c: string) => void;
+  onPick: (next: McpPreset | "custom") => void;
+  onCancel: () => void;
 }) {
   const uid = useId();
-  const creating = server === undefined;
-  const [picked, setPicked] = useState<McpPreset | "custom" | undefined>(
-    creating ? startPreset : "custom",
+  const q = query.trim().toLowerCase();
+  const matches = MCP_PRESETS.filter(
+    (p) =>
+      !q ||
+      `${p.label} ${hostnameOf(p.url)} ${p.description} ${p.category}`.toLowerCase().includes(q),
+  ).sort((a, b) => a.label.localeCompare(b.label));
+  const shown = category === "All" ? matches : matches.filter((p) => p.category === category);
+  const cats = ["All", ...MCP_CATEGORIES].map((name) => ({
+    name,
+    count: name === "All" ? matches.length : matches.filter((p) => p.category === name).length,
+  }));
+
+  return (
+    <>
+      <div className="grid gap-3.5 border-b border-border px-6 pt-5 pb-4">
+        <div className="flex flex-wrap items-center gap-2.5 pr-8">
+          <DialogTitle className="text-2xl leading-tight font-bold tracking-normal">Connect an MCP server</DialogTitle>
+          <ScopeChip forBot={forBot} />
+        </div>
+        <DialogDescription className="sr-only">
+          Pick a service to fill in its endpoint, or connect any server by its URL.
+        </DialogDescription>
+        <div className="relative">
+          <label htmlFor={`${uid}-search`} className="sr-only">
+            Search services
+          </label>
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
+          <Input
+            id={`${uid}-search`}
+            type="search"
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            placeholder={`Search ${MCP_PRESETS.length} services by name, host or what they do`}
+            className="pl-10"
+          />
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <nav
+          aria-label="Categories"
+          className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-bg p-2 sm:w-[200px] sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0"
+        >
+          {cats.map((c) => {
+            const on = c.name === category;
+            return (
+              <button
+                key={c.name}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onCategory(c.name)}
+                className={cn(
+                  "flex min-h-9 shrink-0 items-center justify-between gap-3 rounded-md px-2.5 text-left text-sm whitespace-nowrap transition-colors duration-150",
+                  on ? "bg-accent font-bold text-accent-ink" : "text-fg hover:bg-raised",
+                )}
+              >
+                <span>{c.name}</span>
+                <span className="text-xs tabular-nums opacity-85">{c.count}</span>
+              </button>
+            );
+          })}
+          <div className="mt-auto hidden gap-1 border-t border-border px-2.5 pt-3 pb-1 sm:grid">
+            <span className="text-xs text-muted">Not listed?</span>
+            <button
+              type="button"
+              data-testid="mcp-preset-custom"
+              onClick={() => onPick("custom")}
+              className="justify-self-start text-left text-sm font-bold text-accent hover:text-accent-hover"
+            >
+              Connect by URL →
+            </button>
+          </div>
+        </nav>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex items-center justify-between border-b border-border px-5 py-2.5 text-xs font-bold tracking-[0.06em] text-muted uppercase">
+            <span>{category === "All" ? "All services" : category}</span>
+            <span className="tabular-nums">
+              {shown.length} {shown.length === 1 ? "service" : "services"}
+            </span>
+          </div>
+          <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
+            {shown.map((p) => {
+              const added = taken.has(p.name);
+              return (
+                <li key={p.name} className="border-b border-hairline">
+                  <button
+                    type="button"
+                    data-testid="mcp-preset"
+                    disabled={added}
+                    onClick={() => onPick(p)}
+                    className="group flex min-h-[60px] w-full items-center gap-3.5 px-5 py-2.5 text-left transition-colors duration-150 enabled:hover:bg-bg disabled:cursor-default disabled:opacity-70"
+                  >
+                    <BrandTile name={p.name} size="list" />
+                    <span className="grid min-w-0 flex-1 gap-px">
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <strong className="text-[15px] leading-snug">{p.label}</strong>
+                        <span className="truncate font-mono text-xs text-muted">{hostnameOf(p.url)}</span>
+                      </span>
+                      <span className="truncate text-sm leading-snug text-soft">{p.description}</span>
+                    </span>
+                    {added ? (
+                      <Badge variant="ok">Added</Badge>
+                    ) : (
+                      <ChevronRight
+                        aria-hidden
+                        className="size-4 shrink-0 text-line-strong transition-colors duration-150 group-hover:text-accent"
+                      />
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+            {shown.length === 0 ? (
+              <li className="grid justify-items-start gap-2 px-5 py-8">
+                <strong className="text-[15px]">
+                  {q ? `No service matches “${query.trim()}”` : "No service in this category"}
+                </strong>
+                <span className="text-sm text-soft">
+                  Any MCP server the conductor can reach works. Connect it by its URL.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onPick("custom")}
+                  className="text-sm font-bold text-accent hover:text-accent-hover"
+                >
+                  Connect by URL →
+                </button>
+              </li>
+            ) : null}
+            <li className="sm:hidden">
+              <button
+                type="button"
+                onClick={() => onPick("custom")}
+                className="flex min-h-[60px] w-full items-center gap-3.5 px-5 py-2.5 text-left hover:bg-bg"
+              >
+                <BrandTile name="unknown" size="list" />
+                <span className="grid min-w-0 flex-1">
+                  <strong className="text-[15px]">Another server</strong>
+                  <span className="text-sm text-soft">Connect any MCP endpoint by its URL.</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-3">
+        <p className="m-0 flex items-center gap-2 text-sm text-muted">
+          <Info aria-hidden className="size-4 shrink-0" />
+          An assistant can only use a server that its playbook names.
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </>
   );
-  const [name, setName] = useState(server?.name ?? startPreset?.name ?? "");
-  const [url, setUrl] = useState(server?.url ?? startPreset?.url ?? "");
-  const [enabled, setEnabled] = useState(server?.enabled ?? true);
-  const [fallback, setFallback] = useState(server?.fallback ?? false);
+}
+
+function ConnectForm({
+  preset,
+  forBot,
+  taken,
+  onBack,
+  onDone,
+}: {
+  preset?: McpPreset;
+  forBot: boolean;
+  taken: Set<string>;
+  onBack: () => void;
+  onDone: (name: string, signInError?: string) => void | Promise<void>;
+}) {
+  const uid = useId();
+  const [name, setName] = useState(preset?.name ?? "");
+  const [url, setUrl] = useState(preset?.url ?? "");
+  // A known service almost always signs in. A custom server may need nothing at all, and a
+  // sign-in it does not support would only fail after the server is added.
+  const [auth, setAuth] = useState<AuthChoice>(preset ? "signin" : "none");
   const [token, setToken] = useState("");
-  const [config, setConfig] = useState(server?.config ?? "");
-  const [advanced, setAdvanced] = useState(config !== "");
+  const [enabled, setEnabled] = useState(true);
+  const [fallback, setFallback] = useState(false);
+  const [config, setConfig] = useState("");
+  const [advanced, setAdvanced] = useState(false);
   const [error, setError] = useState<string>();
-
-  // The URL field and the JSON's url are one value, so editing either updates the other.
-  function changeUrl(next: string) {
-    setUrl(next);
-    const entry = parseEntry(config);
-    if (entry) setConfig(entryJSON({ ...entry, url: next.trim() }));
-  }
-
-  function changeConfig(next: string) {
-    setConfig(next);
-    const entry = parseEntry(next);
-    if (typeof entry?.url === "string") setUrl(entry.url);
-  }
-
-  function toggleAdvanced(open: boolean) {
-    setAdvanced(open);
-    if (open && config.trim() === "") setConfig(entryJSON({ type: "remote", url: url.trim() }));
-  }
-
-  const preset = picked === undefined || picked === "custom" ? undefined : picked;
   const help = tokenHelp(preset);
-  const picking = creating && picked === undefined;
-  const description = creating ? (preset?.description ?? "") : (server.description ?? "");
-  const helper = picking
-    ? "Pick a known server to fill in its endpoint, or Custom to enter your own."
-    : description || CUSTOM_MCP_DESCRIPTION;
+  const label = preset?.label ?? "OAuth";
+  const description = preset?.description ?? "";
 
-  function apply(next: McpPreset | "custom") {
-    setPicked(next);
-    setError(undefined);
-    if (next === "custom") {
-      setName("");
-      setUrl("");
-      return;
-    }
-    setName(next.name);
-    setUrl(next.url);
-  }
+  const { changeUrl, changeConfig, toggleAdvanced } = entrySync({ url, setUrl, config, setConfig, setAdvanced });
 
   const save = useMutation({
-    mutationFn: async () => {
-      const body = {
-        name: name.trim(),
-        url: url.trim(),
-        description: description.trim(),
-        enabled,
-        config: config.trim(),
-        fallback: forBot ? fallback : false,
-      };
-      if (creating) {
-        await agent.createMcpServer({ server: body, token: token.trim(), forBot });
-        return true;
+    mutationFn: async (): Promise<ConnectResult> => {
+      const n = name.trim();
+      await agent.createMcpServer({
+        server: {
+          name: n,
+          url: url.trim(),
+          description: description.trim(),
+          enabled,
+          config: config.trim(),
+          fallback: forBot ? fallback : false,
+        },
+        token: auth === "token" ? token.trim() : "",
+        forBot,
+      });
+      if (auth !== "signin") return { redirecting: false };
+      // The server is stored by now, so a sign-in that cannot start is not a failed add:
+      // it is reported, and the details dialog can try again.
+      try {
+        const res = await agent.startMcpOAuth({ name: n, redirectUri: callbackURL(), forBot });
+        rememberPending({ flowId: res.flowId, state: res.state, name: n, issuer: res.issuer });
+        window.location.assign(res.authorizeUrl);
+        return { redirecting: true };
+      } catch (err) {
+        return { redirecting: false, signInError: errorMessage(err) };
       }
-      await agent.updateMcpServer({ server: body, forBot });
-      return false;
     },
-    onSuccess: async (created) => {
-      await onDone(name.trim(), created);
+    onSuccess: async (res) => {
+      if (res.redirecting) return;
+      await onDone(name.trim(), res.signInError);
     },
     onError: (err) => setError(errorMessage(err)),
   });
 
   const problems: string[] = [];
-  if (creating && name.trim() !== "" && taken.has(name.trim())) {
+  if (name.trim() !== "" && taken.has(name.trim())) {
     problems.push(`A server named ${name.trim()} is already registered.`);
   }
-  const configProblems =
-    config.trim() !== "" && parseEntry(config) === undefined ? ["Config must be a JSON object."] : [];
+  const configProblems = configProblemsOf(config);
   const ready =
-    name.trim() !== "" && url.trim() !== "" && problems.length === 0 && configProblems.length === 0;
+    name.trim() !== "" &&
+    url.trim() !== "" &&
+    problems.length === 0 &&
+    configProblems.length === 0 &&
+    (auth !== "token" || token.trim() !== "");
+  const busy = save.isPending || save.data?.redirecting === true;
 
-  const title = !creating
-    ? `Edit ${server.name}`
-    : picking
-      ? `New ${forBot ? "global" : "personal"} MCP server`
-      : preset
-        ? `Add ${preset.label}`
-        : "Add a custom server";
+  const options: { id: AuthChoice; title: string; body: string; recommended?: boolean }[] = [
+    {
+      id: "signin",
+      title: `Sign in with ${label}`,
+      body: preset
+        ? `Add the server, then sign in on ${preset.label} and come straight back.`
+        : "Add the server, then sign in on its authorization server and come straight back.",
+      recommended: Boolean(preset),
+    },
+    ...(preset?.signInOnly
+      ? []
+      : [
+          {
+            id: "token" as const,
+            title: preset ? "Paste an API key" : "Paste a token",
+            body: "For a key scoped to one project, or a service account. Sent as Authorization: Bearer.",
+          },
+        ]),
+    {
+      id: "none",
+      title: preset ? "Not now" : "No credential",
+      body: preset
+        ? "Add it without a credential and sign in from its details later."
+        : "For a server that needs none, or to add one from its details later.",
+    },
+  ];
+
+  const formId = `${uid}-form`;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[720px]">
-        <DialogHeader>
-          <DialogTitle className="text-2xl leading-tight font-bold tracking-normal">{title}</DialogTitle>
-          <DialogDescription className="text-base text-soft">{helper}</DialogDescription>
-        </DialogHeader>
+    <>
+      <div className="flex items-center border-b border-border px-6 py-3 pr-14">
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={busy}
+          className="inline-flex min-h-9 items-center gap-1.5 text-sm font-bold text-accent hover:text-accent-hover disabled:opacity-45"
+        >
+          <ChevronLeft aria-hidden className="size-4" />
+          All services
+        </button>
+      </div>
 
-        {picking ? (
-          <>
-            <ProductPicker onPick={apply} />
-            <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setError(undefined);
-              save.mutate();
-            }}
-          >
-            <Field
-              id={`${uid}-name`}
-              label="Name"
-              required
-              problems={problems}
-              hint={
-                creating
-                  ? "Lower case, letters, digits and hyphens. Playbooks name this, and the model sees its tools as mcp__<name>__*."
-                  : "The name cannot change: playbooks name it, and so does its stored token."
-              }
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  disabled={!creating}
-                  spellCheck={false}
-                  placeholder={preset?.name ?? "linear"}
-                  className="font-mono"
-                />
-              )}
-            </Field>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden">
+        <aside className="grid shrink-0 content-start gap-3.5 border-b border-border bg-bg p-6 sm:w-[260px] sm:overflow-y-auto sm:border-r sm:border-b-0">
+          <BrandTile name={preset?.name ?? "unknown"} size="detail" />
+          <div className="grid gap-0.5">
+            <span className="text-xs font-bold tracking-[0.06em] text-muted uppercase">
+              {preset?.category ?? "Custom"}
+            </span>
+            <DialogTitle className="text-2xl leading-tight font-bold tracking-normal">
+              {preset ? `Add ${preset.label}` : "Add a custom server"}
+            </DialogTitle>
+          </div>
+          <DialogDescription className="text-sm leading-normal text-soft">
+            {description || CUSTOM_MCP_DESCRIPTION}
+          </DialogDescription>
+          <dl className="m-0 grid gap-2.5 border-t border-border pt-3.5">
+            <div>
+              <dt className="text-xs font-bold text-muted">Scope</dt>
+              <dd className="m-0 mt-0.5 text-sm">
+                {forBot ? "Global · shared with the workspace" : "Personal · only your playbooks"}
+              </dd>
+            </div>
+          </dl>
+          <p className="m-0 text-xs leading-normal text-muted">
+            Adding a server grants nothing on its own. A playbook has to name{" "}
+            {name.trim() || "it"} before an assistant can call it.
+          </p>
+        </aside>
 
-            <Field id={`${uid}-url`} label="URL" required>
-              {(control) => (
-                <Input
-                  {...control}
-                  value={url}
-                  onChange={(e) => changeUrl(e.target.value)}
-                  spellCheck={false}
-                  placeholder={preset?.url ?? "https://mcp.example.com/mcp"}
-                  className="font-mono text-xs"
-                />
-              )}
-            </Field>
+        <form
+          id={formId}
+          className="grid min-w-0 flex-1 content-start gap-5 p-6 sm:overflow-y-auto"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setError(undefined);
+            save.mutate();
+          }}
+        >
+          <section className="grid gap-3" aria-labelledby={`${uid}-conn`}>
+            <h3 id={`${uid}-conn`} className="m-0 text-base font-bold">
+              Connection
+            </h3>
+            <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
+              <Field
+                id={`${uid}-name`}
+                label="Name"
+                required
+                problems={problems}
+                hint="Playbooks name it. It can't change later."
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    spellCheck={false}
+                    placeholder={preset?.name ?? "internal-tools"}
+                    className="font-mono"
+                  />
+                )}
+              </Field>
+              <Field id={`${uid}-url`} label="Endpoint" required>
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={url}
+                    onChange={(e) => changeUrl(e.target.value)}
+                    spellCheck={false}
+                    placeholder={preset?.url ?? "https://mcp.example.com/mcp"}
+                    className="font-mono text-sm"
+                  />
+                )}
+              </Field>
+            </div>
+          </section>
 
-            {creating ? (
-              <Field id={`${uid}-token`} label="Token" hint={help.hint}>
+          <fieldset className="m-0 grid gap-2 border-0 p-0">
+            <legend className="mb-3 p-0 text-base font-bold">How Podium signs in</legend>
+            {options.map((o) => {
+              const on = auth === o.id;
+              return (
+                <label
+                  key={o.id}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors duration-150 hover:border-accent",
+                    on ? "border-accent bg-run-bg/50" : "border-border",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`${uid}-auth`}
+                    value={o.id}
+                    checked={on}
+                    onChange={() => setAuth(o.id)}
+                    className="mt-[3px] size-4 shrink-0 accent-accent"
+                  />
+                  <span className="grid min-w-0 gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <strong className="text-[15px]">{o.title}</strong>
+                      {o.recommended ? <Badge variant="run">Recommended</Badge> : null}
+                    </span>
+                    <span className="text-sm leading-snug text-soft">{o.body}</span>
+                  </span>
+                </label>
+              );
+            })}
+            {auth === "token" ? (
+              <Field id={`${uid}-token`} label="Token" required hint={help.hint} className="pt-1">
                 {(control) => (
                   <Input
                     {...control}
@@ -1079,150 +1662,63 @@ function ServerDialog({
                     autoComplete="off"
                     spellCheck={false}
                     placeholder={help.placeholder}
-                    className="font-mono text-xs"
+                    className="font-mono text-sm"
                   />
                 )}
               </Field>
             ) : null}
+          </fieldset>
 
-            <Collapsible open={advanced} onOpenChange={toggleAdvanced} className="rounded-md border border-border p-3">
-              <CollapsibleTrigger asChild>
-                <button type="button" className="flex items-center gap-1 font-bold">
-                  <ChevronRight
-                    aria-hidden
-                    className={cn("size-3.5 transition-transform duration-150", advanced && "rotate-90")}
-                  />
-                  Advanced options
-                </button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="pt-2">
-                <Field
-                  id={`${uid}-config`}
-                  label="Config"
-                  problems={configProblems}
-                  hint="The harness's whole entry for this server: add headers, timeout (ms) or any other option. Its url follows the URL field, and Enabled stays the switch below. Stored in clear, so not for secrets — the token sets Authorization."
-                >
-                  {(control) => (
-                    <Textarea
-                      {...control}
-                      value={config}
-                      onChange={(e) => changeConfig(e.target.value)}
-                      spellCheck={false}
-                      rows={8}
-                      className="font-mono text-xs"
-                    />
-                  )}
-                </Field>
-              </CollapsibleContent>
-            </Collapsible>
+          <ToggleRow
+            id={`${uid}-enabled`}
+            title="Enabled"
+            body="Available to playbooks that name it from the next turn."
+            checked={enabled}
+            onChange={setEnabled}
+          />
+          {forBot ? (
+            <ToggleRow
+              id={`${uid}-fallback`}
+              title="Use when someone has none"
+              body="Global fallback applies when a person has no personal server with this name."
+              label="Use when someone has no server of this name"
+              checked={fallback}
+              onChange={setFallback}
+            />
+          ) : null}
 
-            <label
-              htmlFor={`${uid}-enabled`}
-              className="flex items-start gap-3 rounded-md border border-border p-3"
-            >
-              <Switch
-                id={`${uid}-enabled`}
-                checked={enabled}
-                onCheckedChange={setEnabled}
-                aria-label="Enabled"
-                className="mt-0.5"
-              />
-              <span>
-                <strong className="block">Enabled</strong>
-                <small className="mt-0.5 block text-sm leading-normal text-soft">
-                  Make this registered server available to playbooks that name it.
-                </small>
-              </span>
-            </label>
-            {forBot ? (
-              <label
-                htmlFor={`${uid}-fallback`}
-                className="flex items-start gap-3 rounded-md border border-border p-3"
-              >
-                <Switch
-                  id={`${uid}-fallback`}
-                  checked={fallback}
-                  onCheckedChange={setFallback}
-                  aria-label="Use when someone has no server of this name"
-                  className="mt-0.5"
-                />
-                <span>
-                  <strong className="block">Use when someone has none</strong>
-                  <small className="mt-0.5 block text-sm leading-normal text-soft">
-                    Global fallback applies when a person has no personal server with this name.
-                  </small>
-                </span>
-              </label>
-            ) : null}
+          <AdvancedConfig
+            id={`${uid}-config`}
+            open={advanced}
+            onOpenChange={toggleAdvanced}
+            config={config}
+            onChange={changeConfig}
+            problems={configProblems}
+          />
 
-            {error ? (
-              <Alert variant="destructive" role="alert">
-                {error}
-              </Alert>
-            ) : null}
+          {error ? (
+            <Alert variant="destructive" role="alert">
+              {error}
+            </Alert>
+          ) : null}
+        </form>
+      </div>
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (creating) {
-                    setPicked(undefined);
-                    setError(undefined);
-                    return;
-                  }
-                  onOpenChange(false);
-                }}
-                disabled={save.isPending}
-              >
-                {creating ? "Back" : "Cancel"}
-              </Button>
-              <Button type="submit" size="sm" data-testid="mcp-save" disabled={!ready || save.isPending}>
-                {save.isPending ? "Saving…" : creating ? "Add server" : "Save"}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ProductPicker({ onPick }: { onPick: (next: McpPreset | "custom") => void }) {
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {MCP_PRESETS.map((p) => (
-        <button
-          key={p.name}
-          type="button"
-          data-testid="mcp-preset"
-          onClick={() => onPick(p)}
-          className="flex min-h-[136px] flex-col items-start gap-2 rounded-md border border-line-strong bg-panel p-4 text-left hover:border-accent hover:bg-raised"
-        >
-          <ServerIcon server={p} />
-          <strong className="text-base">{p.label}</strong>
-          <span className="text-sm leading-snug text-soft">{p.description}</span>
-        </button>
-      ))}
-      <button
-        type="button"
-        data-testid="mcp-preset-custom"
-        onClick={() => onPick("custom")}
-        className="flex min-h-[136px] flex-col items-start gap-2 rounded-md border border-line-strong bg-panel p-4 text-left hover:border-accent hover:bg-raised"
-      >
-        <span
-          aria-hidden
-          className="grid size-10 place-items-center rounded-sm border border-line-strong bg-white text-[#222326]"
-        >
-          <svg viewBox="0 0 24 24" className="size-[22px] fill-none stroke-current stroke-[1.8]">
-            <path d="M9 3v6m6-6v6M7 9h10v4a5 5 0 0 1-10 0V9Zm5 9v3" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </span>
-        <strong className="text-base">Custom</strong>
-        <span className="text-sm leading-snug text-soft">Enter an MCP server URL</span>
-      </button>
-    </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-3">
+        <Button type="button" variant="outline" size="sm" onClick={onBack} disabled={busy}>
+          Back
+        </Button>
+        <Button type="submit" form={formId} size="sm" data-testid="mcp-save" disabled={!ready || busy}>
+          {busy
+            ? auth === "signin"
+              ? `Opening ${preset?.label ?? "sign-in"}…`
+              : "Adding…"
+            : auth === "signin"
+              ? "Add and sign in"
+              : "Add server"}
+        </Button>
+      </div>
+    </>
   );
 }
 
