@@ -21,15 +21,6 @@ import (
 	"github.com/podium-ade/podium/internal/agent/store"
 )
 
-// mcpReasonNoLinearApp is why a run as Podium has no Linear, as the agent is told it.
-const mcpReasonNoLinearApp = "this run acts as Podium, which reaches Linear as the Podium Linear app, " +
-	"and that app is not connected to Podium or Linear revoked it; an admin can connect it under " +
-	"Organization settings → Connections"
-
-// mcpReasonLinearAppUnstored is a token that could not be handed to the task container.
-const mcpReasonLinearAppUnstored = "this run acts as Podium, and the Podium Linear app's token could not be " +
-	"handed to it; an operator should check the conductor's logs"
-
 // runsAsPodium reports whether a run acts as Podium: no person is behind it and it is a system
 // routine's run. A person's turn, a personal routine's run, and every other turn are not.
 func (c *Conductor) runsAsPodium(ctx context.Context, login string, ref *RoutineRef) bool {
@@ -63,8 +54,8 @@ func (c *Conductor) linearAccessOf(ctx context.Context, login string, ref *Routi
 }
 
 // appMayStandIn is whether the app's Linear may stand in for a person's they cannot use. Not when they, or an operator, turned Linear off: that was a choice.
-func appMayStandIn(reason string) bool {
-	return reason != mcpReasonPersonOff && reason != mcpReasonOff
+func appMayStandIn(gap mcpGap) bool {
+	return gap != mcpPersonOff && gap != mcpSharedOff
 }
 
 // routineRefOf is the routine run a turn this conductor is running belongs to, or nil.
@@ -92,23 +83,23 @@ func withLinearApp(names []string) ([]string, bool) {
 // the run has none. A task container receives the token as a secret, so for one (onHost false)
 // the secret is brought up to date here; a host turn reads the token when it starts the
 // runtime (mcpToken). Neither failure fails the run: it runs without Linear, and is told so.
-func (c *Conductor) linearAppServer(ctx context.Context, onHost bool) (mcp.Server, string) {
+func (c *Conductor) linearAppServer(ctx context.Context, onHost bool) (mcp.Server, mcpGap) {
 	if c.linearAppToken == nil {
-		return mcp.Server{}, mcpReasonNoLinearApp
+		return mcp.Server{}, mcpNoLinearApp
 	}
 	token, err := c.linearAppToken(ctx)
 	if err != nil || token == "" {
 		c.logger.WarnContext(ctx, "a run as Podium gets no Linear: the Linear app has no token", "error", err)
-		return mcp.Server{}, mcpReasonNoLinearApp
+		return mcp.Server{}, mcpNoLinearApp
 	}
 	if !onHost {
 		if err := c.storeLinearAppToken(ctx, token); err != nil {
 			c.logger.ErrorContext(ctx, "a run as Podium gets no Linear: storing the app's token for its task failed",
 				"error", err)
-			return mcp.Server{}, mcpReasonLinearAppUnstored
+			return mcp.Server{}, mcpLinearAppUnstored
 		}
 	}
-	return mcp.LinearAppServer(), ""
+	return mcp.LinearAppServer(), mcpAvailable
 }
 
 // storeLinearAppToken puts token in mcp.LinearAppTokenSecret, unless this process already put

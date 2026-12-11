@@ -183,7 +183,7 @@ func TestMCPResolutionFollowsTheTurnsPerson(t *testing.T) {
 	got, unavailable, err := resolveMCPServers("carol@acme.com", []string{"linear"}, rows)
 	require.NoError(t, err)
 	assert.Empty(t, got)
-	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpReasonNotConnected}}, unavailable)
+	assert.Equal(t, []mcpUnavailable{{Name: "linear", Gap: mcpNotConnected}}, unavailable)
 
 	shared := rows
 	shared[0].Fallback = true
@@ -202,18 +202,18 @@ func TestMCPResolutionFollowsTheTurnsPerson(t *testing.T) {
 	got, unavailable, err = resolveMCPServers("alice@acme.com", []string{"linear"}, off)
 	require.NoError(t, err)
 	assert.Empty(t, got)
-	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpReasonPersonOff}}, unavailable)
+	assert.Equal(t, []mcpUnavailable{{Name: "linear", Gap: mcpPersonOff}}, unavailable)
 
 	sharedOff := append([]mcp.Server{}, rows...)
 	sharedOff[0].Enabled = false
 	sharedOff[0].Fallback = true
 	_, unavailable, err = resolveMCPServers("carol@acme.com", []string{"linear"}, sharedOff)
 	require.NoError(t, err)
-	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpReasonOff}}, unavailable)
+	assert.Equal(t, []mcpUnavailable{{Name: "linear", Gap: mcpSharedOff}}, unavailable)
 
 	_, unavailable, err = resolveMCPServers("carol@acme.com", []string{"notion"}, rows)
 	require.NoError(t, err)
-	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "notion", Reason: mcpReasonNotConnected}}, unavailable)
+	assert.Equal(t, []mcpUnavailable{{Name: "notion", Gap: mcpNotConnected}}, unavailable)
 
 	// A sign-in she started and never finished has no token to present.
 	pending := registered("gmail", true, 0)
@@ -221,7 +221,7 @@ func TestMCPResolutionFollowsTheTurnsPerson(t *testing.T) {
 	pending.AuthKind = mcp.AuthOAuth
 	_, unavailable, err = resolveMCPServers("alice@acme.com", []string{"gmail"}, []mcp.Server{pending})
 	require.NoError(t, err)
-	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "gmail", Reason: mcpReasonSignIn}}, unavailable)
+	assert.Equal(t, []mcpUnavailable{{Name: "gmail", Gap: mcpSignIn}}, unavailable)
 }
 
 type kindSource struct{ kind string }

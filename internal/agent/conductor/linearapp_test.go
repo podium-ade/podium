@@ -189,7 +189,7 @@ func TestARunAsPodiumWithNoLinearAppRunsWithoutLinear(t *testing.T) {
 			require.NoError(t, err, name)
 			require.Len(t, servers, 1, name)
 			assert.Equal(t, "wiki", servers[0].Name, name)
-			assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpReasonNoLinearApp}}, unavailable, name)
+			assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpNoLinearApp.reason(displayNameFor("", c.branding(t.Context())))}}, unavailable, name)
 		}
 	}
 }
@@ -277,7 +277,7 @@ func TestATurnFromLinearRespectsLinearTurnedOff(t *testing.T) {
 		assistantJob(profiles.Assistant{MCPServers: []string{"linear"}}), "ada@acme.com", fromLinear, rows)
 	require.NoError(t, err)
 	assert.Empty(t, servers)
-	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpReasonPersonOff}}, unavailable)
+	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpPersonOff.reason("Podium")}}, unavailable)
 }
 
 func TestLinearAccessOf(t *testing.T) {
@@ -292,13 +292,13 @@ func TestLinearTheirsOnlyNeverUsesTheApp(t *testing.T) {
 	j := playbookJob(profiles.Playbook{Name: "investigate", MCPServers: []string{"linear"}})
 	_, _, err := c.turnMCPServers(t.Context(), j, "bo@acme.com",
 		linearAccess{mode: store.IdentityPersonOnly, fromLinear: true}, rowsWithAdasLinear)
-	require.ErrorContains(t, err, mcpReasonNotConnected, "a playbook fails without it, as before")
+	require.ErrorContains(t, err, mcpNotConnected.message("Podium", "linear"), "a playbook fails without it, as before")
 
 	servers, unavailable, err := c.turnMCPServers(t.Context(),
 		assistantJob(profiles.Assistant{MCPServers: []string{"linear"}}), "bo@acme.com", personOnly, rowsWithAdasLinear)
 	require.NoError(t, err)
 	assert.Empty(t, servers)
-	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpReasonNotConnected}}, unavailable)
+	assert.Equal(t, []BriefUnavailableMCPServer{{Name: "linear", Reason: mcpNotConnected.reason("Podium")}}, unavailable)
 	assert.Empty(t, vault.writes(mcp.LinearAppTokenSecret))
 }
 
