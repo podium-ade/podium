@@ -540,8 +540,8 @@ func requestedByNote(app, name, who, handle string) string {
 	if handle != "" {
 		whom = fmt.Sprintf("%s (@%s)", name, handle)
 	}
-	return fmt.Sprintf("(Podium note: you write to GitHub as the %s App on behalf of %s. "+
-		"Podium adds the trailer `Requested-by: %s` to every commit you make; leave it there. "+
+	return fmt.Sprintf("(Note: you write to GitHub as the %s App on behalf of %s. "+
+		"Every commit you make gets the trailer `Requested-by: %s`; leave it there. "+
 		"Any pull request you open is theirs: end its description with the line "+
 		"`Opened by %s on behalf of %s.` "+
 		"Say \"requested by %s\" in any comment you write.)", app, name, who, app, whom, name)

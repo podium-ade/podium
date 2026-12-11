@@ -209,7 +209,7 @@ func (s *AgentService) alertRefused(ctx context.Context, alert KeyAlert, t credT
 	if alert == nil || !strings.Contains(row.SetBy, "@") {
 		return
 	}
-	subject := fmt.Sprintf("Podium's %s API key stopped working", t.p.label)
+	subject := fmt.Sprintf("%s's %s API key stopped working", s.appName(ctx), t.p.label)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s refused the company %s API key", t.p.label, t.p.label)
 	if row.KeyHint != "" {
