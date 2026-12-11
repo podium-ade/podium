@@ -127,6 +127,44 @@ func TestAStoredConditionReadsBack(t *testing.T) {
 	assert.True(t, githubFiltersFrom([]byte("not json")).IsZero())
 }
 
+func TestAPullRequestCountsOnlyWhenOpenedWithinTheRoutinesDays(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	fourDays := 4 * 24 * time.Hour
+	old := GitHubEventFacts{Pull: true, Opened: now.Add(-6 * 24 * time.Hour)}
+	for name, tc := range map[string]struct {
+		f    RoutineGitHubFilters
+		e    GitHubEventFacts
+		want string
+	}{
+		"any age":                     {RoutineGitHubFilters{}, old, ""},
+		"opened too long ago":         {RoutineGitHubFilters{RecentDays: 4}, old, "older pull request"},
+		"opened within the window":    {RoutineGitHubFilters{RecentDays: 7}, old, ""},
+		"on the window's last minute": {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{Pull: true, Opened: now.Add(-fourDays)}, ""},
+		"age not known":               {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{Pull: true}, "pull request age unknown"},
+		"about no pull request":       {RoutineGitHubFilters{RecentDays: 4}, GitHubEventFacts{}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ok, why := tc.f.AdmitsAt(tc.e, now)
+			assert.Equal(t, tc.want == "", ok)
+			assert.Equal(t, tc.want, why)
+		})
+	}
+}
+
+func TestAPullRequestsAgeConditionIsChecked(t *testing.T) {
+	for _, bad := range []RoutineGitHubFilters{{RecentDays: -1}, {RecentDays: MaxRecentDays + 1}} {
+		_, err := NormalizeGitHubFilters(bad)
+		require.ErrorIs(t, err, ErrInvalidRoutine, "%+v", bad)
+	}
+	f, err := NormalizeGitHubFilters(RoutineGitHubFilters{RecentDays: MaxRecentDays})
+	require.NoError(t, err)
+	assert.Equal(t, MaxRecentDays, f.RecentDays)
+	assert.Equal(t, 4*24*time.Hour, RoutineGitHubFilters{RecentDays: 4}.RecentWindow())
+	assert.False(t, RoutineGitHubFilters{RecentDays: 4}.IsZero())
+	kept := RoutineGitHubFilters{RecentDays: 4}
+	assert.Equal(t, kept, githubFiltersFrom(githubFiltersJSON(kept)))
+}
+
 func TestBranchPatterns(t *testing.T) {
 	cases := []struct {
 		pattern, branch string
@@ -157,4 +195,74 @@ func TestBranchPatterns(t *testing.T) {
 		require.NoError(t, err, tc.pattern)
 		assert.Equal(t, tc.want, re.MatchString(tc.branch), "%s against %s", tc.pattern, tc.branch)
 	}
+}
+
+func TestAConflictCountsOnlyForAPullRequestTouchedSinceTheRoutineWasMade(t *testing.T) {
+	made := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		touched time.Time
+		want    bool
+	}{
+		"pushed to after":    {made.Add(time.Minute), true},
+		"at the same moment": {made, true},
+		"untouched since":    {made.Add(-24 * time.Hour), false},
+		"not known":          {time.Time{}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ConflictCountsFor(GitHubEventFacts{Pull: true, Touched: tc.touched}, made))
+		})
+	}
+}
+
+func TestOnlyAPlaybookRunInEachConversationRunsSeveralAtOnce(t *testing.T) {
+	fixer := RoutineDraft{
+		Name: "Fix conflicts", Kind: RoutineKindGitHub, Events: []string{GitHubConflictEvent}, Timezone: "UTC",
+		Instruction: "Resolve them.", Playbook: "conflict-fixer", ChatMode: RoutineChatModeSubject, ParallelRuns: 5,
+	}
+	d, err := PrepareRoutine(fixer)
+	require.NoError(t, err)
+	assert.Equal(t, 5, d.ParallelRuns)
+
+	d, err = PrepareRoutine(RoutineDraft{Name: "Digest", Schedule: "0 9 * * *", Timezone: "UTC", Instruction: "Sum up.",
+		NextRunAt: time.Now().Add(time.Hour)})
+	require.NoError(t, err)
+	assert.Equal(t, 1, d.ParallelRuns, "unset is one at a time")
+
+	tooMany := fixer
+	tooMany.ParallelRuns = MaxParallelRuns + 1
+	_, err = PrepareRoutine(tooMany)
+	require.ErrorIs(t, err, ErrInvalidRoutine)
+
+	negative := fixer
+	negative.ParallelRuns = -5
+	_, err = PrepareRoutine(negative)
+	require.ErrorIs(t, err, ErrInvalidRoutine, "refused, as a negative age is, rather than read as one")
+
+	assistant := fixer
+	assistant.Playbook = ""
+	_, err = PrepareRoutine(assistant)
+	require.ErrorIs(t, err, ErrInvalidRoutine, "an assistant's runs share the routine's state")
+
+	ownChat := fixer
+	ownChat.ChatMode = RoutineChatModeRoutine
+	_, err = PrepareRoutine(ownChat)
+	require.ErrorIs(t, err, ErrInvalidRoutine, "one chat holds one run at a time")
+
+	r := Routine{Kind: RoutineKindGitHub, ChatMode: RoutineChatModeSubject, Playbook: "conflict-fixer", ParallelRuns: 5}
+	assert.Equal(t, 5, r.RunsAtOnce())
+	r.Playbook = ""
+	assert.Equal(t, 1, r.RunsAtOnce(), "whatever was saved, an assistant's routine runs one at a time")
+	r.Playbook, r.ChatMode = "conflict-fixer", RoutineChatModeRoutine
+	assert.Equal(t, 1, r.RunsAtOnce())
+	r.ChatMode, r.ParallelRuns = RoutineChatModeSubject, 0
+	assert.Equal(t, 1, r.RunsAtOnce())
+}
+
+func TestPullRequestsWithConflictsAreAGitHubEvent(t *testing.T) {
+	got, ok := CanonicalGitHubEvent("Pull_Request.Conflicted")
+	require.True(t, ok)
+	assert.Equal(t, GitHubConflictEvent, got)
+	assert.Equal(t, "pull request has conflicts", RoutineEventLabel(GitHubConflictEvent))
+	assert.Equal(t, "On GitHub: pull request has conflicts (acme/api)",
+		DescribeGitHubTrigger([]string{GitHubConflictEvent}, []string{"acme/api"}))
 }

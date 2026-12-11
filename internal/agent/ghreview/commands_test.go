@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,6 +58,7 @@ func commandComment(body string) map[string]any {
 		"issue": map[string]any{
 			"number": 12, "title": "Fix login", "draft": true,
 			"user":         map[string]any{"login": "mona", "type": "User", "id": 5},
+			"created_at":   "2026-11-20T08:00:00Z",
 			"pull_request": map[string]any{"url": "https://api.github.com/repos/acme/api/pulls/12"},
 		},
 		"sender": map[string]any{"login": "mallory", "type": "User", "id": 99},
@@ -73,6 +75,7 @@ func TestACommandIsKeptForRoutinesAsWhoAskedAndWhatFor(t *testing.T) {
 	assert.Equal(t, store.GitHubPullSubject("acme/api", 12), d.SubjectKey, "it runs in the pull request's conversation")
 	assert.Equal(t, store.GitHubEventFacts{
 		Actor: "mallory", ActorID: "99", Pull: true, Draft: true, Command: true, Commands: []string{"review"},
+		Opened: time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC),
 	}, d.Facts, "the base branch is not in a conversation comment: the source reads it")
 
 	top, data := keptData(t, d)
@@ -116,13 +119,14 @@ func TestACommandOnTheDiffCarriesItsBranch(t *testing.T) {
 		},
 		"pull_request": map[string]any{
 			"number": 12, "title": "Fix login", "draft": false,
-			"user": map[string]any{"login": "mona", "id": 5},
+			"user": map[string]any{"login": "mona", "id": 5}, "created_at": "2026-11-21T08:00:00Z",
 			"head": map[string]any{"ref": "fix-login", "sha": "abc123"}, "base": map[string]any{"ref": "main"},
 		},
 	}
 	d, ok := RoutineDelivery("pull_request_review_comment", "del-c3", ghBody(t, body), appIs("podium"), compileMention("podium"), routineNow)
 	require.True(t, ok)
 	assert.Equal(t, "main", d.Facts.Base)
+	assert.Equal(t, time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC), d.Facts.Opened)
 	_, data := keptData(t, d)
 	assert.Equal(t, "api/handler.go", data["path"])
 	assert.Equal(t, "abc123", data["head_sha"])

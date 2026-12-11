@@ -7,6 +7,7 @@ and `PODIUM_AGENT_SKILLS_DIR` at [`../skills`](../skills) beside it.
 profile.yaml            the bot's identity, model and default playbook
 playbooks/general.yaml  answer the question in the thread
 playbooks/podium.yaml   the dogfood: develop Podium itself
+playbooks/conflict-fixer.yaml  resolve a pull request's merge conflicts with its base
 prompts/                one prompt per file above, resolved by `file:`
 ```
 

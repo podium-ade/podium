@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -409,4 +410,45 @@ func TestARoutineMayRunInEachTicketsConversation(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assert.Equal(t, store.RoutineChatModeRoutine, updated.Msg.GetRoutine().GetChatMode())
+}
+
+// A routine that runs several at once shows as running while any of its runs is, and Stop run
+// stops every one of them, not only the newest while the rest keep spending.
+func TestStopRunStopsEveryRunOfARoutineThatRunsSeveralAtOnce(t *testing.T) {
+	ctx := context.Background()
+	canceller := &fakeCanceller{}
+	f := newChatFixtureWith(t, AgentServiceOptions{Canceller: canceller})
+	r, err := f.store.CreateSystemRoutine(ctx, "alice", store.RoutineDraft{
+		Name: "Fix merge conflicts", Timezone: "UTC", Instruction: "Merge the base in.",
+		Kind: store.RoutineKindGitHub, Events: []string{store.GitHubConflictEvent},
+		ChatMode: store.RoutineChatModeSubject, Playbook: "conflict-fixer", ParallelRuns: 3,
+	})
+	require.NoError(t, err)
+
+	var chats []string
+	for i, n := range []int{41, 42} {
+		conv, _, err := f.store.EnsureConversation(ctx, store.GitHubPullKey("acme/api", n), "#"+strconv.Itoa(n))
+		require.NoError(t, err)
+		run, ok, err := f.store.ClaimRoutineRun(ctx, r.ID, time.Now().Add(time.Duration(i)*time.Microsecond),
+			store.RoutineTriggerEvent, store.RoutineRunRunning)
+		require.NoError(t, err)
+		require.True(t, ok)
+		require.NoError(t, f.store.SetRoutineRunChat(ctx, run.ID, conv.ID))
+		sess, err := f.store.GetSessionByKey(ctx, conv.SourceKey)
+		require.NoError(t, err)
+		turn, err := f.store.CreateTurn(ctx, sess.ID, conv.ID, store.Backend{})
+		require.NoError(t, err)
+		require.NoError(t, f.store.LinkRoutineRunTurn(ctx, run.ID, turn.ID))
+		chats = append(chats, conv.ID)
+	}
+
+	got, err := f.adminClient("alice").GetRoutine(ctx, connect.NewRequest(&agentv1.GetRoutineRequest{Id: r.ID}))
+	require.NoError(t, err)
+	assert.True(t, got.Msg.GetRoutine().GetRunning())
+
+	_, err = f.adminClient("alice").CancelRoutineRun(ctx, connect.NewRequest(&agentv1.CancelRoutineRunRequest{Id: r.ID}))
+	require.NoError(t, err)
+	canceller.mu.Lock()
+	defer canceller.mu.Unlock()
+	assert.ElementsMatch(t, chats, canceller.calls, "both runs' turns, each in its pull request's chat")
 }
