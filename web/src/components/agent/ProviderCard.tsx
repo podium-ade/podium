@@ -38,6 +38,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { TableCell, TableRow } from "../ui/table";
 import { BrandTile } from "./BrandIcon";
+import { useBrand } from "../../lib/brand";
 
 /** How many model ids the confirmation card shows before it stops. */
 const MODEL_CHIPS = 6;
@@ -123,6 +124,7 @@ export function ProviderCard({
   onPollOAuth,
   onSignedIn,
 }: ProviderCardProps) {
+  const brand = useBrand();
   const toast = useToast();
   const [mode, setMode] = useState<"key" | "subscription">(
     subscriptionOnly ? "subscription" : "key",
@@ -597,7 +599,7 @@ export function ProviderCard({
                     ? `Your ${provider.models} chats go back to the global key.`
                     : `${provider.models} chats you start will fail until a credential is set again.`
                   : `${provider.models} turns without a credential of their own will fail until a key is set again. People who saved their own keep using it.`)}{" "}
-              Podium deletes the secret; nothing already running is stopped, and every session
+              {brand} deletes the secret; nothing already running is stopped, and every session
               that has already answered keeps its history.
             </DialogDescription>
           </DialogHeader>

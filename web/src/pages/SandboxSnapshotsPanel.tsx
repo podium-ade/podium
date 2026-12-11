@@ -30,6 +30,7 @@ import { errorMessage, snapshots } from "../lib/client";
 import { absolute, conversationLabel, relative } from "../lib/format";
 import { DAY_SECONDS, sandboxSweepPlan, type SandboxPolicy } from "../lib/snapshots";
 import { headCell, MobileLabel } from "./snapshotsShared";
+import { useBrand } from "../lib/brand";
 
 // oxlint-disable-next-line react/only-export-components -- the page reads the same query cache as the panel
 export const SANDBOX_SNAPSHOTS_KEY = ["snapshots", "sandbox"] as const;
@@ -248,6 +249,7 @@ function SandboxRetentionCard({
   onChange: (d: Draft) => void;
   onSaved: () => void;
 }) {
+  const brand = useBrand();
   const qc = useQueryClient();
   const toast = useToast();
   const policy = policyFrom(form);
@@ -284,12 +286,12 @@ function SandboxRetentionCard({
         <div className="space-y-1">
           <h2 className="text-base font-bold">Retention</h2>
           <p className="m-0 text-soft">
-            Podium checks these rules every 10 minutes and deletes the oldest snapshots from{" "}
+            {brand} checks these rules every 10 minutes and deletes the oldest snapshots from{" "}
             {label} first. It never deletes one whose conversation has a task still running. Leave a
             field empty to turn that rule off.
           </p>
           <p className="m-0 text-sm text-muted">
-            {label} also drops each snapshot a day after the age limit on its own, in case Podium is
+            {label} also drops each snapshot a day after the age limit on its own, in case {brand} is
             down when it is due. A new limit applies to that fallback only for snapshots taken from
             then on.
           </p>
@@ -514,6 +516,7 @@ function DeleteSandboxSnapshotsDialog({
 }
 
 function SandboxSnapshotsEmpty({ label }: { label: string }) {
+  const brand = useBrand();
   return (
     <div className="grid min-h-60 content-center justify-items-center gap-3 px-6 py-12 text-center">
       <span
@@ -525,7 +528,7 @@ function SandboxSnapshotsEmpty({ label }: { label: string }) {
       <h3 className="text-lg font-bold">No {label} snapshots yet</h3>
       <p className="m-0 max-w-[58ch] text-soft">
         A conversation whose tasks run on {label} keeps its workspace here, as an image {label}{" "}
-        holds, when its first task exits. Its files never pass through Podium.
+        holds, when its first task exits. Its files never pass through {brand}.
       </p>
     </div>
   );

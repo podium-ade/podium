@@ -16,6 +16,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import type { Registry } from "../../gen/podium/v1/registry_pb";
 import { errorMessage, registries } from "../../lib/client";
+import { useBrand } from "../../lib/brand";
 
 /**
  * Deleting a login does not fail anything at admission: the next pull from the host simply
@@ -31,6 +32,7 @@ export function DeleteRegistryDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const brand = useBrand();
   const qc = useQueryClient();
   const toast = useToast();
   const [typed, setTyped] = useState("");
@@ -55,7 +57,7 @@ export function DeleteRegistryDialog({
             Remove the login for {registry.host}?
           </DialogTitle>
           <DialogDescription className="text-base text-soft">
-            There is no read API, so no copy of this password exists anywhere in Podium to
+            There is no read API, so no copy of this password exists anywhere in {brand} to
             restore from.
           </DialogDescription>
         </DialogHeader>

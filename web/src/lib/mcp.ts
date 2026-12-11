@@ -21,7 +21,7 @@ export type McpPreset = {
 };
 
 const GENERIC_TOKEN_HINT =
-  "Sent as Authorization: Bearer. Stored as a Podium secret; only the last four characters are ever read back. Leave it empty for a server that needs no credential, or to sign in later.";
+  "Sent as Authorization: Bearer. Stored as a secret; only the last four characters are ever read back. Leave it empty for a server that needs no credential, or to sign in later.";
 
 export const CUSTOM_MCP_DESCRIPTION =
   "Point at any MCP endpoint the conductor can reach. Playbooks that name it get the tools that server advertises.";

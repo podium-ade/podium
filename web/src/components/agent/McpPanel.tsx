@@ -1293,7 +1293,7 @@ function TokenDialog({
             {server.tokenSet ? "Replace" : "Add"} {server.name}&apos;s token
           </DialogTitle>
           <DialogDescription className="text-base text-soft">
-            It is stored as the Podium secret <code className="font-mono">{server.tokenSecret}</code>{" "}
+            It is stored as the secret <code className="font-mono">{server.tokenSecret}</code>{" "}
             and reaches a turn as <code className="font-mono">{server.tokenEnv}</code>. Nothing
             reads it back, not this screen, not the conductor. A sign-in ends up in exactly
             the same place; pasting a token replaces one.

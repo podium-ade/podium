@@ -46,6 +46,7 @@ import { Textarea } from "../ui/textarea";
 import { YamlEditor, type YamlEditorHandle } from "../yaml/YamlEditor";
 import { YamlProblems } from "../yaml/YamlProblems";
 import { AgentPicker } from "./AgentPicker";
+import { useBrand } from "../../lib/brand";
 
 /** The same expression the conductor holds a playbook name to. A name is also typed after a slash in Slack. */
 export const PLAYBOOK_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -158,6 +159,7 @@ export function PlaybookEditor({
   readOnly,
   embedded,
 }: PlaybookEditorProps) {
+  const brand = useBrand();
   const creating = playbook === undefined;
   const locked = readOnly ?? false;
   const uid = useId();
@@ -415,7 +417,7 @@ export function PlaybookEditor({
                   <code className="font-mono">
                     FROM ghcr.io/podium-ade/podium-agent-runtime
                   </code>{" "}
-                  is the easy way to get one that does. Podium does not pick an image for you.
+                  is the easy way to get one that does. {brand} does not pick an image for you.
                 </>
               }
               error={tried && image.trim() === "" ? "An image is required." : undefined}
@@ -1112,7 +1114,7 @@ export function PlaybookEditor({
               </Label>
               <p className="text-2xs leading-relaxed text-faint">
                 Every ticket the Linear poller finds assigned to the bot runs it. The Linear app
-                does not use it: an issue delegated to Podium runs the playbook whose teams and
+                does not use it: an issue delegated to the Linear app runs the playbook whose teams and
                 labels claim it, and otherwise the assistant picks one. At most one playbook may
                 set it.
               </p>
@@ -1391,7 +1393,7 @@ function linearRuleText(teams: string[], labels: string[]): string {
   const where = teams.length > 0 ? ` in ${orList(teams)}` : " in any team";
   const labelled = labels.length > 0 ? ` labelled ${orList(labels)}` : "";
   return (
-    `Runs when an issue${where}${labelled} is delegated to Podium in Linear. ` +
+    `Runs when an issue${where}${labelled} is delegated to the Linear app. ` +
     "If another playbook claims it too, the assistant chooses."
   );
 }
