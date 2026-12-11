@@ -30,9 +30,9 @@ func TestTheRecordIsLabelledWithWhoSaidItAndWhere(t *testing.T) {
 
 	assert.Equal(t, "owner@acme.com", lines[0].Author, "an old web message with no author is the owner's")
 	assert.Equal(t, "Alvaro", lines[1].Author, "the web chat carries no origin label")
-	assert.Equal(t, "Dana (slack, not in Podium)", lines[2].Author)
+	assert.Equal(t, "Dana (slack, no account here)", lines[2].Author)
 	assert.False(t, lines[2].addressed)
-	assert.Equal(t, "Bob (github)", lines[3].Author, "a linked GitHub person is not 'not in Podium'")
+	assert.Equal(t, "Bob (github)", lines[3].Author, "a linked GitHub person has an account")
 	assert.True(t, lines[3].addressed)
 	assert.Equal(t, "Podium", lines[4].Author)
 	assert.Equal(t, RoleAssistant, lines[4].Role)
@@ -58,10 +58,10 @@ func TestOverBudgetTheChatterIsCondensedAndWhatWasAskedIsKept(t *testing.T) {
 	long := strings.Repeat("blah ", 200)
 	lines := []transcriptLine{
 		{BriefEntry: BriefEntry{Role: RoleAssistant, Author: "summary", Text: "earlier summary", TS: "t0"}, keep: true},
-		line(RoleUser, "Dana (slack, not in Podium)", "chatter one "+long, false), // condensed
+		line(RoleUser, "Dana (slack, no account here)", "chatter one "+long, false), // condensed
 		line(RoleUser, "Bob", "the question", true),                               // kept: addressed
 		line(RoleAssistant, "Podium", "the answer", false),                        // kept: its answer
-		line(RoleUser, "Dana (slack, not in Podium)", "chatter two "+long, false), // condensed
+		line(RoleUser, "Dana (slack, no account here)", "chatter two "+long, false), // condensed
 		line(RoleAssistant, "Podium", "an unprompted line "+long, false),          // condensed: answers nothing addressed
 		line(RoleUser, "Eve", "recent one", false),                                // kept: recent
 		line(RoleUser, "Bob", "the trigger", true),                                // kept: recent
@@ -75,8 +75,8 @@ func TestOverBudgetTheChatterIsCondensedAndWhatWasAskedIsKept(t *testing.T) {
 	require.Len(t, out, 6, "summary, condensed note, question, answer, two recent: %q", texts)
 	assert.Equal(t, "earlier summary", out[0].Text, "a forced line is never condensed")
 	assert.Equal(t, "earlier conversation", out[1].Author, "the condensed note stands where the first condensed line was")
-	assert.Contains(t, out[1].Text, "3 earlier messages that were not put to Podium")
-	assert.Contains(t, out[1].Text, "Dana (slack, not in Podium) ×2")
+	assert.Contains(t, out[1].Text, "3 earlier messages that were not addressed to you")
+	assert.Contains(t, out[1].Text, "Dana (slack, no account here) ×2")
 	assert.Equal(t, "the question", out[2].Text)
 	assert.Equal(t, "the answer", out[3].Text)
 	assert.Equal(t, "recent one", out[4].Text)
@@ -121,14 +121,15 @@ func TestTheRequestedByNoteNamesThePerson(t *testing.T) {
 	assert.Contains(t, note, `"requested by Dana Smith"`)
 	assert.Contains(t, note, "you write to GitHub as the Example Bot App", "the App is named as GitHub shows it")
 	assert.Contains(t, note, "`Opened by Example Bot on behalf of Dana Smith.`", "a pull request says whose it is")
-	assert.Contains(t, note, "Podium adds the trailer", "the platform adds the trailer, whatever the App is called")
+	assert.Contains(t, note, "Every commit you make gets the trailer", "the platform adds the trailer, whatever the App is called")
+	assert.NotContains(t, note, "Podium", "the note names no product, so a renamed deployment reads right")
 	assert.Contains(t, requestedByNote("Example Bot", "Dana Smith", "Dana Smith <dana@acme.com>", "dana-gh"),
 		"`Opened by Example Bot on behalf of Dana Smith (@dana-gh).`", "a connected account is named by its handle")
 
 	b := &Brief{Instruction: "fix it", GitCredentials: &BriefGitCredentials{URL: "u", TokenEnv: "T"}}
 	c := &Conductor{}
 	c.withRequestedBy(t.Context(), b, "dana@acme.com", requester{}, nil)
-	assert.True(t, strings.HasPrefix(b.Instruction, "fix it\n\n(Podium note:"), b.Instruction)
+	assert.True(t, strings.HasPrefix(b.Instruction, "fix it\n\n(Note:"), b.Instruction)
 	assert.Contains(t, b.Instruction, "Requested-by: dana@acme.com")
 	assert.Contains(t, b.Instruction, "`Opened by "+houseName+" on behalf of", "with no App the house name stands in")
 	assert.Equal(t, "dana@acme.com", b.RequestedBy, "the runtime's hook writes the trailer from this")
