@@ -179,7 +179,14 @@ export function ChatPanel() {
   const assistantGone =
     personalityId !== "" && voices.isSuccess && !personalities.some((p) => p.id === personalityId);
   const blank = chatPath(personalityId);
-  const voiceRows = voiceRowsFor(personalities, personalityId, assistantGone, chats.data?.chats ?? []);
+  const brand = useBrand();
+  const voiceRows = voiceRowsFor(
+    personalities,
+    personalityId,
+    assistantGone,
+    chats.data?.chats ?? [],
+    assistantName(playbooks.data?.assistant?.displayName, brand),
+  );
 
   // The first question creates the chat. The Chats +, and N, only return to this
   // arrival. Pressing them here does not insert an empty row. A deleted assistant
@@ -225,7 +232,6 @@ export function ChatPanel() {
   });
 
   const viewerLogin = useViewer()?.login ?? "";
-  const brand = useBrand();
   const [pendingDelete, setPendingDelete] = useState<Chat | null>(null);
   const remove = useMutation({
     mutationFn: (chat: Chat) => agent.deleteChat({ chatId: chat.id }),
@@ -2200,9 +2206,10 @@ function voiceRowsFor(
   personalityId: string,
   gone: boolean,
   chats: Chat[],
+  houseName: string,
 ): VoiceRow[] {
   const rows: VoiceRow[] = [
-    { id: "", label: "Podium" },
+    { id: "", label: houseName },
     ...[...personalities]
       .sort(comparePersonalities)
       .map((p) => ({ id: p.id, label: p.displayName || p.name })),

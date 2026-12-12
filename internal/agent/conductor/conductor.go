@@ -1355,8 +1355,12 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 		// here: they are in unavailable, and its turn runs and says so itself.
 		c.logger.ErrorContext(ctx, "the turn's mcp servers could not be resolved",
 			"turn_id", turn.ID, "job", j.name, "mcp_servers", j.mcpServers, "error", err)
-		c.post(ctx, src, ev.Ref, Outbound{Type: OutFailure, TaskID: "", Text: fmt.Sprintf(
-			"`%s` asks for an MCP server I do not have, so nothing ran: %v", j.name, err)})
+		text := fmt.Sprintf("`%s` asks for an MCP server I do not have, so nothing ran: %v", j.name, err)
+		if pfe := (*PersonFacingError)(nil); errors.As(err, &pfe) {
+			// Written for the person who asked: said as it is.
+			text = pfe.Message
+		}
+		c.post(ctx, src, ev.Ref, Outbound{Type: OutFailure, TaskID: "", Text: text})
 		c.failTurn(ctx, src, sess, j, turn, ev.Ref, started, store.TurnFailed)
 		return
 	}
@@ -1977,30 +1981,31 @@ func (c *Conductor) turnMCPServers(
 	if linear.mode == store.IdentityApp {
 		names, app = withLinearApp(names)
 	}
-	servers, unavailable, err := resolveMCPServers(turnOwner(login), names, rows)
+	servers, gaps, err := resolveMCPServers(turnOwner(login), names, rows)
 	if err != nil {
 		return nil, nil, err
 	}
 	if linear.mode == store.IdentityPersonThenApp {
 		// The person's own Linear when they have it; the app stands in when they do not.
-		if i := slices.IndexFunc(unavailable, func(u BriefUnavailableMCPServer) bool {
-			return u.Name == mcp.LinearName && appMayStandIn(u.Reason)
+		if i := slices.IndexFunc(gaps, func(u mcpUnavailable) bool {
+			return u.Name == mcp.LinearName && appMayStandIn(u.Gap)
 		}); i >= 0 {
-			unavailable, app = slices.Delete(unavailable, i, i+1), true
+			gaps, app = slices.Delete(gaps, i, i+1), true
 		}
 	}
-	if err := requireMCPServers(j, unavailable); err != nil {
+	display := displayNameFor("", c.branding(ctx))
+	if err := requireMCPServers(j, display, gaps); err != nil {
 		return nil, nil, err
 	}
 	if app {
-		srv, reason := c.linearAppServer(ctx, j.onHost)
-		if reason != "" {
-			unavailable = append(unavailable, BriefUnavailableMCPServer{Name: mcp.LinearName, Reason: reason})
+		srv, gap := c.linearAppServer(ctx, j.onHost)
+		if gap != mcpAvailable {
+			gaps = append(gaps, mcpUnavailable{Name: mcp.LinearName, Gap: gap})
 		} else {
 			servers = insertNamed(servers, srv, order)
 		}
 	}
-	return servers, unavailable, nil
+	return servers, describeUnavailable(display, gaps), nil
 }
 
 // insertNamed puts srv among servers in the place order names it, so the harness lists the
@@ -2016,15 +2021,22 @@ func insertNamed(servers []mcp.Server, srv mcp.Server, order []string) []mcp.Ser
 
 // requireMCPServers is the playbook's strictness: any server it names that this turn cannot
 // have is an error. The assistant's turn runs without them, so it never fails here.
-func requireMCPServers(j job, unavailable []BriefUnavailableMCPServer) error {
+//
+// The error is a PersonFacingError: the person who asked reads its message as it is, and the
+// operator's log reads the technical reasons. app is the deployment's display name.
+func requireMCPServers(j job, app string, unavailable []mcpUnavailable) error {
 	if j.onHost || len(unavailable) == 0 {
 		return nil
 	}
-	errs := make([]error, 0, len(unavailable))
+	messages := make([]string, 0, len(unavailable))
+	details := make([]string, 0, len(unavailable))
 	for _, u := range unavailable {
-		errs = append(errs, fmt.Errorf("the MCP server %q is unavailable: %s", u.Name, u.Reason))
+		if m := u.Gap.message(app, u.Name); !slices.Contains(messages, m) {
+			messages = append(messages, m)
+		}
+		details = append(details, fmt.Sprintf("the MCP server %q is unavailable: %s", u.Name, u.Gap.reason(app)))
 	}
-	return errors.Join(errs...)
+	return &PersonFacingError{Message: strings.Join(messages, "\n"), Detail: strings.Join(details, "\n")}
 }
 
 // logUnavailableMCP records the servers a turn runs without. The agent tells the person; the
@@ -2320,11 +2332,15 @@ func userSecretRefsOrEmpty(login string, refs []spec.SecretRef) []spec.SecretRef
 // is enabled and its fallback switch is on. A row they turned off is not replaced by the
 // global one. Separated from the read so it can be asserted without a database.
 //
-// A name that does not resolve is returned as unavailable, with a reason written for the
-// agent to pass on. Only a config that does not parse is an error.
-func resolveMCPServers(owner string, names []string, rows []mcp.Server) ([]mcp.Server, []BriefUnavailableMCPServer, error) {
+// A name that does not resolve is returned as unavailable, with the kind of gap it is; the
+// caller words it (mcpGap.reason, mcpGap.message). Only a config that does not parse is an
+// error.
+func resolveMCPServers(owner string, names []string, rows []mcp.Server) ([]mcp.Server, []mcpUnavailable, error) {
 	personal := map[string]mcp.Server{}
 	global := map[string]mcp.Server{}
+	// someoneHas is a name that exists only as people's own connections. A turn with no
+	// person cannot use any of them, but the fix is an account, not a new server.
+	someoneHas := map[string]bool{}
 	for _, r := range rows {
 		switch {
 		case r.Owner == "":
@@ -2334,14 +2350,19 @@ func resolveMCPServers(owner string, names []string, rows []mcp.Server) ([]mcp.S
 				continue
 			}
 			personal[r.Name] = r
+		default:
+			someoneHas[r.Name] = true
 		}
 	}
 	out := make([]mcp.Server, 0, len(names))
-	var unavailable []BriefUnavailableMCPServer
+	var unavailable []mcpUnavailable
 	for _, name := range names {
-		srv, reason := pickMCPServer(owner, name, personal, global)
-		if reason != "" {
-			unavailable = append(unavailable, BriefUnavailableMCPServer{Name: name, Reason: reason})
+		srv, gap := pickMCPServer(owner, name, personal, global)
+		if gap == mcpNoAccount && !someoneHas[name] {
+			gap = mcpUnregistered
+		}
+		if gap != mcpAvailable {
+			unavailable = append(unavailable, mcpUnavailable{Name: name, Gap: gap})
 			continue
 		}
 		if _, err := mcp.ParseConfig(srv.Config); err != nil {
@@ -2352,49 +2373,142 @@ func resolveMCPServers(owner string, names []string, rows []mcp.Server) ([]mcp.S
 	return out, unavailable, nil
 }
 
-// The reasons a named server is unavailable, as the agent is told them. They are written to
-// be repeated to the person, so they say what that person can do about it.
+// mcpUnavailable is one named server a turn cannot have, before it is worded.
+type mcpUnavailable struct {
+	Name string
+	Gap  mcpGap
+}
+
+// mcpGap is why a named server is unavailable.
+type mcpGap int
+
 const (
-	mcpReasonUnregistered = "no MCP server by this name is registered on this Podium; an operator would have to add it"
-	mcpReasonNotConnected = "the person in this conversation has not connected it, and there is no shared one " +
-		"they can use; they can connect their own under MCP servers in Podium"
-	mcpReasonOff       = "it is registered but turned off"
-	mcpReasonPersonOff = "the person in this conversation turned their own connection to it off"
-	mcpReasonSignIn    = "the person in this conversation started connecting it but never finished signing in; " +
-		"they can sign in under MCP servers in Podium"
+	mcpAvailable mcpGap = iota
+	// mcpUnregistered: no row of that name at all.
+	mcpUnregistered
+	// mcpNoAccount: nobody in the deployment is behind the turn, and the server exists only
+	// as people's own connections.
+	mcpNoAccount
+	// mcpNotConnected: the person has none of their own and no shared one stands in.
+	mcpNotConnected
+	// mcpSharedOff: the shared row is turned off.
+	mcpSharedOff
+	// mcpPersonOff: the person turned their own connection off.
+	mcpPersonOff
+	// mcpSignIn: the person started an OAuth sign-in and never finished it.
+	mcpSignIn
+	// mcpNoLinearApp: a run as the app needs the Linear app, which is not connected.
+	mcpNoLinearApp
+	// mcpLinearAppUnstored: the Linear app's token could not be handed to the task.
+	mcpLinearAppUnstored
 )
 
-// pickMCPServer chooses one name, or says why nothing qualifies.
-func pickMCPServer(owner, name string, personal, global map[string]mcp.Server) (mcp.Server, string) {
+// reason is the gap as the agent and the operator's log are told it. app is the
+// deployment's display name (displayNameFor).
+func (g mcpGap) reason(app string) string {
+	switch g {
+	case mcpUnregistered:
+		return fmt.Sprintf("no MCP server by this name is registered on this %s; an operator would have to add it", app)
+	case mcpNoAccount:
+		return fmt.Sprintf("nobody with %[1]s %[2]s account is behind this turn, and this server exists only as "+
+			"people's own connections; the person would need %[1]s %[2]s account with it connected", article(app), app)
+	case mcpNotConnected:
+		return fmt.Sprintf("the person in this conversation has not connected it, and there is no shared one "+
+			"they can use; they can connect their own under MCP servers in %s", app)
+	case mcpSharedOff:
+		return "it is registered but turned off"
+	case mcpPersonOff:
+		return "the person in this conversation turned their own connection to it off"
+	case mcpSignIn:
+		return fmt.Sprintf("the person in this conversation started connecting it but never finished signing in; "+
+			"they can sign in under MCP servers in %s", app)
+	case mcpNoLinearApp:
+		return fmt.Sprintf("this run acts as %s, which reaches Linear as the %s Linear app, and that app is not "+
+			"connected to %s or Linear revoked it; an admin can connect it under Organization settings → Connections",
+			app, app, app)
+	case mcpLinearAppUnstored:
+		return fmt.Sprintf("this run acts as %s, and the %s Linear app's token could not be handed to it; "+
+			"an operator should check the conductor's logs", app, app)
+	}
+	return ""
+}
+
+// message is the gap as the person who asked reads it, word for word: plain words, no
+// links, and the one thing they can do. server is the server's name in the registry, which
+// has no other label for it.
+func (g mcpGap) message(app, server string) string {
+	switch g {
+	case mcpNoAccount:
+		return fmt.Sprintf("You need %s %s account with %s connected to do this. Sign in to %s, connect %s, then ask again.",
+			article(app), app, server, app, server)
+	case mcpNotConnected:
+		return fmt.Sprintf("You haven't connected %s yet. Connect it in %s, then ask again.", server, app)
+	case mcpSignIn:
+		return fmt.Sprintf("Your %s connection in %s isn't finished. Finish connecting it, then ask again.", server, app)
+	case mcpPersonOff:
+		return fmt.Sprintf("Your %s connection in %s is turned off. Turn it on, then ask again.", server, app)
+	case mcpSharedOff:
+		return fmt.Sprintf("%s is turned off in %s right now. Ask an admin to turn it back on.", server, app)
+	case mcpNoLinearApp, mcpLinearAppUnstored:
+		return fmt.Sprintf("%s can't reach %s right now. Ask an admin to check its connection.", app, server)
+	}
+	return fmt.Sprintf("%s isn't set up in %s yet. Ask an admin to add it.", server, app)
+}
+
+// article is "an" before a name that starts with a vowel and "a" otherwise. It reads the
+// letter, not the sound, which is right for nearly every product name.
+func article(name string) string {
+	if name != "" && strings.ContainsRune("AEIOUaeiou", rune(name[0])) {
+		return "an"
+	}
+	return "a"
+}
+
+// describeUnavailable words each gap for the brief and the log.
+func describeUnavailable(app string, gaps []mcpUnavailable) []BriefUnavailableMCPServer {
+	if len(gaps) == 0 {
+		return nil
+	}
+	out := make([]BriefUnavailableMCPServer, 0, len(gaps))
+	for _, u := range gaps {
+		out = append(out, BriefUnavailableMCPServer{Name: u.Name, Reason: u.Gap.reason(app)})
+	}
+	return out
+}
+
+// pickMCPServer chooses one name, or says why nothing qualifies. A turn with no person is
+// told mcpNoAccount for a name with no shared row; resolveMCPServers makes that
+// mcpUnregistered when nobody has one either.
+func pickMCPServer(owner, name string, personal, global map[string]mcp.Server) (mcp.Server, mcpGap) {
 	if owner == "" {
 		srv, ok := global[name]
 		switch {
 		case !ok:
-			return mcp.Server{}, mcpReasonUnregistered
+			return mcp.Server{}, mcpNoAccount
 		case !srv.Enabled:
-			return mcp.Server{}, mcpReasonOff
+			return mcp.Server{}, mcpSharedOff
 		}
-		return srv, ""
+		return srv, mcpAvailable
 	}
 	if srv, ok := personal[name]; ok {
 		switch {
 		case !srv.Enabled:
-			return mcp.Server{}, mcpReasonPersonOff
+			return mcp.Server{}, mcpPersonOff
 		case srv.Kind() == mcp.AuthOAuth && srv.TokenSecretVersion == 0:
 			// A sign-in that never completed has nothing to present. Handing the harness a
 			// server it cannot authenticate to fails the turn on its config instead.
-			return mcp.Server{}, mcpReasonSignIn
+			return mcp.Server{}, mcpSignIn
 		}
-		return srv, ""
+		return srv, mcpAvailable
 	}
 	srv, ok := global[name]
 	switch {
 	case !ok || !srv.Fallback:
-		return mcp.Server{}, mcpReasonNotConnected
+		return mcp.Server{}, mcpNotConnected
 	case !srv.Enabled:
-		return mcp.Server{}, mcpReasonOff
+		return mcp.Server{}, mcpSharedOff
 	}
-	return srv, ""
+	return srv, mcpAvailable
 }
 
 // skills is the library one turn resolves its names against: the directories under

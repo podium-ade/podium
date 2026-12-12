@@ -59,6 +59,7 @@ import { ConductorDown } from "./ConductorDown";
 import { BrandTile } from "./BrandIcon";
 import { useViewer } from "../../lib/identity";
 import { canManageInfra } from "../../lib/rbac";
+import { useBrand } from "../../lib/brand";
 
 /**
  * McpPanel is the MCP server registry: the tools this bot can reach that are not built into
@@ -1438,6 +1439,7 @@ function ConnectForm({
   onBack: () => void;
   onDone: (name: string, signInError?: string) => void | Promise<void>;
 }) {
+  const brand = useBrand();
   const uid = useId();
   const [name, setName] = useState(preset?.name ?? "");
   const [url, setUrl] = useState(preset?.url ?? "");
@@ -1622,7 +1624,7 @@ function ConnectForm({
           </section>
 
           <fieldset className="m-0 grid gap-2 border-0 p-0">
-            <legend className="mb-3 p-0 text-base font-bold">How Podium signs in</legend>
+            <legend className="mb-3 p-0 text-base font-bold">How {brand} signs in</legend>
             {options.map((o) => {
               const on = auth === o.id;
               return (
@@ -1789,7 +1791,7 @@ function TokenDialog({
             {server.tokenSet ? "Replace" : "Add"} {server.name}&apos;s token
           </DialogTitle>
           <DialogDescription className="text-base text-soft">
-            It is stored as the Podium secret <code className="font-mono">{server.tokenSecret}</code>{" "}
+            It is stored as the secret <code className="font-mono">{server.tokenSecret}</code>{" "}
             and reaches a turn as <code className="font-mono">{server.tokenEnv}</code>. Nothing
             reads it back, not this screen, not the conductor. A sign-in ends up in exactly
             the same place; pasting a token replaces one.

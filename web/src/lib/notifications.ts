@@ -2,6 +2,7 @@ import type { Chat, Notification, ProviderSettings } from "../gen/podium/agent/v
 import type { ChatSeen } from "./chatSeen";
 import { PROVIDERS } from "./agents";
 import { keyRefused, oauthExpired } from "./providerCredential";
+import { brandName } from "./brand";
 
 /** How many resolved alerts this browser keeps. Open ones are never dropped to make room. */
 export const RESOLVED_KEEP = 50;
@@ -176,9 +177,12 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
 }
 
 /** questionTitle names the ticket a question is about: "ENG-12 · Export is slow". */
-export function questionTitle(n: Pick<Notification, "linearIdentifier" | "linearTitle" | "chatTitle">): string {
+export function questionTitle(
+  n: Pick<Notification, "linearIdentifier" | "linearTitle" | "chatTitle">,
+  brand: string = brandName(),
+): string {
   const ticket = [n.linearIdentifier, n.linearTitle].filter(Boolean).join(" · ");
-  return `Podium asks you about ${ticket || `“${n.chatTitle || "a ticket"}”`}`;
+  return `${brand} asks you about ${ticket || `“${n.chatTitle || "a ticket"}”`}`;
 }
 
 /**

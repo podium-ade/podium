@@ -259,3 +259,11 @@ func fetchRecords(t *testing.T, url string) []fakesource.Record {
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 	return body.Records
 }
+
+// What the service tells people calls the product by the deployment's display name.
+func TestTheServiceCallsTheProductByItsDisplayName(t *testing.T) {
+	ctx := context.Background()
+	assert.Equal(t, "Acme AI", (&AgentService{brand: func(context.Context) string { return " Acme AI " }}).appName(ctx))
+	assert.Equal(t, "Podium", (&AgentService{brand: func(context.Context) string { return "" }}).appName(ctx))
+	assert.Equal(t, "Podium", (&AgentService{}).appName(ctx))
+}

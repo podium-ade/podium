@@ -1003,6 +1003,21 @@ func TestARefusalAtTheTopOfAChannelIsToldInTheChannel(t *testing.T) {
 		"Podium by its own name when Slack does not say what the app is called")
 }
 
+// When Slack will not say what the app is called, a renamed deployment is called by its own name.
+func TestARefusalFallsBackToTheDeploymentsName(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("conversations.replies", `{"ok":true,"has_more":false,"messages":[`+
+		`{"type":"message","ts":"100.5","user":"UOUTSIDER","text":"<@UBOT> do this"}]}`)
+	s := testSource(t, f)
+	s.brand = func(context.Context) string { return "Acme AI" }
+
+	require.NoError(t, s.React(t.Context(), Ref("C1", "100.5", "100.5"), conductor.ReactionRefused))
+
+	note := f.form(t, "chat.postEphemeral", 0)
+	assert.Equal(t, refusedText("Acme AI"), note.Get("text"))
+	assert.NotContains(t, note.Get("text"), "Podium")
+}
+
 // When the note cannot be sent — the message cannot be read back, or Slack will not deliver
 // it — the 🚫 on the message says it instead, so a refusal is never silence.
 func TestARefusalThatCannotBeToldPrivatelyIsANoEntrySign(t *testing.T) {

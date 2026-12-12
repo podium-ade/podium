@@ -723,11 +723,12 @@ export const HarnessVersion = "2.3.2";
 /**
  * NotInstalledText is what a turn says when the harness is not installed where it runs — a
  * HOST turn on a machine nobody installed it on, since the image always has it. It says what
- * is wrong in plain words and what fixes it, for the person to pass to whoever runs Podium.
+ * is wrong in plain words and what fixes it, for the person to pass to an admin. It names no
+ * product, so it reads right on a renamed deployment.
  */
 export const NotInstalledText =
   `I couldn't start: the program that runs me (${Binary}) isn't installed on the machine ` +
-  `running Podium's conductor. Whoever runs Podium can install it with ` +
+  `running the conductor. An admin can install it with ` +
   `\`npm install -g @opencode/cli@${HarnessVersion}\`; nothing needs restarting. Then ask me again.`;
 
 /**
@@ -741,8 +742,8 @@ export const HarnessMajor = 2;
 /** wrongVersionText is what a turn says when the harness on PATH is the wrong opencode. */
 export function wrongVersionText(found: string): string {
   return (
-    `I couldn't start: the machine running Podium's conductor has ${Binary} ${found}, and I need ` +
-    `${HarnessVersion}. Whoever runs Podium can replace it with ` +
+    `I couldn't start: the machine running the conductor has ${Binary} ${found}, and I need ` +
+    `${HarnessVersion}. An admin can replace it with ` +
     `\`npm uninstall -g opencode-ai && npm install -g @opencode/cli@${HarnessVersion}\`; ` +
     `nothing needs restarting. Then ask me again.`
   );
@@ -787,13 +788,13 @@ export function notStartedText(err: NodeJS.ErrnoException): string {
   if (err.code === "EACCES") {
     return (
       `I couldn't start: the program that runs me (${Binary}) is installed but can't be run ` +
-      `on the machine running Podium's conductor (permission denied). Whoever runs Podium ` +
-      `should check how it was installed. Then ask me again.`
+      `on the machine running the conductor (permission denied). An admin should check ` +
+      `how it was installed. Then ask me again.`
     );
   }
   return (
     `I couldn't start: the program that runs me (${Binary}) failed to launch on the machine ` +
-    `running Podium's conductor (${err.message}). Whoever runs Podium can look into it; then ask me again.`
+    `running the conductor (${err.message}). An admin can look into it; then ask me again.`
   );
 }
 

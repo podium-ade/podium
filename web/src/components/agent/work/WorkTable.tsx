@@ -34,6 +34,7 @@ import {
   storeView,
   storedView,
 } from "./workView";
+import { useBrand } from "../../../lib/brand";
 
 /** ALL is a Select's "every one", which a Select cannot hold as "". */
 const ALL = "*";
@@ -82,6 +83,7 @@ const workKey = (f: WorkFilters, size: number, cursor: string) => [
  * remembers the last one chosen for a visit whose URL names none.
  */
 export function WorkTable() {
+  const brand = useBrand();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [remembered, setRemembered] = useState<View>(storedView);
@@ -157,7 +159,7 @@ export function WorkTable() {
             type="single"
             value={state || "any"}
             onValueChange={(v) => v && setState(v === "any" ? "" : (v as StateFilter))}
-            aria-label="Podium's state"
+            aria-label={`${brand}'s state`}
           >
             <ToggleGroupItem value="any" className={ITEM}>Any state</ToggleGroupItem>
             <ToggleGroupItem value="working" className={ITEM}>Working</ToggleGroupItem>
@@ -289,6 +291,7 @@ function WorkTableBody({
   nextCursor: string;
   onOpen: (chatId: string) => void;
 }) {
+  const brand = useBrand();
   return (
     <>
       {pending ? <TableSkeleton rows={6} cols={6} /> : null}
@@ -303,8 +306,8 @@ function WorkTableBody({
               : all
                 ? "An issue appears here once an assistant works on it in a connected issue tracker."
                 : !linear
-                  ? "An issue is yours here once you are assigned it, created it, asked Podium about it, or were @mentioned in it."
-                  : "An issue is yours here once you are assigned it, created it, asked Podium about it, or were @mentioned in it in Linear. Delegate an issue to the Podium app or @mention it in a comment; your Linear account has to be linked to Podium."
+                  ? "An issue is yours here once you are assigned it, created it, asked the assistant about it, or were @mentioned in it."
+                  : `An issue is yours here once you are assigned it, created it, asked the assistant about it, or were @mentioned in it in Linear. Delegate an issue to the ${brand} app or @mention it in a comment; your Linear account has to be linked to ${brand}.`
           }
         />
       ) : null}
@@ -328,7 +331,7 @@ function WorkTableBody({
             <TableRow className="hover:bg-transparent">
               <TableHead>Issue</TableHead>
               <TableHead>Team</TableHead>
-              <TableHead>Podium</TableHead>
+              <TableHead>{brand}</TableHead>
               <TableHead>Last activity</TableHead>
               <TableHead className="text-right">Spend</TableHead>
               <TableHead />

@@ -409,7 +409,7 @@ func TestARoutineWhoseOwnerLeftPausesInsteadOfRunning(t *testing.T) {
 	newScheduler(t, st, runner, now).Tick(context.Background())
 	assert.Empty(t, runner.runs)
 	assert.False(t, st.routines["rtn_digest"].Enabled)
-	assert.Contains(t, st.routines["rtn_digest"].PausedReason, "no longer a Podium member")
+	assert.Contains(t, st.routines["rtn_digest"].PausedReason, "no longer has an account")
 }
 
 func TestRunNowStartsAManualRunAndRefusesABusyChat(t *testing.T) {
@@ -497,7 +497,7 @@ func TestAutoPauseTellsTheOwner(t *testing.T) {
 	newScheduler(t, st, runner, now).Tick(context.Background())
 	assert.False(t, st.routines[r.ID].Enabled)
 	require.Len(t, st.notices, 1)
-	assert.Contains(t, st.notices[0], "no longer a Podium member")
+	assert.Contains(t, st.notices[0], "no longer has an account")
 }
 
 // A routine that starts a playbook right away is handed to the conductor, not to its chat, and

@@ -83,6 +83,9 @@ type Options struct {
 	// TaskURL renders a link to a Podium task page for a human. It is the fallback when an
 	// attachment cannot be uploaded into the conversation.
 	TaskURL func(taskID string) string
+	// Brand is what this deployment is called right now, empty when it was never renamed.
+	// Optional: what the source writes in Linear says "Podium" without it.
+	Brand func(ctx context.Context) string
 	// Session is how the source tells an assignment from a follow-up.
 	Session SessionLookup
 	// Cursor persists the poll watermark.
@@ -106,6 +109,7 @@ type Source struct {
 	interval time.Duration
 	playbook func() string
 	taskURL  func(string) string
+	brand    func(context.Context) string
 	session  SessionLookup
 	cursor   CursorStore
 	now      func() time.Time
@@ -202,6 +206,7 @@ func New(opts Options) (*Source, error) {
 		interval: opts.PollInterval,
 		playbook: opts.Playbook,
 		taskURL:  taskURL,
+		brand:    opts.Brand,
 		session:  opts.Session,
 		cursor:   opts.Cursor,
 		now:      now,
@@ -536,7 +541,7 @@ func (s *Source) Post(ctx context.Context, ref string, out conductor.Outbound) (
 	}
 	body := out.Text
 	if out.Type == conductor.OutFinal || out.Type == conductor.OutFailure {
-		body = withFooter(body, out.TaskID)
+		body = withFooter(s.appName(ctx), body, out.TaskID)
 	}
 	id, err := s.client.AddComment(ctx, issueID, body)
 	if err != nil {
@@ -773,13 +778,13 @@ func (s *Source) Attach(ctx context.Context, ref string, file conductor.Attachme
 	if file.Size > MaxUploadBytes {
 		s.logger.InfoContext(ctx, "an attachment is larger than linear takes; linking to the task instead",
 			"name", file.Name, "size_bytes", file.Size)
-		return s.appendToFinal(ctx, ref, s.fallbackLine(file.Name, taskID))
+		return s.appendToFinal(ctx, ref, s.fallbackLine(ctx, file.Name, taskID))
 	}
 	link, err := s.uploadFile(ctx, file)
 	if err != nil {
 		s.logger.WarnContext(ctx, "uploading an attachment to linear failed; linking to the task instead",
 			"name", file.Name, "error", err)
-		return s.appendToFinal(ctx, ref, s.fallbackLine(file.Name, taskID))
+		return s.appendToFinal(ctx, ref, s.fallbackLine(ctx, file.Name, taskID))
 	}
 	return s.appendToFinal(ctx, ref, link)
 }
@@ -826,14 +831,26 @@ func (s *Source) uploadFile(ctx context.Context, file conductor.Attachment) (str
 }
 
 // fallbackLine is what a comment says about a file that could not be uploaded.
-func (s *Source) fallbackLine(name, taskID string) string {
+func (s *Source) fallbackLine(ctx context.Context, name, taskID string) string {
+	app := s.appName(ctx)
 	url := s.taskURL(taskID)
 	if url == "" {
-		return fmt.Sprintf("`%s` could not be attached here. It is an artifact of Podium task `%s`.",
-			name, taskID)
+		return fmt.Sprintf("`%s` could not be attached here. It is an artifact of %s task `%s`.",
+			name, app, taskID)
 	}
-	return fmt.Sprintf("`%s` could not be attached here: [see it on the Podium task](%s) "+
-		"(you have to be signed in to Podium).", name, url)
+	return fmt.Sprintf("`%s` could not be attached here: [see it on the %s task](%s) "+
+		"(you have to be signed in to %s).", name, app, url, app)
+}
+
+// appName is what this deployment is called now: its display name, or "Podium" when it was
+// never renamed. It is what everything the source writes in Linear calls the product.
+func (s *Source) appName(ctx context.Context) string {
+	if s.brand != nil {
+		if name := strings.TrimSpace(s.brand(ctx)); name != "" {
+			return name
+		}
+	}
+	return houseName
 }
 
 // appendToFinal adds a line to the comment the final was posted as. With no final comment —
@@ -950,14 +967,14 @@ func SourceKey(issueID string) string { return Kind + ":" + issueID }
 // conversations it was a conversation's own key, and chats from then are still keyed by it.
 func SessionKey(sessionID string) string { return Kind + ":session:" + sessionID }
 
-// withFooter adds the one line that says which Podium task said this. It is the thread a
-// human pulls when they want the logs, and it is the only thing this source adds to text
-// that came out of a task.
-func withFooter(text, taskID string) string {
+// withFooter adds the one line that says which task said this. It is the thread a human
+// pulls when they want the logs, and it is the only thing this source adds to text that came
+// out of a task. app is the deployment's display name.
+func withFooter(app, text, taskID string) string {
 	if taskID == "" {
 		return text
 	}
-	return strings.TrimRight(text, "\n") + "\n\n_Podium task " + taskID + "_"
+	return strings.TrimRight(text, "\n") + "\n\n_" + taskLinkLabel(app) + " " + taskID + "_"
 }
 
 // isImage reports whether a file should be embedded rather than linked.

@@ -219,7 +219,7 @@ describe("WorkTable", () => {
     listWorkItems.mockResolvedValue({ items: [], nextCursor: "", teams: [], providers: ["linear"] });
     mount("/agent/issues", person(RoleMember));
     expect(await screen.findByText("No issues of yours yet.")).toBeInTheDocument();
-    expect(screen.getByText(/assigned it, created it, asked Podium about it, or were @mentioned in it/)).toBeInTheDocument();
+    expect(screen.getByText(/assigned it, created it, asked the assistant about it, or were @mentioned in it/)).toBeInTheDocument();
   });
 });
 

@@ -16,6 +16,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import type { Secret } from "../../gen/podium/v1/secret_pb";
 import { errorMessage, secrets } from "../../lib/client";
+import { useBrand } from "../../lib/brand";
 
 /**
  * Delete is the one irreversible action on this screen, and the damage lands somewhere else:
@@ -32,6 +33,7 @@ export function DeleteSecretDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const brand = useBrand();
   const qc = useQueryClient();
   const toast = useToast();
   const [typed, setTyped] = useState("");
@@ -57,7 +59,7 @@ export function DeleteSecretDialog({
           </DialogTitle>
           <DialogDescription className="text-base text-soft">
             Version {secret.version} and every earlier one go with it. There is no read API, so
-            no copy of this value exists anywhere in Podium to restore from.
+            no copy of this value exists anywhere in {brand} to restore from.
           </DialogDescription>
         </DialogHeader>
 

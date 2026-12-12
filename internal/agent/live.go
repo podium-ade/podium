@@ -88,6 +88,7 @@ func (l *liveConnections) build(cfg config.Config) (*agentslack.Source, *ghrevie
 		slack, err = agentslack.New(agentslack.Options{
 			AppToken: cfg.SlackAppToken,
 			BotToken: cfg.SlackBotToken,
+			Brand:    l.brand,
 			Logger:   l.logger,
 			TeamIDs:  cfg.SlackTeamIDs,
 		})
@@ -471,6 +472,7 @@ func (l *liveConnections) buildLinear(
 			Logger:   l.logger,
 			Metrics:  l.linearMetrics,
 			TaskURL:  taskURL(cfg),
+			Brand:    l.brand,
 			Session:  l.linearSession,
 			Cursor:   l.linearCursor,
 		})
@@ -524,6 +526,7 @@ func (l *liveConnections) newLinearApp(
 		AppName:        saved.AppUserName,
 		Playbook:       playbook,
 		TaskURL:        taskURL(cfg),
+		Brand:          l.brand,
 		Revoked:        saved.RevokedAt != nil,
 		OnRevoked:      l.linearRevoked(cfg.LinearClientID),
 		Stop:           l.stopLinearTurn,
@@ -532,6 +535,15 @@ func (l *liveConnections) newLinearApp(
 		Metrics:        l.linearMetrics,
 		Logger:         l.logger,
 	})
+}
+
+// brand is what this deployment is called now, empty when it was never renamed or before the
+// conductor exists. The sources are built before it, so it is asked when they write.
+func (l *liveConnections) brand(ctx context.Context) string {
+	if l.conductor == nil {
+		return ""
+	}
+	return l.conductor.DeploymentName(ctx)
 }
 
 // stopLinearTurn is Stop pressed in a Linear agent session: the conductor cancels what that
