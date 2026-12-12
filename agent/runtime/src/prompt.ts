@@ -4,6 +4,7 @@
 
 import { ArtifactsDir, ChatTitleName } from "./artifacts.js";
 import { onHost, type LinearTicket, type SlackThread, type SourceKind, type TurnBrief } from "./brief.js";
+import { ForPersonHeading } from "./delegate.js";
 import { WorkspaceDir, artifactsUnder, workspaceOf } from "./repos.js";
 import { TitleServer, TitleTool, titleByTool } from "./title.js";
 
@@ -314,6 +315,11 @@ How to do it well:
   found. It is not a way to wait: a task runs for minutes or hours, every check costs you a
   turn, and a turn spent watching is a turn you no longer have. Ending the turn loses nothing,
   because the answer is delivered without you.
+- **When the task cannot start for something only the person can fix,** \`podium_delegate\`
+  fails with a result that begins "${ForPersonHeading}" The message under that line is
+  written for the person. Post it unchanged, word for word, as your whole reply: add nothing
+  before or after it, do not explain it, rephrase it, translate it or add a link, and do not
+  delegate again or try another way.
 - One task per piece of work. If you need two things done, delegate twice; do not fold two
   unrelated jobs into one instruction.
 - A task this conversation already started may still be running after you stop. If the

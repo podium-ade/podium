@@ -39,6 +39,7 @@ import {
 } from "../lib/sandboxProviders";
 import { Snapshots } from "./SnapshotsPage";
 import { cn } from "@/lib/utils";
+import { useBrand } from "../lib/brand";
 
 type Tab = {
   id: string;
@@ -67,7 +68,7 @@ const TABS: Tab[] = [
     id: "snapshots",
     label: "Snapshots",
     icon: HardDrive,
-    lead: "The workspace each conversation picks up from. Podium keeps one per conversation and restores it wherever the next task runs.",
+    lead: "The workspace each conversation picks up from. One is kept per conversation and restored wherever the next task runs.",
     show: () => true,
     render: () => <Snapshots />,
   },
@@ -106,6 +107,7 @@ export function SandboxesPage() {
  * key is rotated in one place.
  */
 export function SandboxProviders() {
+  const brand = useBrand();
   const viewer = useViewer();
   const manage = canManageInfra(viewer);
   // The default is the conductor's: with none there are no turns to place, only tasks that
@@ -210,7 +212,7 @@ export function SandboxProviders() {
                 </Alert>
               ) : null}
               {unknownDefault ? (
-                <Alert variant="warn" title={`The default is ${current}, which Podium does not know`}>
+                <Alert variant="warn" title={`The default is ${current}, which ${brand} does not know`}>
                   Turns with no Runs on of their own wait in the queue. Choose another.
                 </Alert>
               ) : null}

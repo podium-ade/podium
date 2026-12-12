@@ -22,6 +22,7 @@ import { Label } from "./ui/label";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { useViewer } from "../lib/identity";
 import { canManageInfra } from "../lib/rbac";
+import { useBrand } from "../lib/brand";
 
 /** The TTLs an operator actually wants. A token is redeemed minutes after it is minted. */
 const TTLS: { value: string; label: string; seconds: number }[] = [
@@ -47,6 +48,7 @@ function parseLabels(raw: string): string[] {
  * a line appended under a form the operator might navigate away from.
  */
 export function EnrollPanel({ server = window.location.origin }: { server?: string }) {
+  const brand = useBrand();
   const viewer = useViewer();
   const [open, setOpen] = useState(false);
   const [labels, setLabels] = useState("");
@@ -95,7 +97,7 @@ export function EnrollPanel({ server = window.location.origin }: { server?: stri
             <DialogHeader>
               <DialogTitle>Run this on the new machine</DialogTitle>
               <DialogDescription>
-                The token below is Podium&apos;s own and it enrolls exactly one machine. Here is
+                The token below is {brand}&apos;s own and it enrolls exactly one machine. Here is
                 everything that machine needs.
               </DialogDescription>
             </DialogHeader>
@@ -148,7 +150,7 @@ export function EnrollPanel({ server = window.location.origin }: { server?: stri
                     a reusable, pre-approved Tailscale auth key tagged{" "}
                     <span className="font-mono">tag:podium-node</span>. That key is a Tailscale
                     credential and gets the daemon onto your tailnet; the enrollment token above
-                    is Podium&apos;s and tells Podium which node this is. You need both, and
+                    is {brand}&apos;s and tells {brand} which node this is. You need both, and
                     neither substitutes for the other.
                   </p>
                 ) : (

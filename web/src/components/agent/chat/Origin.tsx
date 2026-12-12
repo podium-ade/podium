@@ -6,6 +6,7 @@ import slack from "../../../assets/marks/slack.svg";
 import { googlePicture } from "../../../lib/avatar";
 import { surfaceName } from "../../../lib/surfaces";
 import { cn } from "../../../lib/utils";
+import { useBrand } from "../../../lib/brand";
 
 const MARKS: Record<string, string> = { github, linear, slack };
 
@@ -21,10 +22,11 @@ const TILES = new Set(["linear"]);
  * mark, or a globe for the web chat. With a url it is a link to the message there.
  */
 export function OriginMark({ via, url, className }: { via?: string; url?: string; className?: string }) {
+  const brand = useBrand();
   if (!via || via === "bot") return null;
   const src = MARKS[via];
   const tile = TILES.has(via);
-  const label = url ? `Open in ${surfaceName(via)}` : `Said in ${surfaceName(via)}`;
+  const label = url ? `Open in ${surfaceName(via, brand)}` : `Said in ${surfaceName(via, brand)}`;
   const mark = src ? (
     <img src={src} alt="" className={tile ? "size-full" : "size-3.5"} />
   ) : (

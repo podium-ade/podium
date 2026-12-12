@@ -6,12 +6,14 @@ import { PageFrame } from "../components/PageHeader";
 import { useNotificationList } from "../hooks/useNotifications";
 import { useViewer } from "../lib/identity";
 import { readNotifications, writeNotifications } from "../lib/notifications";
+import { useBrand } from "../lib/brand";
 
 /**
  * NotificationsPage is the same inbox the bell opens, on its own route.
  * Opening it marks the open rows read. The bell count is the unread ones.
  */
 export function NotificationsPage() {
+  const brand = useBrand();
   const viewer = useViewer();
   const rows = useNotificationList();
 
@@ -41,7 +43,7 @@ export function NotificationsPage() {
     <PageFrame title="Notifications">
       <p className="max-w-2xl text-sm leading-relaxed text-muted">
         Alerts need a person. Standard notices are informational. System errors are failures of
-        Podium itself. This browser keeps the history.
+        {brand} itself. This browser keeps the history.
       </p>
       <NotificationInbox rows={rows} />
     </PageFrame>

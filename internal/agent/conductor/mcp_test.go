@@ -95,31 +95,102 @@ func TestAnUnknownOrDisabledServerIsUnavailable(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "wiki", got[0].Name)
-	assert.Equal(t, []BriefUnavailableMCPServer{
-		{Name: "linear", Reason: mcpReasonOff},
-		{Name: "notion", Reason: mcpReasonUnregistered},
+	assert.Equal(t, []mcpUnavailable{
+		{Name: "linear", Gap: mcpSharedOff},
+		{Name: "notion", Gap: mcpUnregistered},
 	}, unavailable)
 }
 
 // A playbook that names a server this turn cannot have fails; the assistant runs without it.
+// The failure is written for the person, and the operator's log keeps the technical reasons.
 func TestAPlaybookIsStrictAboutItsServersAndTheAssistantIsNot(t *testing.T) {
-	unavailable := []BriefUnavailableMCPServer{
-		{Name: "gmail", Reason: mcpReasonNotConnected},
-		{Name: "notion", Reason: mcpReasonUnregistered},
+	unavailable := []mcpUnavailable{
+		{Name: "gmail", Gap: mcpNotConnected},
+		{Name: "notion", Gap: mcpUnregistered},
 	}
 
-	err := requireMCPServers(playbookJob(profiles.Playbook{Name: "coder"}), unavailable)
+	err := requireMCPServers(playbookJob(profiles.Playbook{Name: "coder"}), "Acme AI", unavailable)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `the MCP server "gmail" is unavailable`)
-	assert.Contains(t, err.Error(), `the MCP server "notion" is unavailable`)
+	var pfe *PersonFacingError
+	require.ErrorAs(t, err, &pfe)
+	assert.ErrorIs(t, err, ErrDelegationFailed, "a delegation it stops failed before it started")
+	assert.Equal(t, "You haven't connected gmail yet. Connect it in Acme AI, then ask again.\n"+
+		"notion isn't set up in Acme AI yet. Ask an admin to add it.", err.Error())
+	assert.Contains(t, pfe.Detail, `the MCP server "gmail" is unavailable`)
+	assert.Contains(t, pfe.Detail, `the MCP server "notion" is unavailable`)
+	assert.Equal(t, pfe.Detail, pfe.LogValue().String(), "a log line records the technical reasons")
 
-	assert.NoError(t, requireMCPServers(assistantJob(profiles.Assistant{}), unavailable))
-	assert.NoError(t, requireMCPServers(playbookJob(profiles.Playbook{Name: "coder"}), nil))
+	assert.NoError(t, requireMCPServers(assistantJob(profiles.Assistant{}), "Acme AI", unavailable))
+	assert.NoError(t, requireMCPServers(playbookJob(profiles.Playbook{Name: "coder"}), "Acme AI", nil))
+}
+
+// Each way a named server can be missing, from the registry's rows: a turn with nobody in the
+// deployment behind it, a member, and a member's own connection in each state.
+func TestWhyAServerIsUnavailable(t *testing.T) {
+	shared := func(enabled, fallback bool) mcp.Server {
+		s := registered("wiki", enabled, 1)
+		s.Fallback = fallback
+		return s
+	}
+	own := func(owner string, enabled bool, version int32, kind string) mcp.Server {
+		s := registered("wiki", enabled, version)
+		s.Owner, s.AuthKind = owner, kind
+		return s
+	}
+	for _, tc := range []struct {
+		name  string
+		owner string
+		rows  []mcp.Server
+		want  mcpGap
+	}{
+		{"nobody behind the turn, only personal connections", "", []mcp.Server{own("ada@acme.com", true, 1, mcp.AuthToken)}, mcpNoAccount},
+		{"nobody behind the turn, no rows", "", nil, mcpUnregistered},
+		{"nobody behind the turn, shared off", "", []mcp.Server{shared(false, true)}, mcpSharedOff},
+		{"a member with none", "bo@acme.com", nil, mcpNotConnected},
+		{"a member with none, shared not offered", "bo@acme.com", []mcp.Server{shared(true, false)}, mcpNotConnected},
+		{"a member with somebody else's only", "bo@acme.com", []mcp.Server{own("ada@acme.com", true, 1, mcp.AuthToken)}, mcpNotConnected},
+		{"a member's own, turned off", "ada@acme.com", []mcp.Server{own("ada@acme.com", false, 1, mcp.AuthToken)}, mcpPersonOff},
+		{"a member's own, sign-in unfinished", "ada@acme.com", []mcp.Server{own("ada@acme.com", true, 0, mcp.AuthOAuth)}, mcpSignIn},
+		{"a member falls back to a shared one that is off", "bo@acme.com", []mcp.Server{shared(false, true)}, mcpSharedOff},
+	} {
+		got, unavailable, err := resolveMCPServers(tc.owner, []string{"wiki"}, tc.rows)
+		require.NoError(t, err, tc.name)
+		assert.Empty(t, got, tc.name)
+		assert.Equal(t, []mcpUnavailable{{Name: "wiki", Gap: tc.want}}, unavailable, tc.name)
+	}
+}
+
+// What the person reads, for each gap: the deployment's display name, the server's name,
+// and the one thing to do.
+func TestWhatThePersonIsToldAboutAMissingServer(t *testing.T) {
+	for gap, want := range map[mcpGap]string{
+		mcpNoAccount:    "You need an Acme AI account with wiki connected to do this. Sign in to Acme AI, connect wiki, then ask again.",
+		mcpNotConnected: "You haven't connected wiki yet. Connect it in Acme AI, then ask again.",
+		mcpSignIn:       "Your wiki connection in Acme AI isn't finished. Finish connecting it, then ask again.",
+		mcpPersonOff:    "Your wiki connection in Acme AI is turned off. Turn it on, then ask again.",
+		mcpSharedOff:    "wiki is turned off in Acme AI right now. Ask an admin to turn it back on.",
+		mcpUnregistered: "wiki isn't set up in Acme AI yet. Ask an admin to add it.",
+	} {
+		assert.Equal(t, want, gap.message("Acme AI", "wiki"))
+	}
+	assert.Equal(t, "You need a Podium account with wiki connected to do this. Sign in to Podium, connect wiki, then ask again.",
+		mcpNoAccount.message("Podium", "wiki"))
+}
+
+// A deployment with its own display name is never called Podium in what a person reads.
+func TestMissingServerWordsUseTheDisplayName(t *testing.T) {
+	app := displayNameFor("", branding{Deployment: "Acme AI"})
+	for gap := mcpUnregistered; gap <= mcpLinearAppUnstored; gap++ {
+		m := gap.message(app, "wiki")
+		assert.NotContains(t, m, "Podium", m)
+		assert.NotContains(t, m, "http", "no links: %s", m)
+		assert.NotContains(t, gap.reason(app), "Podium", gap.reason(app))
+	}
 }
 
 // The brief carries the unavailable servers, so the runtime can name them in the prompt.
 func TestUnavailableServersReachTheBrief(t *testing.T) {
-	p := BriefPlaybook{UnavailableMCPServers: []BriefUnavailableMCPServer{{Name: "gmail", Reason: mcpReasonNotConnected}}}
+	p := BriefPlaybook{UnavailableMCPServers: []BriefUnavailableMCPServer{{Name: "gmail", Reason: mcpNotConnected.reason("Podium")}}}
 	raw, err := json.Marshal(p)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"unavailable_mcp_servers":[{"name":"gmail","reason":`)
