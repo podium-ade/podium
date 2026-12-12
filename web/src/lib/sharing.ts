@@ -1,4 +1,5 @@
 import type { Chat } from "../gen/podium/agent/v1/agent_pb";
+import { brandName } from "./brand";
 
 /**
  * Phase 5 of docs/agent.md: a chat is shared the way a document is. The
@@ -30,18 +31,18 @@ export function roleLabel(role: string): string {
  * generalAccessLabel names a general-access mode. Every mode needs a Podium sign-in: "link"
  * is not public, it lets in anybody signed in who also holds the link.
  */
-export function generalAccessLabel(access: string): string {
-  if (access === "members") return "Everyone in Podium";
-  if (access === "link") return "Anyone in Podium with the link";
+export function generalAccessLabel(access: string, brand: string = brandName()): string {
+  if (access === "members") return `Everyone in ${brand}`;
+  if (access === "link") return `Anyone in ${brand} with the link`;
   return "Restricted";
 }
 
 /** generalAccessHint says what a mode means, under its picker. */
-export function generalAccessHint(access: string, role: string): string {
+export function generalAccessHint(access: string, role: string, brand: string = brandName()): string {
   const what = role === "editor" ? "can edit" : "can view";
-  if (access === "members") return `Everyone signed in to Podium ${what}. It shows up under Workspace for them.`;
+  if (access === "members") return `Everyone signed in to ${brand} ${what}. It shows up under Workspace for them.`;
   if (access === "link")
-    return `Anyone signed in to Podium who has the link ${what}. It isn't listed anywhere, and the link alone doesn't let in someone who isn't signed in.`;
+    return `Anyone signed in to ${brand} who has the link ${what}. It isn't listed anywhere, and the link alone doesn't let in someone who isn't signed in.`;
   return "Only the people above can open this chat.";
 }
 

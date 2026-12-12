@@ -126,7 +126,10 @@ type SecretStore interface {
 // AgentServiceOptions is what the handlers need. Everything but Store and Secrets is
 // optional; without Secrets the settings RPCs answer FailedPrecondition rather than panic.
 type AgentServiceOptions struct {
-	Store   *store.Store
+	Store *store.Store
+	// Brand is what this deployment is called right now, empty when it was never renamed.
+	// Optional: what the service tells people says "Podium" without it.
+	Brand   func(ctx context.Context) string
 	Secrets SecretStore
 	// Model is the model reported by GetSettings when no profile is loaded. The profile's
 	// own model wins when there is one, because it is what a turn will actually run.
@@ -279,6 +282,7 @@ type AgentService struct {
 	canceller  ChatTurnCanceller
 	auditor    ChatAuditor
 	logger     *slog.Logger
+	brand      func(context.Context) string
 
 	// connMu guards running and slack, which Connections swaps when a saved Slack pair or
 	// GitHub App is applied. Read them through runningConfig and slackDirectory.
@@ -322,6 +326,17 @@ type AgentService struct {
 
 	// keys is keyhealth.go's: who to tell when a stored key stops working.
 	keys keyHealth
+}
+
+// appName is what this deployment is called now: its display name, or "Podium" when it was
+// never renamed.
+func (s *AgentService) appName(ctx context.Context) string {
+	if s.brand != nil {
+		if name := strings.TrimSpace(s.brand(ctx)); name != "" {
+			return name
+		}
+	}
+	return "Podium"
 }
 
 // NewAgentService returns the handlers.
@@ -411,6 +426,7 @@ func NewAgentService(opts AgentServiceOptions) *AgentService {
 		linearIssues:       opts.LinearIssues,
 		workSources:        opts.WorkSources,
 		logger:             opts.Logger,
+		brand:              opts.Brand,
 	}
 }
 

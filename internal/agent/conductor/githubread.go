@@ -125,7 +125,7 @@ func (c *Conductor) commentOnPull(ctx context.Context, token, repo string, args 
 	}
 	app := c.githubApp()
 	if app == nil {
-		return "", errors.New("GitHub is not connected to Podium (Settings → Connections)")
+		return "", errors.New("GitHub is not connected (Settings → Connections)")
 	}
 	tok, err := app.Token(ctx, owner, []string{name})
 	if err != nil {
@@ -225,7 +225,7 @@ func (c *Conductor) githubReaderFor(ctx context.Context, token, repo string) (gi
 	}
 	app := c.githubApp()
 	if app == nil {
-		return githubReader{}, errors.New("GitHub is not connected to Podium (Settings → Connections), so there is nothing to read with")
+		return githubReader{}, errors.New("GitHub is not connected (Settings → Connections), so there is nothing to read with")
 	}
 	// A system routine reads as the App. Anybody else reads as themselves; the identity
 	// policy's github_read "person_then_app" lets the App, read-only and one repository at a
@@ -318,7 +318,7 @@ func (c *Conductor) listRepositories(ctx context.Context, token string, args map
 	}
 	app := c.githubApp()
 	if app == nil {
-		return "", errors.New("GitHub is not connected to Podium (Settings → Connections), so there is nothing to read with")
+		return "", errors.New("GitHub is not connected (Settings → Connections), so there is nothing to read with")
 	}
 	var repos []github.Repo
 	fallback := c.identityPolicy(ctx).GitHubRead == store.IdentityPersonThenApp

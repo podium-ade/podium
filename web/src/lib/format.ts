@@ -200,7 +200,7 @@ export function taskOutcome(task: Task): string {
         ? `The node running this task (${task.nodeId}) went away before it finished. ` +
             "Nothing about the task itself failed" +
             (reason ? `: ${reason}.` : ".") +
-            " Re-running it is your call; set retry_on_node_loss to have Podium do it."
+            " Re-running it is your call; set retry_on_node_loss to have it re-run automatically."
         : "The node running this task went away before it finished. Nothing about the task itself failed.";
     case TaskStatus.FAILED:
       if (reason === "oom") {

@@ -62,7 +62,7 @@ const (
 // ErrNoSuchMember is sharing with a login that has never signed in to Podium. A share is
 // only ever with a Podium person: an email nobody has used would be a grant to whoever
 // signs in with it later, decided by nobody.
-var ErrNoSuchMember = errors.New("that person has not signed in to Podium")
+var ErrNoSuchMember = errors.New("that person has not signed in yet")
 
 // ErrInvalidAccess is a role or general-access value the schema does not have.
 var ErrInvalidAccess = errors.New("invalid access")
