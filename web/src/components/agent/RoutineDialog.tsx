@@ -1268,7 +1268,7 @@ export function RoutineDialog({
                     icon={GitMerge}
                     title="Start from “Fix merge conflicts”"
                     onClick={useConflictTemplate}
-                    detail="Runs on each pull request by people in Podium that conflicts with its base once it is opened or pushed to after the routine is made, in its chat, and merges the base in. Three at once."
+                    detail={`Runs on each pull request by people in ${brand} that conflicts with its base once it is opened or pushed to after the routine is made, in its chat, and merges the base in. Three at once.`}
                   />
                 ) : null}
               </div>

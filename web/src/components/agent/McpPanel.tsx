@@ -59,6 +59,7 @@ import { ConductorDown } from "./ConductorDown";
 import { BrandTile } from "./BrandIcon";
 import { useViewer } from "../../lib/identity";
 import { canManageInfra } from "../../lib/rbac";
+import { useBrand } from "../../lib/brand";
 
 /**
  * McpPanel is the MCP server registry: the tools this bot can reach that are not built into
@@ -1438,6 +1439,7 @@ function ConnectForm({
   onBack: () => void;
   onDone: (name: string, signInError?: string) => void | Promise<void>;
 }) {
+  const brand = useBrand();
   const uid = useId();
   const [name, setName] = useState(preset?.name ?? "");
   const [url, setUrl] = useState(preset?.url ?? "");
@@ -1622,7 +1624,7 @@ function ConnectForm({
           </section>
 
           <fieldset className="m-0 grid gap-2 border-0 p-0">
-            <legend className="mb-3 p-0 text-base font-bold">How Podium signs in</legend>
+            <legend className="mb-3 p-0 text-base font-bold">How {brand} signs in</legend>
             {options.map((o) => {
               const on = auth === o.id;
               return (

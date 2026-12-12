@@ -88,6 +88,7 @@ func (l *liveConnections) build(cfg config.Config) (*agentslack.Source, *ghrevie
 		slack, err = agentslack.New(agentslack.Options{
 			AppToken: cfg.SlackAppToken,
 			BotToken: cfg.SlackBotToken,
+			Brand:    l.brand,
 			Logger:   l.logger,
 			TeamIDs:  cfg.SlackTeamIDs,
 		})

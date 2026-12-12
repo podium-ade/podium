@@ -180,7 +180,7 @@ async function main(): Promise<number> {
   if (!secretFromEnv(keyEnv)) {
     const why =
       `${keyEnv} is not set, and this turn runs on ${brief.provider.id}, which needs it. It ` +
-      `reaches this container only as a Podium secret with target: env, which the conductor ` +
+      `reaches this container only as a secret with target: env, which the conductor ` +
       `attaches from the backend the playbook runs on.`;
     warn(why);
     summary.code = ExitHarnessError;
