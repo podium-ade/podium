@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -73,15 +73,11 @@ function SelectContent({
         )}
         {...props}
       >
-        <SelectPrimitive.ScrollUpButton className="flex h-6 shrink-0 items-center justify-center text-muted">
-          <ChevronUp className="size-3.5" />
-        </SelectPrimitive.ScrollUpButton>
+        {/* No scroll buttons: Radix mounts each one only while there is more to scroll that way,
+            so the list jumped by their height as it scrolled. The viewport scrolls natively. */}
         <SelectPrimitive.Viewport className="min-h-0 flex-1 overflow-y-auto p-1">
           {children}
         </SelectPrimitive.Viewport>
-        <SelectPrimitive.ScrollDownButton className="flex h-6 shrink-0 items-center justify-center text-muted">
-          <ChevronDown className="size-3.5" />
-        </SelectPrimitive.ScrollDownButton>
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );

@@ -131,6 +131,15 @@ func TestARunsDividerSaysWhichGitHubEventStartedIt(t *testing.T) {
 	assert.Equal(t, "GitHub: all checks finished, 2 of 5 failed on acme/api#42", eventDivider([]store.RoutineEvent{checksFailed}))
 	assert.Equal(t, "GitHub: all checks finished on acme/api@main", eventDivider([]store.RoutineEvent{checksDone}))
 
+	conflicted := storedEvent(t, store.GitHubConflictEvent, map[string]any{"source": "github", "data": map[string]any{
+		"repo": "acme/api", "number": 42, "base_branch": "main",
+	}})
+	assert.Equal(t, "GitHub: acme/api#42 has conflicts with main", eventDivider([]store.RoutineEvent{conflicted}))
+	noBase := storedEvent(t, store.GitHubConflictEvent, map[string]any{"source": "github", "data": map[string]any{
+		"repo": "acme/api", "number": 42,
+	}})
+	assert.Equal(t, "GitHub: acme/api#42 has conflicts", eventDivider([]store.RoutineEvent{noBase}))
+
 	b := BriefEvents([]store.RoutineEvent{failed})
 	require.Len(t, b, 1)
 	assert.Equal(t, "workflow run failed", b[0].Label)

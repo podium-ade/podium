@@ -11,15 +11,16 @@ import (
 // Reaction is the three states a source can show on the message that started a turn.
 type Reaction string
 
-// The reactions. Slack maps them onto eyes / white_check_mark / x.
+// The reactions. Slack shows them as its agent session's status, or, in a workspace without
+// sessions, as ⏳ / ✅ / ❌ on the message.
 const (
 	ReactionWorking  Reaction = "working"
 	ReactionDone     Reaction = "done"
 	ReactionFailed   Reaction = "failed"
 	ReactionAwaiting Reaction = "awaiting"
 	// ReactionRefused is "I heard you, and I will not act on it": somebody who is not in
-	// Podium asked for something. Slack shows 🚫, GitHub a confused reaction. Nothing runs,
-	// so no other reaction follows it.
+	// Podium asked for something. Slack tells them privately (🚫 when it cannot), GitHub
+	// shows a confused reaction. Nothing runs, so no other reaction follows it.
 	ReactionRefused Reaction = "refused"
 )
 

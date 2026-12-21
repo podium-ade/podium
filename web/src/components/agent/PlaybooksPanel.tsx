@@ -503,6 +503,7 @@ function draftToProto(draft: PlaybookDraft): PlaybookDefinition {
     docker: draft.docker,
     browser: draft.browser,
     desktop: draft.desktop,
+    personalAccounts: draft.personalAccounts,
     skills: draft.skills,
     mcpServers: draft.mcpServers,
     env: draft.env,

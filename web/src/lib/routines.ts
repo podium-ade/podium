@@ -25,6 +25,7 @@ export function draftOf(r: Routine): Partial<RoutineDraft> {
     chatMode: r.chatMode,
     playbook: r.playbook,
     githubFilters: r.githubFilters,
+    parallelRuns: r.parallelRuns,
   };
 }
 
@@ -107,6 +108,9 @@ export function checkTeamKey(v: string): string | undefined {
  */
 export const COMMAND_EVENT = "pull_request.command";
 
+/** CONFLICT_EVENT is a pull request that has merge conflicts with its base branch. */
+export const CONFLICT_EVENT = "pull_request.conflicted";
+
 /** COMMAND_RE is one command word, without its slash: what the server accepts. */
 const COMMAND_RE = /^[a-z0-9][a-z0-9_-]{0,38}$/;
 
@@ -172,6 +176,13 @@ export const GITHUB_EVENTS: { event: string; label: string; short?: string; grou
     label: "Review submitted",
     short: "A review submitted",
     group: "Pull requests",
+  },
+  {
+    event: CONFLICT_EVENT,
+    label: "Pull request has conflicts",
+    short: "Has conflicts",
+    group: "Pull requests",
+    hint: "Looked for when its base branch moves or it gets new commits, once per head commit. Only pull requests opened or pushed to after the routine was made count.",
   },
   {
     event: COMMAND_EVENT,
@@ -329,6 +340,40 @@ export const CI_FIXER_ON_GITHUB: Pick<RoutineDraft, "name" | "instruction" | "no
     "Record every commit you handled and the attempts per pull request in the state. Finish idle when every event was already handled.",
   ].join("\n"),
   notes: CI_FIXER.notes,
+};
+
+/** CONFLICT_FIXER_PLAYBOOK is the playbook the "Fix merge conflicts" template starts, when the profile has it. */
+export const CONFLICT_FIXER_PLAYBOOK = "conflict-fixer";
+
+/**
+ * CONFLICT_FIXER_ON_GITHUB is the "Fix merge conflicts" template: each run is one pull request that
+ * conflicts with its base, in that pull request's chat, and starts the conflict-fixer playbook right
+ * away, several pull requests at once. Only pull requests opened or pushed to after the routine was
+ * made count (the server's rule for this event), so a repository with hundreds open keeps the ones
+ * being worked on mergeable and leaves the rest alone.
+ */
+export const CONFLICT_FIXER_ON_GITHUB: Pick<RoutineDraft, "name" | "instruction" | "notes" | "events"> & {
+  skipDrafts: boolean;
+  podiumPeopleOnly: boolean;
+  parallelRuns: number;
+} = {
+  name: "Fix merge conflicts",
+  events: [CONFLICT_EVENT],
+  instruction: [
+    "The event in this run is a pull request that has merge conflicts with its base branch.",
+    "",
+    "1. Skip it if the pull request's head is no longer the commit in the event — somebody pushed since.",
+    "2. Merge the base branch into the pull request's branch. Never rebase or force-push: other people may have the branch checked out.",
+    "3. Resolve each conflict so that both sides' changes survive. Where they cannot both stand, stop: push nothing, and say which files and why, so the author decides.",
+    "4. Build and run the tests that cover the files you touched. If they fail because of the merge, fix that; if they failed before it, say so and leave them.",
+    "5. Push one merge commit to the pull request's branch.",
+  ].join("\n"),
+  notes: "- Never resolve a conflict by dropping one side's change.\n- Leave a pull request alone when its author said not to merge into it.",
+  skipDrafts: true,
+  // The playbook builds and tests the pull request's code with a token that can push: only pull
+  // requests by people in Podium, never a stranger's (docs/security.md).
+  podiumPeopleOnly: true,
+  parallelRuns: 3,
 };
 
 /**

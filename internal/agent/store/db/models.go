@@ -306,6 +306,7 @@ type Routine struct {
 	ChatMode             string
 	Playbook             string
 	GithubFilters        []byte
+	ParallelRuns         int32
 }
 
 type RoutineEvent struct {

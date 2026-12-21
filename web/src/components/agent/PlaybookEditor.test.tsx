@@ -210,6 +210,20 @@ describe("PlaybookEditor", () => {
     expect(onSubmit.mock.calls[0][0].interactive).toBe(true);
   });
 
+  it("sends personalAccounts when the switch is on, and false by default", async () => {
+    mount();
+    await userEvent.type(screen.getByLabelText("Playbook name"), "deploy");
+    await userEvent.type(screen.getByLabelText("Image"), "ghcr.io/example/deploy:v1");
+    await userEvent.type(screen.getByLabelText("System prompt"), "Deploy it.");
+    await userEvent.type(screen.getByLabelText("Allowed tools"), "read");
+    await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
+    expect(onSubmit.mock.calls[0][0].personalAccounts).toBe(false);
+
+    await userEvent.click(screen.getByLabelText("Only the person's own accounts"));
+    await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
+    expect(onSubmit.mock.calls[1][0].personalAccounts).toBe(true);
+  });
+
   it("offers a playbook on pull requests by role, and never the review playbook", async () => {
     mount();
     await userEvent.type(screen.getByLabelText("Playbook name"), "fixer");

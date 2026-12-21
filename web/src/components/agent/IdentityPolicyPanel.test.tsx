@@ -4,12 +4,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { create } from "@bufbuild/protobuf";
 import { MemoryRouter } from "react-router";
-import { IdentityPolicySchema } from "../../gen/podium/agent/v1/agent_pb";
+import { IdentityPolicySchema, PlaybookDefinitionSchema } from "../../gen/podium/agent/v1/agent_pb";
 import { ToastHost } from "../Toast";
 import { IdentityPolicyPanel } from "./IdentityPolicyPanel";
 
 const getIdentityPolicy = vi.fn();
 const setIdentityPolicy = vi.fn();
+const getProfile = vi.fn();
 
 vi.mock("../../lib/client", async () => {
   const actual = await vi.importActual<typeof import("../../lib/client")>("../../lib/client");
@@ -18,6 +19,7 @@ vi.mock("../../lib/client", async () => {
     agent: {
       getIdentityPolicy: (...a: unknown[]) => getIdentityPolicy(...a),
       setIdentityPolicy: (...a: unknown[]) => setIdentityPolicy(...a),
+      getProfile: (...a: unknown[]) => getProfile(...a),
     },
   };
 });
@@ -48,6 +50,8 @@ function mount() {
 beforeEach(() => {
   getIdentityPolicy.mockReset();
   setIdentityPolicy.mockReset();
+  getProfile.mockReset();
+  getProfile.mockResolvedValue({ playbooks: [] });
   getIdentityPolicy.mockResolvedValue({ policy: create(IdentityPolicySchema, defaults) });
   setIdentityPolicy.mockImplementation(({ policy }) =>
     Promise.resolve({ policy: create(IdentityPolicySchema, { ...defaults, ...policy }) }),
@@ -55,6 +59,28 @@ beforeEach(() => {
 });
 
 describe("IdentityPolicyPanel", () => {
+  it("names the playbooks that use only the person's own accounts", async () => {
+    getProfile.mockResolvedValue({
+      playbooks: [
+        create(PlaybookDefinitionSchema, { name: "triage" }),
+        create(PlaybookDefinitionSchema, { name: "deploy", personalAccounts: true }),
+        create(PlaybookDefinitionSchema, { name: "deploy", personalAccounts: true, shadowed: true }),
+        create(PlaybookDefinitionSchema, { name: "billing", personalAccounts: true }),
+      ],
+    });
+    mount();
+    const note = await screen.findByTestId("identity-personal-playbooks");
+    expect(note).toHaveTextContent("2 playbooks use only the person's own Linear and GitHub, whatever these allow: billing, deploy.");
+    expect(screen.getByRole("link", { name: "deploy" })).toHaveAttribute("href", "/agent/playbooks/deploy");
+  });
+
+  it("says nothing of playbooks while none uses only personal accounts", async () => {
+    mount();
+    await screen.findByTestId("identity-linear");
+    await waitFor(() => expect(getProfile).toHaveBeenCalled());
+    expect(screen.queryByTestId("identity-personal-playbooks")).not.toBeInTheDocument();
+  });
+
   it("shows the policy and saves only a change", async () => {
     mount();
     expect(await screen.findByTestId("identity-linear")).toHaveTextContent("Theirs, else Podium");

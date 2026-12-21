@@ -30,7 +30,7 @@ func TestTheBotsOwnProfileLoads(t *testing.T) {
 	require.Equal(t, "podium", p.Name)
 	require.Equal(t, "Podium", p.DisplayName)
 	require.NotEmpty(t, p.SystemPrompt, "the profile prompt must be read from prompts/profile.md")
-	require.Equal(t, []string{"general", "podium"}, p.PlaybookNames())
+	require.Equal(t, []string{"conflict-fixer", "general", "podium"}, p.PlaybookNames())
 
 	// The file may still name a default_playbook; Select does not fall back to it.
 	// A mention with no /playbook and no channel claim is refused rather than running
@@ -111,6 +111,27 @@ func TestThePodiumPlaybookCanRunTheStackAndLookAtIt(t *testing.T) {
 
 	require.False(t, dogfood.Linear, "this profile takes no tickets")
 	require.False(t, dogfood.GitHub, "this profile does not review pull requests")
+}
+
+// The playbook the "Fix merge conflicts" routine starts on each pull request that conflicts with
+// its base. It pushes, so it holds the GitHub token; it builds and tests this repository, so it
+// runs the -dev image; and it runs nothing that needs a privileged node, so it may run on any.
+func TestTheConflictFixerPushesWithoutAPrivilegedNode(t *testing.T) {
+	p, err := profiles.Load(".")
+	require.NoError(t, err)
+
+	fixer := p.Playbooks["conflict-fixer"]
+	require.Equal(t, "podium-agent-runtime-dev:dev", fixer.Image, "building and testing a merge needs -dev's toolchain")
+	require.NotEmpty(t, fixer.SystemPrompt, "the prompt must be read from prompts/conflict-fixer.md")
+	require.False(t, fixer.Docker, "a merge is checked without a nested daemon")
+	require.False(t, fixer.Browser)
+	require.Empty(t, fixer.Labels, "it runs on any node")
+	require.Empty(t, fixer.Secrets)
+	require.True(t, fixer.UsesGitHubAccount(), "it pushes the merge commit")
+	require.Equal(t, []profiles.Repo{{
+		Name: "podium", URL: "https://github.com/podium-ade/podium", DefaultBranch: "main",
+	}}, fixer.Repos)
+	require.False(t, fixer.GitHub, "it reviews nothing")
 }
 
 // TestEverySkillAPlaybookNamesResolves is the link that has to fail CI rather than a turn.

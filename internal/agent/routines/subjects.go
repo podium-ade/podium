@@ -15,10 +15,17 @@ package routines
 // wait for the ticks after it. A subject whose conversation is busy — a turn is running or
 // waiting there — is passed over for the next one that is not: its events wait for the
 // conversation, as a second prompt in it would.
+//
+// A routine that starts a playbook right away keeps no state, so it may run in up to
+// ParallelRuns conversations at once (store.Routine.RunsAtOnce): a tick starts as many of the
+// subjects that waited longest as it has room for, passing over a conversation one of its runs
+// is still in as well as a busy one. Its task outlives the turn that started it, so the
+// conversation does not read busy while the task works; the run does, until the task ends.
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/podium-ade/podium/internal/agent/store"
@@ -59,12 +66,15 @@ func (s *Scheduler) perSubject(r store.Routine) bool {
 // fireSubjects runs the subject of r's waiting events that has waited longest and whose
 // conversation is free, or leaves them all waiting.
 func (s *Scheduler) fireSubjects(ctx context.Context, r store.Routine, now time.Time) {
-	if running, err := s.subjects.RunningRoutineRun(ctx, r.ID); err == nil {
-		s.logger.DebugContext(ctx, "a routine's Linear events wait: a run of it is going",
-			"routine_id", r.ID, "run_id", running.ID)
-		return
-	} else if !errors.Is(err, store.ErrNotFound) {
+	running, err := s.subjects.RunningRoutineRunKeys(ctx, r.ID)
+	if err != nil {
 		s.logger.WarnContext(ctx, "asking whether a routine has a run going failed", "routine_id", r.ID, "error", err)
+		return
+	}
+	room := r.RunsAtOnce() - len(running)
+	if room <= 0 {
+		s.logger.DebugContext(ctx, "a routine's events wait: as many runs of it as may go at once are going",
+			"routine_id", r.ID, "running", len(running))
 		return
 	}
 	subjects, err := s.subjects.PendingRoutineSubjects(ctx, r.ID)
@@ -72,12 +82,18 @@ func (s *Scheduler) fireSubjects(ctx context.Context, r store.Routine, now time.
 		s.logger.WarnContext(ctx, "listing what a routine's Linear events are about failed", "routine_id", r.ID, "error", err)
 		return
 	}
+	started := 0
 	for _, sub := range subjects {
 		if ctx.Err() != nil {
 			return
 		}
+		key := store.ConversationKey(sub.Key)
+		if slices.Contains(running, key) {
+			// One run of the routine per conversation: its events wait for that run to end.
+			continue
+		}
 		var busy bool
-		if key := store.ConversationKey(sub.Key); key != "" {
+		if key != "" {
 			busy, err = s.keyBusy(ctx, key)
 		} else {
 			// Events about a cycle, a label, a push to a branch or nothing in particular run
@@ -92,12 +108,20 @@ func (s *Scheduler) fireSubjects(ctx context.Context, r store.Routine, now time.
 		if busy {
 			continue
 		}
-		if _, err := s.startEventRun(ctx, r, now, &sub); err != nil && !errors.Is(err, errClaimed) {
+		// Each run is its own row, unique by routine, time and trigger: runs started in one
+		// tick are told apart by a microsecond each.
+		at := now.Add(time.Duration(started) * time.Microsecond)
+		if _, err := s.startEventRun(ctx, r, at, &sub); err != nil && !errors.Is(err, errClaimed) {
 			s.logger.InfoContext(ctx, "a routine's events did not run", "routine_id", r.ID,
 				"subject", sub.Key, "reason", err)
 		}
-		// One run of the routine at a time, whether or not this one started.
-		return
+		// Whether or not this one started, it counts against the room: a run that failed to
+		// start must not let the tick try every subject in turn.
+		started++
+		running = append(running, key)
+		if started >= room {
+			return
+		}
 	}
 }
 

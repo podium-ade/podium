@@ -321,7 +321,7 @@ func TestTheThinkingStatusIsClearedOnlyWhenNothingWasPosted(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
 
-		assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus", "assistant.threads.setStatus",
+		assert.Equal(t, []string{"agents.sessions.setStatus", "reactions.add", "assistant.threads.setStatus",
 			"chat.postMessage", "reactions.remove", "reactions.add"}, f.methods())
 		assert.Equal(t, "is thinking…", f.form(t, "assistant.threads.setStatus", 0).Get("status"))
 		assert.Equal(t, "100.1", f.form(t, "assistant.threads.setStatus", 0).Get("thread_ts"))
@@ -334,7 +334,7 @@ func TestTheThinkingStatusIsClearedOnlyWhenNothingWasPosted(t *testing.T) {
 		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionWorking))
 		require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionDone))
 
-		assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus", "assistant.threads.setStatus",
+		assert.Equal(t, []string{"agents.sessions.setStatus", "reactions.add", "assistant.threads.setStatus",
 			"reactions.remove", "reactions.add", "assistant.threads.setStatus"}, f.methods(),
 			"sessions are asked once; the status is cleared after the outcome is showing")
 		assert.Empty(t, f.form(t, "assistant.threads.setStatus", 1).Get("status"))
@@ -351,7 +351,7 @@ func TestARefusedStatusIsNotAskedAgain(t *testing.T) {
 	require.NoError(t, s.React(t.Context(), stepsRef, conductor.ReactionWorking))
 	require.NoError(t, s.React(t.Context(), Ref("C1", "300.1", "300.1"), conductor.ReactionWorking))
 
-	assert.Equal(t, []string{"reactions.add", "agents.sessions.setStatus", "assistant.threads.setStatus",
+	assert.Equal(t, []string{"agents.sessions.setStatus", "reactions.add", "assistant.threads.setStatus",
 		"reactions.add"}, f.methods())
 }
 

@@ -111,6 +111,9 @@ type SourceOptions struct {
 	// RoutinesWant is asked before a commit's checks are read from GitHub for routines on
 	// "all checks finished" (commit_checks.go). Nil reads every commit that finishes.
 	RoutinesWant RoutineWants
+	// ConflictSince is asked before a moved branch's pull requests are read from GitHub for
+	// routines on "has conflicts" (conflicts.go), and from when. Nil looks for no conflicts.
+	ConflictSince ConflictSince
 	// Serve, when set, serves the webhook handler on a listener the caller owns: the
 	// conductor's, which puts another app's webhooks on the same address when the two are
 	// configured alike. It blocks until ctx ends, like Run. Nil binds Listen here.
@@ -144,6 +147,13 @@ type Source struct {
 	checking     map[string]bool
 	checksWG     sync.WaitGroup
 	checksSettle time.Duration
+	// conflicting is the bases and pull requests being read for conflicts, keyed as
+	// conflictCheck.key, and whether another delivery about one came in meanwhile; the reads
+	// are counted in checksWG (conflicts.go).
+	conflicting    map[string]bool
+	conflictSince  ConflictSince
+	conflictSettle time.Duration
+	conflictRetry  time.Duration
 
 	slug      string
 	mentionRE *regexp.Regexp
@@ -206,25 +216,28 @@ func NewSource(opts SourceOptions) (*Source, error) {
 		taskURL = func(string) string { return "" }
 	}
 	return &Source{
-		client:        client,
-		logger:        logger,
-		events:        make(chan conductor.InboundEvent, eventBuffer),
-		listen:        opts.Listen,
-		serve:         opts.Serve,
-		webhookSecret: opts.WebhookSecret,
-		session:       opts.Session,
-		surfaces:      opts.Surfaces,
-		slack:         opts.Slack,
-		taskURL:       taskURL,
-		now:           now,
-		routines:      opts.Routines,
-		routinesWant:  opts.RoutinesWant,
-		checksSettle:  checksSettle,
-		seen:          map[string]time.Time{},
-		turns:         map[string]*turnState{},
-		threadBots:    map[int64]bool{},
-		roles:         map[string]knownRole{},
-		threadJoined:  map[int64]bool{},
+		client:         client,
+		logger:         logger,
+		events:         make(chan conductor.InboundEvent, eventBuffer),
+		listen:         opts.Listen,
+		serve:          opts.Serve,
+		webhookSecret:  opts.WebhookSecret,
+		session:        opts.Session,
+		surfaces:       opts.Surfaces,
+		slack:          opts.Slack,
+		taskURL:        taskURL,
+		now:            now,
+		routines:       opts.Routines,
+		routinesWant:   opts.RoutinesWant,
+		checksSettle:   checksSettle,
+		conflictSince:  opts.ConflictSince,
+		conflictSettle: conflictSettle,
+		conflictRetry:  conflictRetry,
+		seen:           map[string]time.Time{},
+		turns:          map[string]*turnState{},
+		threadBots:     map[int64]bool{},
+		roles:          map[string]knownRole{},
+		threadJoined:   map[int64]bool{},
 	}, nil
 }
 

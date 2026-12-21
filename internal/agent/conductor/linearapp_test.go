@@ -282,8 +282,13 @@ func TestATurnFromLinearRespectsLinearTurnedOff(t *testing.T) {
 
 func TestLinearAccessOf(t *testing.T) {
 	c := &Conductor{}
-	assert.Equal(t, fromLinear, c.linearAccessOf(t.Context(), "", nil, SourceLinear), "the default policy, from Linear")
-	assert.Equal(t, linearAccess{mode: store.IdentityPersonThenApp}, c.linearAccessOf(t.Context(), "ada@acme.com", nil, SourceChat))
+	assert.Equal(t, fromLinear, c.linearAccessOf(t.Context(), "", nil, SourceLinear, profiles.Playbook{}),
+		"the default policy, from Linear")
+	assert.Equal(t, linearAccess{mode: store.IdentityPersonThenApp},
+		c.linearAccessOf(t.Context(), "ada@acme.com", nil, SourceChat, profiles.Playbook{}))
+	assert.Equal(t, linearAccess{mode: store.IdentityPersonOnly},
+		c.linearAccessOf(t.Context(), "ada@acme.com", nil, SourceChat, profiles.Playbook{PersonalAccounts: true}),
+		"a playbook that requires personal accounts is theirs only, whatever the policy")
 }
 
 // "Theirs only" never stands the app in, from Linear or anywhere else.

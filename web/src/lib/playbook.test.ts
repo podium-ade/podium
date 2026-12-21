@@ -40,6 +40,7 @@ const draft: PlaybookDraft = {
   docker: false,
   browser: false,
   desktop: false,
+  personalAccounts: false,
   runsOn: "",
   sandbox: NO_OVERRIDES,
 };
@@ -128,6 +129,17 @@ env:
     const { doc, problems } = parsePlaybookYaml(text);
     expect(problems).toEqual([]);
     expect(docToDraft("reporter", doc!).github).toBe(true);
+  });
+
+  it("round-trips personal_accounts: true, and a definition's flag reaches the file", () => {
+    const text = draftToYaml({ ...draft, personalAccounts: true });
+    expect(text).toContain("personal_accounts: true");
+    const { doc } = parsePlaybookYaml(text);
+    expect(docToDraft("reporter", doc!).personalAccounts).toBe(true);
+    expect(draftToYaml(draft)).not.toContain("personal_accounts");
+
+    const def = create(PlaybookDefinitionSchema, { name: "deploy", systemPrompt: "x", personalAccounts: true });
+    expect(definitionToYaml(def)).toContain("personal_accounts: true");
   });
 
   it("round-trips desktop: true, and a definition's flag reaches the file", () => {

@@ -434,3 +434,99 @@ func TestAPullRequestsAuthorWhoIsAPodiumPersonIsMadeAnEditorOfItsConversation(t 
 	require.NoError(t, err)
 	assert.Equal(t, RoleEditor, role)
 }
+
+// The conflict check reads a repository's pull requests only when a routine asks for conflicts
+// there, back to when the first of them was made; a pull request with conflicts is given to each
+// routine made before it was last opened or pushed to.
+func TestAConflictGoesToTheRoutinesMadeBeforeThePullRequestWasTouched(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	want, since, err := s.GitHubConflictSince(ctx, "acme/api")
+	require.NoError(t, err)
+	assert.False(t, want, "no routine at all")
+	assert.True(t, since.IsZero())
+
+	d := githubDraft()
+	d.Events = []string{GitHubConflictEvent}
+	first, err := s.CreateSystemRoutine(ctx, "admin@acme.com", d)
+	require.NoError(t, err)
+	time.Sleep(10 * time.Millisecond)
+	second, err := s.CreateSystemRoutine(ctx, "admin@acme.com", d)
+	require.NoError(t, err)
+	require.True(t, first.CreatedAt.Before(second.CreatedAt))
+
+	want, since, err = s.GitHubConflictSince(ctx, "Acme/API")
+	require.NoError(t, err)
+	assert.True(t, want)
+	assert.True(t, since.Equal(first.CreatedAt), "back to the first of them: %v, %v", since, first.CreatedAt)
+	want, _, err = s.GitHubConflictSince(ctx, "initech/app")
+	require.NoError(t, err)
+	assert.False(t, want, "no routine there")
+
+	conflict := func(id string, touched time.Time) int {
+		t.Helper()
+		n, err := s.StoreGitHubRoutineEvents(ctx, GitHubDelivery{
+			DeliveryID: id, Events: []string{GitHubConflictEvent}, Repo: "acme/api",
+			Payload: []byte(`{"source":"github"}`), ReceivedAt: time.Now(),
+			Facts: GitHubEventFacts{Actor: "pat", Pull: true, Base: "main", Touched: touched},
+		})
+		require.NoError(t, err)
+		return n
+	}
+	between := first.CreatedAt.Add(second.CreatedAt.Sub(first.CreatedAt) / 2)
+	assert.Equal(t, 0, conflict("conflict:acme/api#1@a", first.CreatedAt.Add(-time.Hour)), "untouched since either was made")
+	assert.Equal(t, 0, conflict("conflict:acme/api#2@b", time.Time{}), "not known when it was touched")
+	assert.Equal(t, 1, conflict("conflict:acme/api#3@c", between), "only the routine made before it was pushed to")
+	assert.Equal(t, 2, conflict("conflict:acme/api#4@d", time.Now()), "both")
+}
+
+// A routine's runs at once are saved, edited and read back; each running run is in the
+// conversation its chat is.
+func TestARoutinesRunsAtOnceAndTheConversationsTheyAreIn(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	d := githubDraft()
+	d.Events, d.ChatMode, d.Playbook, d.ParallelRuns = []string{GitHubConflictEvent}, RoutineChatModeSubject, "conflict-fixer", 3
+	r, err := s.CreateSystemRoutine(ctx, "admin@acme.com", d)
+	require.NoError(t, err)
+	assert.Equal(t, 3, r.ParallelRuns)
+	assert.Equal(t, 3, r.RunsAtOnce())
+
+	d.ParallelRuns = 5
+	r, err = s.UpdateRoutine(ctx, r.ID, "admin@acme.com", d)
+	require.NoError(t, err)
+	assert.Equal(t, 5, r.ParallelRuns)
+	got, err := s.GetRoutine(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 5, got.ParallelRuns)
+
+	plain := githubDraft()
+	other, err := s.CreateSystemRoutine(ctx, "admin@acme.com", plain)
+	require.NoError(t, err)
+	assert.Equal(t, 1, other.ParallelRuns, "one at a time unless it says otherwise")
+
+	keys, err := s.RunningRoutineRunKeys(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Empty(t, keys)
+
+	key := "github:acme/api#42"
+	chat, _, err := s.EnsureConversation(ctx, key, "#42: Fix login")
+	require.NoError(t, err)
+	first, ok, err := s.ClaimRoutineRun(ctx, r.ID, time.Now(), RoutineTriggerEvent, RoutineRunRunning)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, s.SetRoutineRunChat(ctx, first.ID, chat.ID))
+	second, ok, err := s.ClaimRoutineRun(ctx, r.ID, time.Now().Add(time.Microsecond), RoutineTriggerEvent, RoutineRunRunning)
+	require.NoError(t, err)
+	require.True(t, ok, "a microsecond apart is another run")
+	keys, err = s.RunningRoutineRunKeys(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{key, ""}, keys, "the second is in no chat yet")
+
+	_, _, err = s.SettleRoutineRun(ctx, first.ID, RoutineRunDone, "", nil)
+	require.NoError(t, err)
+	keys, err = s.RunningRoutineRunKeys(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{""}, keys, "a settled run is no longer going")
+	_ = second
+}

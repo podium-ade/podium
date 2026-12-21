@@ -76,7 +76,7 @@ type SubjectStore interface {
 	NoteRoutineReader(ctx context.Context, sourceKey, chatID, login string) error
 	NotePullRequestAuthors(ctx context.Context, runID, chatID string) error
 	SetRoutineRunChat(ctx context.Context, runID, chatID string) error
-	RunningRoutineRun(ctx context.Context, routineID string) (store.RoutineRun, error)
+	RunningRoutineRunKeys(ctx context.Context, routineID string) ([]string, error)
 }
 
 // Runner starts a run in a routine's chat. The web chat implements it.

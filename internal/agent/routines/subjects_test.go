@@ -2,7 +2,6 @@ package routines
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"log/slog"
 	"sort"
@@ -117,15 +116,22 @@ func (f *fakeSubjects) SetRoutineRunChat(_ context.Context, run, chatID string) 
 	return nil
 }
 
-func (f *fakeSubjects) RunningRoutineRun(_ context.Context, routine string) (store.RoutineRun, error) {
+func (f *fakeSubjects) RunningRoutineRunKeys(_ context.Context, routine string) ([]string, error) {
 	f.ev.st.mu.Lock()
 	defer f.ev.st.mu.Unlock()
-	for _, run := range f.ev.st.runs {
+	keys := []string{}
+	for id, run := range f.ev.st.runs {
 		if run.RoutineID == routine && run.Status == store.RoutineRunRunning {
-			return run, nil
+			key := ""
+			for k, chat := range f.convs {
+				if chat == f.runChats[id] {
+					key = k
+				}
+			}
+			keys = append(keys, key)
 		}
 	}
-	return store.RoutineRun{}, fmt.Errorf("%w: a running run of routine %s", store.ErrNotFound, routine)
+	return keys, nil
 }
 
 func newSubjectScheduler(t *testing.T, sub *fakeSubjects, runner *fakeRunner, now time.Time) *Scheduler {
@@ -322,4 +328,70 @@ func TestAPullRequestsEventsRunInItsConversation(t *testing.T) {
 	require.Len(t, runner.runs, 2)
 	assert.False(t, runner.runs[1].Conversation, "a push to a branch is no pull request's: the routine's own chat")
 	assert.NotEmpty(t, st.routines[r.ID].ChatID, "opened for it")
+}
+
+// A routine that starts a playbook right away in each pull request's conversation may run in
+// several at once, up to its ParallelRuns: a tick starts the pull requests that waited longest,
+// as many as it has room for, one run per conversation, and the rest wait for a run to end.
+func TestAPlaybookRoutineRunsInSeveralPullRequestsAtOnce(t *testing.T) {
+	now := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC)
+	st, runner, playbooks := newFakeStore(), &fakeRunner{}, &fakePlaybooks{}
+	sub := newFakeSubjects(&fakeEvents{st: st})
+	r := perTicket()
+	r.Kind, r.Events, r.Teams = store.RoutineKindGitHub, []string{store.GitHubConflictEvent}, nil
+	r.Playbook, r.ParallelRuns = "conflict-fixer", 2
+	st.routines[r.ID] = r
+	sub.add(r.ID, "PullRequest:acme/api#42", now.Add(-4*time.Minute))
+	sub.add(r.ID, "PullRequest:acme/api#43", now.Add(-3*time.Minute))
+	sub.add(r.ID, "PullRequest:acme/api#44", now.Add(-2*time.Minute))
+	tick := func(at time.Time) {
+		t.Helper()
+		s, err := New(Options{Store: st, Events: sub.ev, Subjects: sub, Runner: runner, Playbooks: playbooks,
+			Now: func() time.Time { return at }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		require.NoError(t, err)
+		s.Tick(context.Background())
+	}
+	conversations := func() []string {
+		var out []string
+		for _, run := range playbooks.runs {
+			out = append(out, run.ConversationKey)
+		}
+		return out
+	}
+
+	tick(now)
+	assert.Empty(t, runner.runs, "no assistant's turn")
+	assert.Equal(t, []string{"github:acme/api#42", "github:acme/api#43"}, conversations(),
+		"two at once, the pull requests that waited longest")
+	assert.NotEqual(t, playbooks.runs[0].RunID, playbooks.runs[1].RunID)
+
+	// Another conflict on #42 while its run is going waits for that run, though there is room.
+	sub.add(r.ID, "PullRequest:acme/api#42", now.Add(10*time.Second))
+	tick(now.Add(15 * time.Second))
+	assert.Len(t, playbooks.runs, 2, "both runs are going: no room")
+
+	finish(st, playbooks.runs[1].RunID)
+	tick(now.Add(30 * time.Second))
+	assert.Equal(t, []string{"github:acme/api#42", "github:acme/api#43", "github:acme/api#44"}, conversations(),
+		"#42 still has a run going, so #44 takes the room #43 left")
+
+	finish(st, playbooks.runs[0].RunID)
+	tick(now.Add(45 * time.Second))
+	assert.Len(t, playbooks.runs, 4)
+	assert.Equal(t, "github:acme/api#42", playbooks.runs[3].ConversationKey, "its second conflict runs once the first run ended")
+}
+
+// Without a playbook, a routine runs one at a time whatever was saved: its runs share its state.
+func TestAnAssistantsRoutineRunsOneAtATimeWhateverWasSaved(t *testing.T) {
+	now := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC)
+	st, runner := newFakeStore(), &fakeRunner{}
+	sub := newFakeSubjects(&fakeEvents{st: st})
+	r := perTicket()
+	r.ParallelRuns = 5
+	st.routines[r.ID] = r
+	sub.add(r.ID, "Issue:a", now.Add(-2*time.Minute))
+	sub.add(r.ID, "Issue:b", now.Add(-time.Minute))
+
+	newSubjectScheduler(t, sub, runner, now).Tick(context.Background())
+	assert.Len(t, runner.runs, 1)
 }

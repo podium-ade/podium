@@ -9,8 +9,8 @@ package slack
 //   - the turn's own answer is left unsaid: it is about handing the work over ("I've started
 //     a task for this"), and the task's answer is the answer. A delegation that failed to
 //     start was never handed over, so what the turn says about that is said;
-//   - the turn's outcome (✅ or ❌) waits for the task's answer, so the question is not marked
-//     done while the work goes on;
+//   - the turn's outcome — the agent session ending, or ✅ or ❌ where there are no sessions —
+//     waits for the task's answer, so the question is not shown done while the work goes on;
 //   - the "Working on this in a … task" line is never said (Post).
 //
 // The web chat's copy of the thread keeps every one of these: the conductor still posts and

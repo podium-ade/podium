@@ -70,17 +70,17 @@ somebody speaks with no host runtime to answer, or the Linear poller finds a tic
                                               session the linear: true playbook
   ↓  UpsertSession                            by source key — one thread, one session, one playbook;
                                               a Linear session runs a /playbook for that turn alone
-  ↓  React ⏳                                 before any work starts. Linear moves an assigned or
+  ↓  React "working"                          before any work starts. Linear moves an assigned or
                                               delegated issue to started
   ↓  post "👀 working…"                       a polled issue's working comment, or a thought in an
-                                              agent session. Slack skips it: ⏳ is the ack
+                                              agent session. Slack skips it: its agent session (or ⏳) is the ack
   ↓  FetchTranscript                          the thread so far
   ↓  brief                                    base64 JSON on PODIUM_AGENT_TURN, capped at 96 KiB
   ↓  CreateTask                               image + brief + the playbook's secrets + the model key
   ↓  StreamTaskEvents                         relay every `message` event, exactly once; a Linear
                                               agent session is also shown the turn's tool calls
   ↓  GetTask                                  the terminal status decides what is said last
-  ↓  FinishTurn  +  React ✅ or ❌
+  ↓  FinishTurn  +  React "done" or "failed"
 ```
 
 Everything below the brief is the same code in both cases: one function builds every brief there
@@ -339,7 +339,7 @@ The rules that matter:
   when a turn's work went to a task and when the task answered. Slack uses it so a thread
   reads question → one steps message → one answer: the turn's steps message stays open for
   the task's steps, the turn's own words about handing over and the "Working on this in a …
-  task" line are not said, and ✅/❌ waits for the task's answer. The card ends "Worked for 42s · 3 steps", counting its
+  task" line are not said, and the outcome — the session ending, or ✅/❌ — waits for the task's answer. The card ends "Worked for 42s · 3 steps", counting its
   condensed cards (folded ones included), not every tool call. Podium's delegation tools are
   never steps (`DescribeActivity`). The web chat keeps all of it.
 
@@ -694,7 +694,7 @@ and a test fails if one is read and missing from that file.
 | `PODIUM_AGENT_PROFILE_DIR` | no | `/etc/podium/agent` | `profile.yaml`, `playbooks/`, `prompts/`. In compose this is the path inside the container; bind your own tree with `PODIUM_AGENT_PROFILE_HOST` |
 | `PODIUM_AGENT_SKILLS_DIR` | no | — (`/etc/podium/skills` in compose) | one directory per Agent Skill, each with a `SKILL.md`. Bind your own tree with `PODIUM_AGENT_SKILLS_HOST` |
 | `PODIUM_AGENT_HOST_RUNTIME` | for the assistant | `/opt/podium-agent/dist/main.js` in the image; none for a bare binary | the built runtime's entrypoint on THIS host (`agent/runtime/dist/main.js` in a checkout). Set it, with the runner below, and every CONVERSATION — a web chat, a Slack thread, a pull request and a Linear @mention alike — is answered by the assistant in this process instead of by a playbook in a container (a Linear issue delegated to Podium still runs its playbook); set it to the EMPTY STRING and every turn is a task again. The `podium-agent` image builds `FROM` the runtime image and ships this and the runner already set, so host turns are on by default there — that is what lets a container deployment infer a playbook rather than refuse the thread. Read [`security.md`](security.md) first: the assistant has no container around it |
-| `PODIUM_AGENT_HOST_MAX_TURNS` | no | 4 | how many turns this host answers at once. A host turn is a `node` process on the conductor's own machine, and with Slack threads answered here it is a channel's traffic that decides how many conversations exist. Beyond the cap a conversation waits its turn — a Slack thread sits on its ⏳ for longer, a web chat on its `👀 working…` — and `podium_agent_host_turns_queued_total` counts how often that happens |
+| `PODIUM_AGENT_HOST_MAX_TURNS` | no | 4 | how many turns this host answers at once. A host turn is a `node` process on the conductor's own machine, and with Slack threads answered here it is a channel's traffic that decides how many conversations exist. Beyond the cap a conversation waits its turn — a Slack thread shows working for longer, a web chat on its `👀 working…` — and `podium_agent_host_turns_queued_total` counts how often that happens |
 | `PODIUM_AGENT_RUNNER_BIN` | with the above | `/usr/local/bin/podium-runner` in the image; none for a bare binary | `podium-runner` on this host. The assistant has no node to bind-mount one in, and it is how the runtime says anything at all. The image ships it beside the conductor |
 | `PODIUM_AGENT_HOST_NODE` | no | `node` | the node binary that runs it |
 | `PODIUM_AGENT_HOST_DIR` | no | the OS temp dir | where an assistant turn's own `HOME`, working directory and event socket are made |
@@ -1175,6 +1175,33 @@ the preview is, and it keeps its node slot. Keep the ttl short, and end it soone
 `podium task release TASK_ID` — or by telling the assistant you are done with it. Its brief
 lists the conversation's previews that are still up, and `podium_release_preview` takes one
 down.
+
+#### `personal_accounts: true` — only the person's own accounts
+
+```yaml
+personal_accounts: true
+```
+
+A turn of this playbook acts only as the person who asked, with their own Linear and GitHub,
+whatever [Settings → Identity](#who-a-turn-acts-as) lets stand in for them. Under the default
+policy ("theirs, else the organization's") the Linear app and the GitHub App stand in for somebody
+who has not connected the account; here they never do. It is the playbook's **Only the person's own
+accounts** switch, under Access in the editor.
+
+- **Linear and GitHub pushes are "theirs only" for this playbook.** A person who has not connected
+  GitHub, or whose GitHub account cannot push to the playbook's repositories, is refused and told
+  so; a playbook that names `linear` fails without their own Linear server, as a playbook fails on
+  any MCP server it names and cannot have.
+- **A turn with nobody in Podium behind it is refused**, before anything is asked for: a system
+  routine's run, an automatic review, somebody outside Podium whom Settings → Identity answers as
+  Podium. A delegation to the playbook is refused the same way.
+- **It only narrows.** Nothing here lets a playbook use an account the policy would not: a
+  playbook without it follows the policy, and the policy's "always the organization's" is not
+  overruled for anybody but this playbook, which then refuses rather than writing as the App.
+- **The model key is not an account.** Whose model key a turn spends stays the policy's.
+
+Settings → Identity names the playbooks that set it, under the access settings they are the
+exceptions to.
 
 #### `runs_on:` and `sandbox:` — where a turn runs
 
@@ -2064,9 +2091,20 @@ Then, in a channel the bot is in:
 @Podium what does this repo do?
 ```
 
-⏳ appears on your message. That is the acknowledgement — there is no `👀 working…` chat
-message. Progress, if any, arrives as `⏳ …` lines; the answer is posted as a new message
-in the thread, and ⏳ becomes ✅.
+Slack shows the app working beside the thread, with a **Stop** button. That is the
+acknowledgement — there is no `👀 working…` chat message, and nothing is put on your message.
+Progress, if any, arrives in one steps message; the answer is posted as a new message in the
+thread, and the session goes back to idle.
+
+A workspace whose app is not declared as an agent has no agent sessions, and there the turn's
+state is a reaction on your message instead: ⏳ while it works, then ✅ or ❌. A turn whose
+session Slack failed to start gets the same ⏳ for that turn alone.
+
+Somebody who is not in Podium gets a note only they can see, where they asked: *I can only work
+for people who are signed in to Podium. Sign in to Podium with the same email address you use in
+Slack, then ask me again.* — with the app's display name in that workspace (the name they just
+mentioned) in place of "Podium", when Slack says what it is. When the note cannot be sent, 🚫
+goes on their message instead.
 
 ### Stopping a turn from Slack
 
@@ -2086,7 +2124,7 @@ the control plane records `stopped from Slack by <login>` as the reason.
 - It needs the app **declared as an agent** (`features.agent_view` and `assistant:write` in the
   manifest) and subscribed to `agent_session_stopped`. A workspace whose app is not one refuses
   the first session; the conductor logs `slack refused agent sessions` once, falls back to the
-  older "is thinking…" status, and there is no Stop. If the app is an agent but not subscribed,
+  older "is thinking…" status and to ⏳/✅/❌ on the message, and there is no Stop. If the app is an agent but not subscribed,
   it logs that Slack shows no Stop button.
 
 ### A thread is readable in the Podium UI
@@ -2381,7 +2419,7 @@ and has linked their Linear account to Podium — who created it, was assigned i
 and write** it, and every admin and owner reads it ([The Issues view](#the-issues-view)). Sharing a
 chat of a private team's issue warns first ([Sharing a chat](#sharing-a-chat)). Somebody refused
 is recorded, as in Slack, and is never a participant. The refusal itself is the source's word in
-Linear and is not recorded, as Slack's 🚫 is not. A ticket the poller saw has no chat.
+Linear and is not recorded, as Slack's private note is not. A ticket the poller saw has no chat.
 
 **In the chat rail.** An issue's conversation is in the rail of its people — those who touched it
 through a linked Linear account, and those who spoke in it — not of everybody who could read it:
@@ -3663,7 +3701,7 @@ What that decides:
 
 - **Only Podium people start turns**, by default ([Who a turn acts as](#who-a-turn-acts-as) can
   answer people outside it). A Slack mention from anybody else is recorded and gets
-  🚫; nothing runs. A Linear agent session from anybody else is told so in the session, which
+  a note only they see, saying to sign in to Podium (🚫 when it cannot be sent); nothing runs. A Linear agent session from anybody else is told so in the session, which
   ends; nothing runs. The Linear poller is the exception: it cannot tell who asked. On GitHub,
   a commenter who has not connected GitHub gets a confused reaction. What anybody may ask for
   with a command, `/review` or `@podium review`, is a routine's: one on **Asked with a
@@ -3722,12 +3760,16 @@ under it ([What answered](#what-answered)). A person who switched their own `lin
 switched the shared one off, is not overruled. A turn that came from Linear has Linear in its
 assistant whether or not the assistant ticks `linear`; a playbook has it only if it names it.
 
+**A playbook can require the person's own accounts** ([`personal_accounts: true`](#personal_accounts-true--only-the-persons-own-accounts)):
+its Linear and its GitHub pushes are then theirs only, whatever this page says, and a turn of it
+with nobody behind it is refused. It only narrows the policy. The page lists the playbooks that do.
+
 **People outside Podium** — somebody whose Slack or Linear email is not a signed-in login — get
 what the same page says, per surface:
 
 | Surface | Default | Choices |
 |---|---|---|
-| Slack | refuse (🚫) | answer as Podium |
+| Slack | refuse (a private note saying so) | answer as Podium |
 | Linear | refuse (the session says so) | delegated issues only · answer as Podium |
 
 A GitHub commenter who has not connected GitHub here is refused. A command they write is a
@@ -3972,6 +4014,18 @@ under **Reviews pull requests in** (`github_repos`), else the one marked **Revie
 requests** (`github: true`). The dialog says which playbook that is for each repository, and lists
 the profile's playbooks as a group of their own below it. A playbook the profile no longer has fails the run,
 saying so.
+
+**Runs at once.** A routine runs one run at a time: an assistant's run reads and rewrites the
+routine's state, and two at once would each lose the other's. A routine whose runs start a
+playbook right away keeps no state, so when it also runs in each pull request's or ticket's
+conversation (`chat_mode` `subject`), **Runs at once** under Limits (`parallel_runs`, 1 to 10) lets
+that many go together, each in a different conversation. A tick starts as many of the
+conversations that waited longest as there is room for, passing over one the routine already has
+a run in and one that is busy; a conversation still has one run of the routine at a time, and its
+next events wait for it. The run's task outlives the turn that started it, so it is the run, not
+the conversation, that holds the place until the task ends. Every run is a task on a machine of
+its own, counted by the spend caps and the 60-runs-an-hour guard as any run is. An assistant's
+routine runs one at a time whatever was saved.
 
 **Two scopes.** A routine runs as a person or as nobody:
 
@@ -4231,8 +4285,9 @@ other on one. Changing it affects later runs only, and history records the chang
   routine's events about an issue whose conversation is busy — a delegation's task, somebody's
   mention, another routine — wait for it, and the next tick runs the next ticket that is free. The
   routine's state is one object every run rewrites, so while a run of the routine is going, in any
-  conversation, its other tickets wait for the ticks after it. **Stop run** on the routine's card
-  stops its run and nothing else running in the conversation.
+  conversation, its other tickets wait for the ticks after it — unless it starts a playbook right
+  away and runs several at once ([Runs at once](#routines)), one per conversation. **Stop run** on
+  the routine's card stops its run and nothing else running in the conversation.
 - The guards apply as before: a day's wait, 200 waiting, 60 event runs an hour, the spend caps,
   the owner still a member. There is no cap on conversations opened: they are the issues'
   and fill no one's chat list.
@@ -4265,6 +4320,7 @@ fed by the GitHub App's webhook instead of the Linear app's.
   | `pull_request.opened`, `.ready_for_review`, `.synchronize` (new commits), `.closed` | as GitHub sends them |
   | `pull_request.merged` | a pull request closed by merging it |
   | `pull_request_review.submitted` | a review submitted on a pull request |
+  | `pull_request.conflicted` | **Has conflicts**: an open pull request that cannot merge into its base for conflicts (below) — once per head commit, and only one opened or pushed to after the routine was made |
   | `pull_request.command` | **Asked with a command**: a new comment on a pull request with a command the routine names (below) |
   | `issues.opened` | an issue opened |
 
@@ -4310,6 +4366,26 @@ fed by the GitHub App's webhook instead of the Linear app's.
   for an Actions job the job id `get_job_log` reads), the branch, and the pull request whose
   head the commit is — open ones first, so a pull request from a fork is found too — which
   is the conversation it runs in.
+- **Has conflicts.** GitHub sends nothing when a pull request starts to conflict: what usually
+  does it is another pull request merging into the same base, and the one that now conflicts is
+  not touched, so no delivery is about it. `pull_request.conflicted` is Podium's. When a base
+  moves — a pull request merged into it, or a push to it when the App is subscribed to *Pushes* —
+  the conductor waits ten seconds and lists the base's open pull requests, most recently updated
+  first, as the App; a pull request that is opened, reopened, edited or gets new commits is read
+  alone. It reads each one's mergeability (`mergeable_state`), again a few seconds later while
+  GitHub is still working it out, up to four times, and keeps each that is `dirty` as one event
+  about that pull request, so its run is in that pull request's chat. Its delivery id is
+  `conflict:<owner>/<name>#<n>@<head sha>`: a pull request is given to a routine once per head
+  commit, again when a fix or its author pushes and it conflicts later, and not again on every
+  push to the base while a conflict the routine could not resolve waits for the author. **A
+  routine is given only the pull requests opened or pushed to after it was made**: one made today
+  is not handed every pull request that has conflicted for months, only those somebody is working
+  on. Touched means opened, the push that set off the read, or else when the head commit was made
+  (a commit made well before it was pushed reads as older than its push). So a base's pull
+  requests are listed only back to when the first routine asking was made, by last update, at
+  most a hundred per base, and nothing is read unless an enabled routine asks for it in that
+  repository. The event says the pull request, its author, its head and base branches and
+  commits, and when it was opened, last updated and last touched. Who set it off is its author.
 - **What is kept.** Not the delivery: GitHub repeats the whole repository and sender in every
   one. Each is read into what a run acts on — the repository, the workflow or CI app, the
   conclusion, the branch and commit, the pull requests it is on (number, link, head and base;
@@ -4334,7 +4410,13 @@ fed by the GitHub App's webhook instead of the Linear app's.
   command on a draft still counts, since somebody asked), and **Ignore these base branches** (patterns, each added with Enter, case sensitive: a plain name matches
   only itself; a glob follows GitHub Actions, so `feature/*` matches `feature/login` but not
   `feature/login/ui`, and `feature/**` matches both; text between slashes, `/^release-\d+$/`, is
-  a regular expression that may match any part of the name unless anchored). Who set an event off is
+  a regular expression that may match any part of the name unless anchored), and **Only recent
+  pull requests** (`recent_days`: opened in the last so many days, 1 to 365; empty is any age).
+  It counts from when the pull request was created, so a pull request stops counting when its
+  days are up whatever happens to it later: with **Has conflicts**, a merge that breaks an old
+  pull request is not given to the routine. An event that does not say when its pull request was
+  opened — a workflow run, a check suite — does not count while it is set; a pull request's own
+  events, reviews, commands, **All checks finished** and **Has conflicts** say. Who set an event off is
   whoever opened, pushed, reviewed, ran it or wrote the command; for **All checks finished**, the
   pull request's author. An event whose person is not known does not count while any are allowed, and one about
   a pull request whose base is not known does not count while any branch is skipped. An event
@@ -4399,7 +4481,9 @@ fed by the GitHub App's webhook instead of the Linear app's.
 review comments* for **Asked with a command**, *Issues*, and *Statuses* for **All checks
 finished** on CI that reports commit statuses — with *Actions*, *Checks* and *Commit statuses*
 read-only ([Setting it up](#setting-it-up)). **All checks finished** is read on *Workflow runs* or
-*Check suites* (either is enough for GitHub Actions; *Check suites* for any other CI app). The webhook is the one reviews use, so it needs the
+*Check suites* (either is enough for GitHub Actions; *Check suites* for any other CI app).
+**Has conflicts** is read on *Pull requests* (a merge moves its base); *Pushes* adds a push
+straight to a branch, and needs *Contents* read-only. The webhook is the one reviews use, so it needs the
 webhook secret and listen address under Connections; until they are saved the dialog says so, and
 a routine saves but is given nothing. Every verified delivery is offered to the routines before
 the review source looks at it, whatever that makes of it. Only a conductor that runs routines
@@ -4491,6 +4575,49 @@ it failed, and is given that commit — the pull request, the failed checks and 
 link — rather than looking through every open pull request. The guard rails are the same, and a
 failure on no pull request (a push to a branch) is reported and left alone. Name the repositories
 under **Repositories** to keep it to them.
+
+### Fix merge conflicts
+
+**Start from "Fix merge conflicts"** in the dialog (a system routine, on GitHub events) fills a
+routine that keeps the pull requests being worked on mergeable: on **Has conflicts**
+(`pull_request.conflicted`), in each pull request's chat, drafts skipped, and **Who counts** set
+to **People in Podium**: the playbook builds and tests the pull request's code with a token that
+can push, so a stranger's pull request is never given to it ([security](security.md)). That event only
+counts pull requests opened or pushed to after the routine was made, so a repository with
+hundreds of pull requests open keeps the active ones up to date and leaves the rest alone. To
+leave old pull requests alone even when somebody pushes to them, set **Only recent pull
+requests** (above); the template leaves it empty. Its instruction is to
+merge the base into the pull request's branch — never rebase or force-push — keep both sides'
+changes, run the tests the merge touched, and push one merge commit; where two changes cannot
+both stand, push nothing and say what the author has to decide.
+
+When the profile has a playbook named `conflict-fixer`, the template starts it right away and
+runs **three at once** ([Runs at once](#routines)), so a merge that leaves several pull
+requests conflicting has them fixed side by side, each in its own chat, where its author sees
+it. Podium's own profile has one ([`profile/playbooks/conflict-fixer.yaml`](../profile/playbooks/conflict-fixer.yaml)):
+the -dev image, the repository, the GitHub token, and no Docker daemon or privileged node. Without
+it the assistant decides what to delegate, one run at a time. For a repository of your own:
+
+```yaml
+# playbooks/conflict-fixer.yaml
+image: registry.example.com/agent-coder:2026-12-01
+system_prompt: |
+  You resolve one pull request's merge conflicts with its base branch. Merge the base in (never
+  rebase or force-push), keep both sides' changes, build and run the tests the merge touched, and
+  push one merge commit. If two changes cannot both stand, push nothing and say which files and why.
+allowed_tools: [read, edit, write, bash, grep, glob]
+max_turns: 120
+timeout: 45m
+user_secrets:
+  - { name: github.token, target: env, key: GITHUB_TOKEN }
+repos:
+  - { name: api, url: https://github.com/acme/api, default_branch: main }
+```
+
+A system routine pushes as the GitHub App. Its push is a new head, so the pull request is read
+again: merged cleanly, nothing more happens; conflicting again later, it is given to the routine
+again. One the playbook could not resolve is not tried again until somebody pushes to it. Run it
+against a sandbox repository first.
 
 ### Needs
 

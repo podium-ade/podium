@@ -98,6 +98,10 @@ type Routine struct {
 	// github_filters are a github routine's conditions on whose events count, and on which pull
 	// requests. Unset on any other routine.
 	GithubFilters *RoutineGitHubFilters `protobuf:"bytes,35,opt,name=github_filters,json=githubFilters,proto3" json:"github_filters,omitempty"`
+	// parallel_runs is how many of its runs may go at once, each in a conversation of its own:
+	// 1 for every routine but one that starts a playbook right away in each pull request's or
+	// ticket's conversation (chat_mode "subject"), which may run up to 10.
+	ParallelRuns  int32 `protobuf:"varint,36,opt,name=parallel_runs,json=parallelRuns,proto3" json:"parallel_runs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +381,13 @@ func (x *Routine) GetGithubFilters() *RoutineGitHubFilters {
 	return nil
 }
 
+func (x *Routine) GetParallelRuns() int32 {
+	if x != nil {
+		return x.ParallelRuns
+	}
+	return 0
+}
+
 // RoutineGitHubFilters decide which of the GitHub events a routine asks for it is given. An
 // event they turn away is never kept for it.
 type RoutineGitHubFilters struct {
@@ -400,8 +411,12 @@ type RoutineGitHubFilters struct {
 	// podium_people_only counts an event only when whoever set it off has connected that GitHub
 	// account to Podium.
 	PodiumPeopleOnly bool `protobuf:"varint,7,opt,name=podium_people_only,json=podiumPeopleOnly,proto3" json:"podium_people_only,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// recent_days counts an event about a pull request only when the pull request was opened
+	// within that many days, 1 to 365; 0 is any age. An event that does not say when its pull
+	// request was opened (a workflow run, a check suite) does not count while it is set.
+	RecentDays    int32 `protobuf:"varint,8,opt,name=recent_days,json=recentDays,proto3" json:"recent_days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RoutineGitHubFilters) Reset() {
@@ -481,6 +496,13 @@ func (x *RoutineGitHubFilters) GetPodiumPeopleOnly() bool {
 		return x.PodiumPeopleOnly
 	}
 	return false
+}
+
+func (x *RoutineGitHubFilters) GetRecentDays() int32 {
+	if x != nil {
+		return x.RecentDays
+	}
+	return 0
 }
 
 // RoutineRun is one firing of a routine.
@@ -633,6 +655,8 @@ type RoutineDraft struct {
 	Playbook string `protobuf:"bytes,15,opt,name=playbook,proto3" json:"playbook,omitempty"`
 	// github_filters: see Routine. Refused on a routine that is not on GitHub events.
 	GithubFilters *RoutineGitHubFilters `protobuf:"bytes,16,opt,name=github_filters,json=githubFilters,proto3" json:"github_filters,omitempty"`
+	// parallel_runs: see Routine. 0 is 1.
+	ParallelRuns  int32 `protobuf:"varint,17,opt,name=parallel_runs,json=parallelRuns,proto3" json:"parallel_runs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -777,6 +801,13 @@ func (x *RoutineDraft) GetGithubFilters() *RoutineGitHubFilters {
 		return x.GithubFilters
 	}
 	return nil
+}
+
+func (x *RoutineDraft) GetParallelRuns() int32 {
+	if x != nil {
+		return x.ParallelRuns
+	}
+	return 0
 }
 
 type ListRoutinesRequest struct {
@@ -14150,9 +14181,13 @@ type PlaybookDefinition struct {
 	// desktop runs the turn on a desktop a person shares with it: a virtual display, XFCE and
 	// the Chromium its browser tools drive, streamed to the chat's desktop panel. Not with
 	// browser. With no image, the turn runs podium-agent-runtime-desktop.
-	Desktop       bool `protobuf:"varint,34,opt,name=desktop,proto3" json:"desktop,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Desktop bool `protobuf:"varint,34,opt,name=desktop,proto3" json:"desktop,omitempty"`
+	// personal_accounts makes the playbook's turns act only as the person who asked, with their
+	// own Linear and GitHub, whatever the identity policy lets stand in for them. A turn with
+	// nobody in Podium behind it is refused. It only narrows the policy.
+	PersonalAccounts bool `protobuf:"varint,38,opt,name=personal_accounts,json=personalAccounts,proto3" json:"personal_accounts,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PlaybookDefinition) Reset() {
@@ -14440,6 +14475,13 @@ func (x *PlaybookDefinition) GetSandbox() *PlaybookSandbox {
 func (x *PlaybookDefinition) GetDesktop() bool {
 	if x != nil {
 		return x.Desktop
+	}
+	return false
+}
+
+func (x *PlaybookDefinition) GetPersonalAccounts() bool {
+	if x != nil {
+		return x.PersonalAccounts
 	}
 	return false
 }
@@ -18674,7 +18716,7 @@ var File_podium_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1bpodium/agent/v1/agent.proto\x12\x0fpodium.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xab\t\n" +
+	"\x1bpodium/agent/v1/agent.proto\x12\x0fpodium.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd0\t\n" +
 	"\aRoutine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -18715,7 +18757,8 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x0epending_events\x18  \x01(\x05R\rpendingEvents\x12\x1b\n" +
 	"\tchat_mode\x18! \x01(\tR\bchatMode\x12\x1a\n" +
 	"\bplaybook\x18\" \x01(\tR\bplaybook\x12L\n" +
-	"\x0egithub_filters\x18# \x01(\v2%.podium.agent.v1.RoutineGitHubFiltersR\rgithubFilters\"\x9d\x02\n" +
+	"\x0egithub_filters\x18# \x01(\v2%.podium.agent.v1.RoutineGitHubFiltersR\rgithubFilters\x12#\n" +
+	"\rparallel_runs\x18$ \x01(\x05R\fparallelRuns\"\xbe\x02\n" +
 	"\x14RoutineGitHubFilters\x12%\n" +
 	"\x0eallowed_people\x18\x01 \x03(\tR\rallowedPeople\x12%\n" +
 	"\x0eignored_people\x18\x02 \x03(\tR\rignoredPeople\x12\x1f\n" +
@@ -18725,7 +18768,9 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\vskip_drafts\x18\x05 \x01(\bR\n" +
 	"skipDrafts\x12\x1a\n" +
 	"\bcommands\x18\x06 \x03(\tR\bcommands\x12,\n" +
-	"\x12podium_people_only\x18\a \x01(\bR\x10podiumPeopleOnly\"\xee\x02\n" +
+	"\x12podium_people_only\x18\a \x01(\bR\x10podiumPeopleOnly\x12\x1f\n" +
+	"\vrecent_days\x18\b \x01(\x05R\n" +
+	"recentDays\"\xee\x02\n" +
 	"\n" +
 	"RoutineRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12?\n" +
@@ -18740,7 +18785,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\vfinished_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12\x17\n" +
 	"\achat_id\x18\n" +
-	" \x01(\tR\x06chatId\"\xf0\x03\n" +
+	" \x01(\tR\x06chatId\"\x95\x04\n" +
 	"\fRoutineDraft\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bschedule\x18\x02 \x01(\tR\bschedule\x12\x1a\n" +
@@ -18758,7 +18803,8 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x05teams\x18\r \x03(\tR\x05teams\x12\x1b\n" +
 	"\tchat_mode\x18\x0e \x01(\tR\bchatMode\x12\x1a\n" +
 	"\bplaybook\x18\x0f \x01(\tR\bplaybook\x12L\n" +
-	"\x0egithub_filters\x18\x10 \x01(\v2%.podium.agent.v1.RoutineGitHubFiltersR\rgithubFilters\"\x15\n" +
+	"\x0egithub_filters\x18\x10 \x01(\v2%.podium.agent.v1.RoutineGitHubFiltersR\rgithubFilters\x12#\n" +
+	"\rparallel_runs\x18\x11 \x01(\x05R\fparallelRuns\"\x15\n" +
 	"\x13ListRoutinesRequest\"L\n" +
 	"\x14ListRoutinesResponse\x124\n" +
 	"\broutines\x18\x01 \x03(\v2\x18.podium.agent.v1.RoutineR\broutines\"<\n" +
@@ -19749,8 +19795,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x0edefault_branch\x18\x03 \x01(\tR\rdefaultBranch\"7\n" +
 	"\vPlaybookGit\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05email\x18\x02 \x01(\tR\x05email\"\xec\n" +
-	"\n" +
+	"\x05email\x18\x02 \x01(\tR\x05email\"\x99\v\n" +
 	"\x12PlaybookDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12#\n" +
@@ -19792,7 +19837,8 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\fuser_secrets\x18\x1d \x03(\v2\".podium.agent.v1.PlaybookSecretRefR\vuserSecrets\x12\x17\n" +
 	"\aruns_on\x18\x1f \x01(\tR\x06runsOn\x12:\n" +
 	"\asandbox\x18  \x01(\v2 .podium.agent.v1.PlaybookSandboxR\asandbox\x12\x18\n" +
-	"\adesktop\x18\" \x01(\bR\adesktop\x1a6\n" +
+	"\adesktop\x18\" \x01(\bR\adesktop\x12+\n" +
+	"\x11personal_accounts\x18& \x01(\bR\x10personalAccounts\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x13\n" +

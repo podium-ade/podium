@@ -1,0 +1,23 @@
+# Resolves one pull request's merge conflicts with its base branch: merges the base in, keeps
+# both sides' changes, runs the tests the merge touched, and pushes one merge commit. The
+# "Fix merge conflicts" routine starts it right away on each pull request that conflicts
+# (docs/agent.md, "Fix merge conflicts"), in that pull request's chat.
+#
+# The -dev image, as `podium` has, because checking a merge means building and testing this
+# repository: Go, Node and the linters are in -dev and not in the base. It runs no Docker
+# daemon and no browser, so it needs no privileged node: the integration suites that want a
+# daemon are left to CI on the commit it pushes.
+#
+# It has WRITE ACCESS TO THIS REPOSITORY through github.token: from a system routine that is
+# the GitHub App's installation token, from a person's routine their own connected account.
+image: podium-agent-runtime-dev:dev
+system_prompt: file:../prompts/conflict-fixer.md
+allowed_tools: [read, edit, write, bash, grep, glob]
+max_turns: 120
+timeout: 45m
+# A Go build of this repository and a vitest run, never both at once and no nested daemon.
+resources: { cpu: 4, memory_mb: 6144 }
+user_secrets:
+  - { name: github.token, target: env, key: GITHUB_TOKEN }
+repos:
+  - { name: podium, url: https://github.com/podium-ade/podium, default_branch: main }

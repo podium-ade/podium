@@ -76,6 +76,7 @@ func (s *Source) serveWebhook(w http.ResponseWriter, r *http.Request) {
 	// of it: a failed workflow run is nothing to review and all a CI routine needs.
 	routed := s.keepForRoutines(r.Context(), event, delivery, body) > 0
 	s.watchCommitChecks(r.Context(), event, body)
+	s.watchConflicts(r.Context(), event, body)
 	s.handleDelivery(r.Context(), event, delivery, body, routed)
 	w.WriteHeader(http.StatusOK)
 }

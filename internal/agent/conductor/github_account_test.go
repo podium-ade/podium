@@ -74,6 +74,28 @@ func TestGitHubPersonaNeedsAPerson(t *testing.T) {
 	assert.Nil(t, got, "a playbook that does not use the account keeps its own persona")
 }
 
+// A playbook that requires personal accounts is refused for a turn nobody in Podium is behind,
+// before anything is asked for, and the App never stands in for one, even where it could.
+func TestAPlaybookThatRequiresPersonalAccountsNeedsAPerson(t *testing.T) {
+	c := skillsConductor(t, "", accountPlaybook())
+	c.mintSecret, c.gitTaskURL = "conductor-bearer", "http://conductor.test:8090"
+	c.logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	require.NoError(t, c.SetGitHub(&github.Client{}))
+	playbook := c.profiles.Current().Playbooks["coder"]
+	playbook.PersonalAccounts = true
+
+	err := c.personalAccountsOK(t.Context(), "", playbook)
+	require.ErrorContains(t, err, `the playbook "coder" works only as the person who asked`)
+	assert.ErrorContains(t, err, "nobody in Podium is behind this turn")
+	require.NoError(t, c.personalAccountsOK(t.Context(), "ada@acme.com", playbook))
+	require.NoError(t, c.personalAccountsOK(t.Context(), "", profiles.Playbook{Name: "coder"}),
+		"an ordinary playbook is the policy's to decide")
+
+	_, err = c.githubPersona(t.Context(), "", playbook, false)
+	require.ErrorContains(t, err, "writes to GitHub only as the person who asked",
+		"where the App would stand in for an ordinary playbook")
+}
+
 func TestGitHubPersonaIsTheNoreplyAddressGitHubLinks(t *testing.T) {
 	got := githubPersonaOf(store.GitHubAccount{GitHubID: 4242, GitHubLogin: "ada-gh", Name: "Ada L"})
 	assert.Equal(t, &BriefGit{Name: "Ada L", Email: "4242+ada-gh@users.noreply.github.com"}, got)

@@ -180,6 +180,7 @@ function PolicyForm({ loaded }: { loaded: Values }) {
         values={values}
         brand={brand}
         onChange={set}
+        after={<PersonalPlaybooks />}
       />
       <Group
         id="identity-outsiders"
@@ -222,6 +223,7 @@ function Group({
   values,
   brand,
   onChange,
+  after,
 }: {
   id: string;
   title: string;
@@ -230,6 +232,8 @@ function Group({
   values: Values;
   brand: string;
   onChange: (k: Field["key"], v: string) => void;
+  /** Shown under the fields. */
+  after?: ReactNode;
 }) {
   return (
     <section aria-labelledby={`${id}-heading`} className="grid gap-3 p-4">
@@ -273,6 +277,41 @@ function Group({
           </div>
         ))}
       </div>
+      {after}
     </section>
+  );
+}
+
+/**
+ * PersonalPlaybooks names the playbooks that use only the person's own accounts, whatever the
+ * settings above allow: the exceptions to them, so the whole of who work runs as is on this page.
+ * Each playbook sets it on its own Access section. Nothing is shown while none does, or while
+ * the playbooks cannot be read: the settings stand on their own.
+ */
+function PersonalPlaybooks() {
+  const profile = useQuery({ queryKey: ["agent", "profile"], queryFn: () => agent.getProfile({}) });
+  const names = (profile.data?.playbooks ?? [])
+    // A shadowed playbook never runs, so it is no exception to anything.
+    .filter((p) => p.personalAccounts && !p.shadowed)
+    .map((p) => p.name)
+    .sort();
+  if (names.length === 0) return null;
+  return (
+    <p data-testid="identity-personal-playbooks" className="max-w-2xl text-xs text-muted">
+      {names.length === 1 ? "One playbook uses" : `${names.length} playbooks use`} only the person&apos;s own Linear
+      and GitHub, whatever these allow:{" "}
+      {names.map((n, i) => (
+        <span key={n}>
+          {i > 0 ? ", " : null}
+          <Link
+            to={`/agent/playbooks/${encodeURIComponent(n)}`}
+            className="font-mono text-fg underline underline-offset-2 hover:text-accent"
+          >
+            {n}
+          </Link>
+        </span>
+      ))}
+      .
+    </p>
   );
 }
