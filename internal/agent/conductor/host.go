@@ -100,8 +100,9 @@ var hostDrainGrace = 100 * time.Millisecond
 // the delegation tools arrive as MCP servers — and anything that needs to touch a disk
 // becomes a delegated task, which is the whole design.
 //
-// The first turn of a chat still names the conversation. It does not get `write` to do that.
-// The runtime adds title_set, which writes only chat-title.txt inside this turn's jail.
+// The first turn of a chat still names the conversation. It does not get `write` to do that:
+// the harness names the session beside the first step, and the runtime writes that name to
+// chat-title.txt inside this turn's jail.
 var hostTools = []string{"webfetch", "todowrite"}
 
 // Everything a host turn ever says about its own failures. None of them names a path, a
@@ -484,7 +485,8 @@ func (h *hostRun) run(ctx context.Context) {
 		return
 	}
 	c.logger.InfoContext(ctx, "host turn started", "turn_id", r.turn.ID, "session_id", r.sess.ID,
-		"playbook", r.job.name, "pid", cmd.Process.Pid, "source", r.src.Kind())
+		"playbook", r.job.name, "pid", cmd.Process.Pid, "source", r.src.Kind(),
+		"since_intake_ms", time.Since(r.startedAt).Milliseconds())
 
 	// stderr is drained to EOF before Wait, because Wait closes the pipe; and the link is
 	// closed once the child is gone, because that is what ends the relay loop below.

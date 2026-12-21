@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { TurnBrief } from "./brief.js";
-import { newHandler, sanitizeTitle, titleByTool } from "./title.js";
+import { sanitizeTitle, titleByTool, writeTitle } from "./title.js";
 
 function brief(over: Partial<TurnBrief> = {}): TurnBrief {
   return {
@@ -73,34 +73,16 @@ describe("titleByTool", () => {
   });
 });
 
-describe("title tool", () => {
-  it("writes the one file the conductor reads, and nothing the model named as a path", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "podium-title-"));
-    const file = join(dir, "chat-title.txt");
-    const handler = newHandler(file);
-    const listed = (await handler("tools/list", {})) as { tools: { name: string }[] };
-    expect(listed.tools.map((tool) => tool.name)).toEqual(["set"]);
-
-    const result = (await handler("tools/call", {
-      name: "set",
-      arguments: { title: '"Hello there."' },
-    })) as { isError?: boolean; content: { text: string }[] };
-    expect(result.isError).toBeUndefined();
+describe("writeTitle", () => {
+  it("writes the sanitized name to the file the conductor reads", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "podium-title-")), "chat-title.txt");
+    expect(writeTitle(file, '"Hello there."')).toBe(true);
     expect(readFileSync(file, "utf8")).toBe("Hello there\n");
   });
 
-  it("refuses an empty title and a turn with no file", async () => {
-    const handler = newHandler(join(tmpdir(), "does-not-matter"));
-    const empty = (await handler("tools/call", { name: "set", arguments: { title: "  " } })) as {
-      isError?: boolean;
-    };
-    expect(empty.isError).toBe(true);
-
-    const nowhere = newHandler("");
-    const missing = (await nowhere("tools/call", {
-      name: "set",
-      arguments: { title: "A real title" },
-    })) as { isError?: boolean };
-    expect(missing.isError).toBe(true);
+  it("writes nothing for a name that sanitizes to nothing", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "podium-title-")), "chat-title.txt");
+    expect(writeTitle(file, "  New chat. ")).toBe(false);
+    expect(() => readFileSync(file, "utf8")).toThrow();
   });
 });

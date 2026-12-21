@@ -59,7 +59,7 @@ network access from there: only these tools.`;
 /** render is the chat host's system prompt for one brief. */
 export function render(env: NodeJS.ProcessEnv): string {
   const brief = decodeBrief(env);
-  return `${codeMode(buildSystemPrompt(brief))}\n\n${codeModeBlock()}`;
+  return `${codeMode(buildSystemPrompt(brief, { titleTool: true }))}\n\n${codeModeBlock()}`;
 }
 
 function main(): number {
