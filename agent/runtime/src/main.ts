@@ -387,8 +387,14 @@ async function main(): Promise<number> {
       warn: (line) => warn(redact(line, token)),
       mark: (phase) => timings.mark(phase),
     });
+    // The first run attaches to a session made here, which saves it its own start-up; a
+    // resume or a follow-up names the session the earlier run reported, as it always has.
+    let ahead = await oc.createSession(server, workspace, (line) => warn(redact(line, token)));
+    timings.mark("session");
     let firstEvent = false;
     for (;;) {
+      const runSession = sessionID ?? ahead;
+      ahead = undefined;
       const run = oc.start({
         server,
         workdir: workspace,
@@ -396,7 +402,7 @@ async function main(): Promise<number> {
         model: brief.profile.model,
         effort: brief.profile.effort,
         instruction,
-        sessionID,
+        sessionID: runSession,
         env,
       });
       // A cancel forwards to the harness rather than killing this process, so the turn still

@@ -485,7 +485,8 @@ func (h *hostRun) run(ctx context.Context) {
 		return
 	}
 	c.logger.InfoContext(ctx, "host turn started", "turn_id", r.turn.ID, "session_id", r.sess.ID,
-		"playbook", r.job.name, "pid", cmd.Process.Pid, "source", r.src.Kind())
+		"playbook", r.job.name, "pid", cmd.Process.Pid, "source", r.src.Kind(),
+		"since_intake_ms", time.Since(r.startedAt).Milliseconds())
 
 	// stderr is drained to EOF before Wait, because Wait closes the pipe; and the link is
 	// closed once the child is gone, because that is what ends the relay loop below.

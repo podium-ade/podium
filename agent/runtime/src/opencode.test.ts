@@ -29,6 +29,7 @@ import {
   TitleServer,
   TitlePrompt,
   sessionTitle,
+  createSession,
   resolveBrowserURL,
   skillRules,
   writeConfig,
@@ -634,5 +635,41 @@ describe("a harness that cannot be started", () => {
     );
     expect(err).toBeInstanceOf(HarnessNotStarted);
     expect((err as HarnessNotStarted).text).toBe(NotInstalledText);
+  });
+});
+
+describe("createSession", () => {
+  let srv: Server | undefined;
+  afterEach(() => srv?.close());
+
+  async function serveOnce(status: number, body: unknown): Promise<{ url: string; password: string; got: unknown[] }> {
+    const got: unknown[] = [];
+    srv = createHTTPServer((req, res) => {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        got.push({ method: req.method, url: req.url, body: JSON.parse(raw || "null") });
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify(body));
+      });
+    });
+    await new Promise<void>((resolve) => srv!.listen(0, "127.0.0.1", resolve));
+    const { port } = srv.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${port}`, password: "pw", got };
+  }
+
+  it("makes the turn's session as its agent, in its workspace", async () => {
+    const s = await serveOnce(200, { data: { id: "ses_ahead" } });
+    expect(await createSession(s, "/workspace", () => {})).toBe("ses_ahead");
+    expect(s.got).toEqual([
+      { method: "POST", url: "/api/session", body: { agent: AgentName, location: { directory: "/workspace" } } },
+    ]);
+  });
+
+  it("leaves the run to make its own when the server will not, and says so", async () => {
+    const s = await serveOnce(500, { error: "no" });
+    const warned: string[] = [];
+    expect(await createSession(s, "/workspace", (l) => warned.push(l))).toBeUndefined();
+    expect(warned[0]).toMatch(/the run makes its own/);
   });
 });

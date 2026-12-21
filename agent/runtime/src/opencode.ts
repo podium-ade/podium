@@ -700,6 +700,38 @@ async function awaitReady(
   mark("mcp");
 }
 
+/**
+ * createSession makes the session a turn's first run attaches to (`--session`), or returns
+ * undefined, and the run makes its own as it always has. Made here it costs a few
+ * milliseconds; made by `opencode run` it costs the person half a second, the run's own
+ * start-up before it asks the model anything. It is made once the server's MCP servers are
+ * connected, never before, so it has every tool.
+ */
+export async function createSession(
+  server: Pick<Server, "url" | "password">,
+  workdir: string,
+  warn: (line: string) => void,
+): Promise<string | undefined> {
+  const auth = `Basic ${Buffer.from(`opencode:${server.password}`).toString("base64")}`;
+  try {
+    const res = await fetch(`${server.url}/api/session`, {
+      method: "POST",
+      headers: { Authorization: auth, "content-type": "application/json" },
+      body: JSON.stringify({ agent: AgentName, location: { directory: workdir } }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const body = (await res.json().catch(() => undefined)) as { data?: { id?: string }; id?: string } | undefined;
+    const id = (body?.data ?? body)?.id;
+    if (res.ok && typeof id === "string" && id !== "") {
+      return id;
+    }
+    warn(`could not make the turn's session ahead of its run (${res.status}); the run makes its own`);
+  } catch (err) {
+    warn(`could not make the turn's session ahead of its run (${(err as Error).message}); the run makes its own`);
+  }
+  return undefined;
+}
+
 /** TitleWaitMs bounds how long sessionTitle waits for a name the title agent has not set yet. */
 export const TitleWaitMs = 5_000;
 
