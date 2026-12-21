@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer as createHTTPServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   endedOnModelTurn,
@@ -25,6 +27,8 @@ import {
   MemoryServer,
   ReservedServers,
   TitleServer,
+  TitlePrompt,
+  sessionTitle,
   resolveBrowserURL,
   skillRules,
   writeConfig,
@@ -72,7 +76,7 @@ describe("writeConfig", () => {
     expect(config.agents[AgentName].mode).toBe("primary");
   });
 
-  it("turns off opencode's own titling and sharing", () => {
+  it("turns off opencode's own titling and sharing on a turn that names no chat", () => {
     const { config } = write();
     expect(config.agents.title).toEqual({ disabled: true });
     expect(config.share).toBe("disabled");
@@ -196,10 +200,9 @@ describe("writeConfig", () => {
       browser: { cdpURL: "http://chrome:9222" },
       delegation: { url: "http://127.0.0.1:8090", entry: "/opt/podium-agent/dist/mcp.js" },
       interactive: { entry: "/opt/podium-agent/dist/ask.js" },
-      title: { entry: "/opt/podium-agent/dist/title.js" },
       mcpServers: [{ name: "linear", url: "https://mcp.linear.app/mcp" }],
     });
-    expect(Object.keys(servers!).length).toBe(6);
+    expect(Object.keys(servers!).length).toBe(5);
     for (const s of Object.values(servers!)) {
       expect(s.codemode).toBe(false);
     }
@@ -310,13 +313,43 @@ describe("writeConfig with delegation", () => {
   });
 });
 
-describe("writeConfig with a title tool", () => {
-  it("runs the title entrypoint, without putting the file path in the config", () => {
-    const { config, servers } = write({ title: { entry: "/opt/podium-agent/dist/title.js" } });
-    expect(servers![TitleServer].type).toBe("local");
-    expect(servers![TitleServer].command).toEqual([process.execPath, "/opt/podium-agent/dist/title.js"]);
-    expect(JSON.stringify(config)).not.toContain("PODIUM_CHAT_TITLE_FILE");
+describe("writeConfig with a title", () => {
+  it("names the chat with opencode's own title agent on the turn's model, not with a tool", () => {
+    const { config, servers } = write({ title: { model: "openai/gpt-6.1-sol" } });
+    expect(config.agents.title).toEqual({ model: "openai/gpt-6.1-sol", system: TitlePrompt });
+    // A tool would cost the person a model step before the answer.
+    expect(servers?.[TitleServer]).toBeUndefined();
     expect(JSON.stringify(config)).not.toContain("chat-title.txt");
+  });
+});
+
+describe("sessionTitle", () => {
+  let srv: Server | undefined;
+  afterEach(() => srv?.close());
+
+  async function serveTitles(titles: (string | undefined)[]): Promise<{ url: string; password: string; seen: string[] }> {
+    const seen: string[] = [];
+    srv = createHTTPServer((req, res) => {
+      seen.push(`${req.url} ${req.headers.authorization ?? ""}`);
+      const title = titles.length > 1 ? titles.shift() : titles[0];
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: title === undefined ? { id: "ses_1" } : { id: "ses_1", title } }));
+    });
+    await new Promise<void>((resolve) => srv!.listen(0, "127.0.0.1", resolve));
+    const { port } = srv.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${port}`, password: "pw", seen };
+  }
+
+  it("waits for the title agent's name, asking with the server's password", async () => {
+    const s = await serveTitles([undefined, undefined, "Delayed Kelowna order"]);
+    expect(await sessionTitle(s, "ses_1", 5_000)).toBe("Delayed Kelowna order");
+    expect(s.seen.length).toBe(3);
+    expect(s.seen[0]).toBe(`/api/session/ses_1 Basic ${Buffer.from("opencode:pw").toString("base64")}`);
+  });
+
+  it("gives up when no name comes in time", async () => {
+    const s = await serveTitles([undefined]);
+    expect(await sessionTitle(s, "ses_1", 300)).toBeUndefined();
   });
 });
 

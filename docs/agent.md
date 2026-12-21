@@ -254,9 +254,11 @@ skill list, and the conductor gives it:
 - **`webfetch`, `todowrite` and nothing else.** This is the one tool list in
   Podium that no document can change. No shell, and no filesystem tools: the assistant clones
   nothing, so `read` has no legitimate target and every path it could reach belongs to somebody
-  else. The first turn of a chat also gets `title_set`, a tool that writes only
-  `chat-title.txt` inside the turn's jail. It is not a filesystem tool, and a later turn does
-  not get it.
+  else. The first turn of a chat gets no tool to name it either: the harness's own title agent
+  names the session from the first message, beside the turn's first step, and the runtime
+  writes that name to `chat-title.txt` inside the turn's jail. A tool would cost the person a
+  whole model step before the answer. (A chat-host turn, which runs no runtime, gets
+  `title_set` instead.)
 
   It is not a playbook's list with things taken away. The assistant is not built from a
   playbook at all: it has no image, no repositories and no sidecars because there are none to
@@ -3958,8 +3960,9 @@ task it delegates, and may choose several while answering once.
 - **The title is generated from the first query.** An untitled chat ("New chat") is named from
   the first message the moment it is sent, then the first turn of that chat may overwrite it
   with a model-written title (`chat-title.txt`). A task that has `write` writes that file. The
-  assistant has no `write` tool, so its first turn calls `title_set`, which writes the same
-  file in the jail. A title a human chose is never rewritten: neither one supplied at create,
+  assistant has no `write` tool, so on a host its harness's title agent names the session on
+  the turn's own model, in parallel with the first step, and the runtime writes the same file
+  in the jail; on a chat host the turn calls `title_set`. A title a human chose is never rewritten: neither one supplied at create,
   nor one typed later through `RenameChat`.
 - **`StreamChat` is a server-streaming RPC** and it never ends on its own: it replays everything
   after `from_seq`, then follows. The browser reconnects with the highest seq it has seen, which

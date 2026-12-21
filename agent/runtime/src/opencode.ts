@@ -127,9 +127,10 @@ async function defaultLookup(host: string): Promise<string> {
  * `mcp_servers` may not take one: the harness config is a single map keyed by name, so a
  * registration reusing one would silently replace something the conductor decided the turn
  * gets — the shared memory, the sidecar browser, the delegation a host turn works
- * through, the ask tool an interactive turn waits on, or the title tool a first turn
- * names the chat with. internal/agent/mcp holds the same list, and refuses a registration
- * much earlier.
+ * through, the ask tool an interactive turn waits on, or the title tool a chat-host turn
+ * names the chat with (the runtime no longer registers it, and the name stays reserved so a
+ * playbook's server cannot be mistaken for it). internal/agent/mcp holds the same list, and
+ * refuses a registration much earlier.
  */
 export const ReservedServers = new Set([
   MemoryServer,
@@ -218,12 +219,22 @@ export interface Config {
    */
   interactive?: { entry: string };
   /**
-   * title is how a first turn that cannot write a file names the conversation. It becomes
-   * a local MCP server (title.ts). The file path is an environment variable, not an
-   * argument: the model must not be able to choose where the title is written.
+   * title is how a first turn that cannot write a file names the conversation: opencode's
+   * own title agent, which names a session from its first message with a model call of its
+   * own, run beside the turn's first step rather than as a step of it. model is the turn's,
+   * as provider/model, so the name costs what the turn's own backend costs and nothing else.
+   * The runtime reads the name back (sessionTitle) and writes the file the conductor reads.
    */
-  title?: { entry: string };
+  title?: { model: string };
 }
+
+/**
+ * TitlePrompt is the title agent's whole system prompt. It sees the person's first message
+ * and nothing else: no tools, no transcript.
+ */
+export const TitlePrompt =
+  "Name this conversation from the person's first message: a 3–6 word title, one line, no " +
+  "quotes, no trailing punctuation. Reply with the title and nothing else.";
 
 /**
  * skillRules is the agent's skill permissions: a wildcard deny, then one allow per skill the
@@ -365,9 +376,10 @@ export function writeConfig(cfg: Config): string {
     // The todo tool is experimental in opencode 2, and off unless asked for.
     ...(allowed.has("todowrite") ? { experimental: { todo: true } } : {}),
     agents: {
-      // opencode names a session with a model call of its own. Nobody reads that name: the
-      // conductor names the chat, through title_set or its own call.
-      title: { disabled: true },
+      // opencode names a session with a model call of its own, beside the session's first
+      // step. A first chat turn wants exactly that name (see Config.title); every other turn
+      // would pay for a name nobody reads.
+      title: cfg.title ? { model: cfg.title.model, system: TitlePrompt } : { disabled: true },
       [AgentName]: {
         description: "One Podium turn.",
         mode: "primary",
@@ -437,9 +449,6 @@ export function writeConfig(cfg: Config): string {
   }
   if (cfg.interactive) {
     mcp[HumanServer] = mcpServer({ type: "local", command: [process.execPath, cfg.interactive.entry] });
-  }
-  if (cfg.title) {
-    mcp[TitleServer] = mcpServer({ type: "local", command: [process.execPath, cfg.title.entry] });
   }
   for (const server of cfg.mcpServers ?? []) {
     if (ReservedServers.has(server.name)) {
@@ -564,6 +573,9 @@ const HarnessToolPrefix = "opencode_";
  * model no MCP tools at all. A turn whose first move is to recall from memory, or to look at
  * the browser, would not find the tool. So the server is started first, the runtime waits
  * until every server it was given has connected, and each run attaches to it with `--server`.
+ * A session started the moment they report connected has every tool: opencode 2.2.5 needed
+ * a second and a half more (the chat host still waits it out, DefaultSettle), and 2.6.6 does
+ * not — measured with local servers and with a remote one answering each request in 400ms.
  * The same server carries the resumes and the follow-ups of a warm turn.
  */
 export interface Server {
@@ -578,13 +590,6 @@ export const ServeTimeoutMs = 60_000;
 export const MCPTimeoutMs = 30_000;
 
 /**
- * MCPSettleMs is how long after its servers connect a session may start. opencode publishes a
- * location's tools a little after it reports the servers connected; measured against 2.2.5 by
- * the chat host (internal/agent/chathost, DefaultSettle).
- */
-export const MCPSettleMs = 1_500;
-
-/**
  * serve starts the server for a turn whose config is in configDir and whose workspace is
  * workdir, and resolves once it answers and its MCP servers are connected.
  *
@@ -597,8 +602,11 @@ export async function serve(opts: {
   workdir: string;
   env: NodeJS.ProcessEnv;
   warn: (line: string) => void;
+  /** mark is told each phase of the start as it ends: check, serve, mcp. */
+  mark?: (phase: string) => void;
 }): Promise<Server> {
   await checkHarness(opts.env);
+  opts.mark?.("check");
   const port = await freePort();
   const password = randomBytes(24).toString("base64url");
   const child = spawn(Binary, ["serve", "--hostname", "127.0.0.1", "--port", String(port)], {
@@ -623,7 +631,7 @@ export async function serve(opts: {
   });
   exited.catch(() => {});
   try {
-    await Promise.race([awaitReady(server, opts.workdir, mcpCount(opts.configDir), opts.warn), exited]);
+    await Promise.race([awaitReady(server, opts.workdir, mcpCount(opts.configDir), opts.warn, opts.mark ?? (() => {})), exited]);
   } catch (err) {
     server.stop();
     throw err;
@@ -641,7 +649,13 @@ export function serverEnv(env: NodeJS.ProcessEnv, configDir: string, password: s
   };
 }
 
-async function awaitReady(server: Server, workdir: string, servers: number, warn: (l: string) => void) {
+async function awaitReady(
+  server: Server,
+  workdir: string,
+  servers: number,
+  warn: (l: string) => void,
+  mark: (phase: string) => void,
+) {
   const auth = `Basic ${Buffer.from(`opencode:${server.password}`).toString("base64")}`;
   const get = async (path: string): Promise<Response | undefined> => {
     try {
@@ -657,6 +671,7 @@ async function awaitReady(server: Server, workdir: string, servers: number, warn
     if (Date.now() > until) throw new Error(`${Binary} serve did not answer within ${ServeTimeoutMs / 1000}s`);
     await sleep(200);
   }
+  mark("serve");
   if (servers === 0) return;
   const mcpUntil = Date.now() + MCPTimeoutMs;
   const query = `/api/mcp?location%5Bdirectory%5D=${encodeURIComponent(workdir)}`;
@@ -682,7 +697,45 @@ async function awaitReady(server: Server, workdir: string, servers: number, warn
     }
     await sleep(100);
   }
-  await sleep(MCPSettleMs);
+  mark("mcp");
+}
+
+/** TitleWaitMs bounds how long sessionTitle waits for a name the title agent has not set yet. */
+export const TitleWaitMs = 5_000;
+
+/**
+ * sessionTitle is the name opencode's title agent gave a session, or undefined when it gave
+ * none in time. The agent starts beside the session's first step, so the name is almost always
+ * there by the time the run ends; a session has no title field at all until it is named.
+ */
+export async function sessionTitle(
+  server: Pick<Server, "url" | "password">,
+  sessionID: string,
+  waitMs = TitleWaitMs,
+): Promise<string | undefined> {
+  const auth = `Basic ${Buffer.from(`opencode:${server.password}`).toString("base64")}`;
+  const until = Date.now() + waitMs;
+  for (;;) {
+    try {
+      const res = await fetch(`${server.url}/api/session/${encodeURIComponent(sessionID)}`, {
+        headers: { Authorization: auth },
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { data?: { title?: string }; title?: string };
+        const title = (body.data ?? body).title;
+        if (typeof title === "string" && title.trim() !== "") {
+          return title;
+        }
+      }
+    } catch {
+      // The server is going away or slow: the deadline below decides.
+    }
+    if (Date.now() >= until) {
+      return undefined;
+    }
+    await sleep(200);
+  }
 }
 
 function freePort(): Promise<number> {
