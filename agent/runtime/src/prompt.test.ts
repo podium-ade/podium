@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { BriefEnv, decodeBrief, type TurnBrief } from "./brief.js";
+import { ForPersonHeading } from "./delegate.js";
 import { buildSystemPrompt } from "./prompt.js";
 
 function golden(): TurnBrief {
@@ -530,6 +531,9 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("`general`");
     expect(prompt).toContain("a browser");
     expect(prompt).toContain("`podium_start_chat` opens a separate Podium chat");
+    // A refusal the conductor wrote for the person is posted as it is, and nothing else.
+    expect(prompt).toContain(`fails with a result that begins "${ForPersonHeading}"`);
+    expect(prompt).toContain("Post it unchanged, word for word, as your whole reply");
     // The address and the token's variable are the runtime's business, not the model's:
     // a prompt that names them is a prompt that invites the model to use them directly.
     expect(prompt).not.toContain("http://127.0.0.1:8090");

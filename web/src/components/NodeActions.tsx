@@ -28,6 +28,7 @@ import type { Node } from "../gen/podium/v1/admin_pb";
 import { admin, Code, connectCode, errorMessage } from "../lib/client";
 import { useViewer } from "../lib/identity";
 import { canManageInfra } from "../lib/rbac";
+import { useBrand } from "../lib/brand";
 
 type Action = "drain" | "undrain" | "delete" | "rekey";
 
@@ -41,14 +42,14 @@ interface Confirm {
   variant: "default" | "danger" | "destructive";
 }
 
-function confirmFor(action: Action, node: Node): Confirm {
+function confirmFor(action: Action, node: Node, brand: string): Confirm {
   switch (action) {
     case "drain":
       return {
         title: `Drain ${node.name}?`,
         body: (
           <>
-            Podium stops scheduling new tasks on {node.name}. Whatever it is running right now
+            {brand} stops scheduling new tasks on {node.name}. Whatever it is running right now
             keeps running until it finishes. Draining is how a machine is taken out of service
             without killing the work already on it.
           </>
@@ -63,7 +64,7 @@ function confirmFor(action: Action, node: Node): Confirm {
         title: `Put ${node.name} back in the pool?`,
         body: (
           <>
-            Podium starts scheduling new tasks on {node.name} again. Queued tasks that match its
+            {brand} starts scheduling new tasks on {node.name} again. Queued tasks that match its
             labels can land on it from the next scheduler pass.
           </>
         ),
@@ -93,7 +94,7 @@ function confirmFor(action: Action, node: Node): Confirm {
         title: `Delete ${node.name}?`,
         body: (
           <>
-            Podium forgets {node.name} (<span className="font-mono">{node.id}</span>). Its
+            {brand} forgets {node.name} (<span className="font-mono">{node.id}</span>). Its
             finished tasks keep the node ID they ran on, so the task history stays readable.
           </>
         ),
@@ -114,6 +115,7 @@ function confirmFor(action: Action, node: Node): Confirm {
  * committed it by then; `status` is derived from heartbeats and is not ours to predict.
  */
 export function NodeActions({ node }: { node: Node }) {
+  const brand = useBrand();
   const viewer = useViewer();
   const qc = useQueryClient();
   const toast = useToast();
@@ -162,7 +164,7 @@ export function NodeActions({ node }: { node: Node }) {
   });
 
   const isDraining = node.draining || node.status === NodeStatus.DRAINING;
-  const confirm = confirming ? confirmFor(confirming, node) : undefined;
+  const confirm = confirming ? confirmFor(confirming, node, brand) : undefined;
   if (!canManageInfra(viewer)) return null;
 
   return (
@@ -231,7 +233,7 @@ export function NodeActions({ node }: { node: Node }) {
                       Delete it even though it is not drained
                     </Label>
                     <p className="text-2xs leading-relaxed text-faint">
-                      Podium refuses to delete a node that still holds a connection and has not
+                      {brand} refuses to delete a node that still holds a connection and has not
                       been drained. Force skips that check. It does not skip the other one: a
                       node with tasks still running on it cannot be deleted at all, forced or
                       not.

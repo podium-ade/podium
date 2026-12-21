@@ -474,9 +474,9 @@ function SystemMessage() {
 function UserMessage() {
   const custom = useCustom();
   const createdAt = useAuiState((s) => s.message.createdAt);
-  const where = surfaceName(custom?.via);
-  const unaddressed = custom?.addressed === false;
   const brand = useBrand();
+  const where = surfaceName(custom?.via, brand);
+  const unaddressed = custom?.addressed === false;
   const enters = useEnters();
   const external = Boolean(custom?.author) && !custom?.authorLogin && custom?.via !== "web";
   const bubble = (
@@ -522,7 +522,7 @@ function UserMessage() {
           {external ? (
             <span
               data-testid="chat-external"
-              title={`Not in Podium · ${where}`}
+              title={`Not in ${brand} · ${where}`}
               className="rounded-sm border border-border px-1 text-2xs leading-4 text-faint"
             >
               External

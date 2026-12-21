@@ -286,9 +286,9 @@ func TestATurnReadsTheRecordWithEveryoneLabelled(t *testing.T) {
 		got = append(got, e.Author+": "+e.Text)
 	}
 	assert.Equal(t, []string{
-		"alice (dev, not in Podium): what is it?",
+		"alice (dev, no account here): what is it?",
 		"Podium: the answer.",
 		"Alvaro: said in podium",
-		"Dana (slack, not in Podium): said in the thread",
+		"Dana (slack, no account here): said in the thread",
 	}, got)
 }

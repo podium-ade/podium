@@ -37,6 +37,7 @@ import { DAY_SECONDS, GIB, sweepPlan, totalBytes, type Policy } from "../lib/sna
 import { SANDBOX_PROVIDERS } from "../lib/sandboxProviders";
 import { SANDBOX_SNAPSHOTS_KEY, SandboxSnapshotsPanel } from "./SandboxSnapshotsPanel";
 import { headCell, MobileLabel } from "./snapshotsShared";
+import { useBrand } from "../lib/brand";
 
 /**
  * The Snapshots screen: the workspace each conversation picks up from. On your own nodes and
@@ -325,6 +326,7 @@ function RetentionCard({
   onChange: (d: Draft) => void;
   onSaved: () => void;
 }) {
+  const brand = useBrand();
   const qc = useQueryClient();
   const toast = useToast();
   const policy = policyFrom(form);
@@ -362,7 +364,7 @@ function RetentionCard({
         <div className="space-y-1">
           <h2 className="text-base font-bold">Retention</h2>
           <p className="m-0 text-soft">
-            Podium checks these rules every 10 minutes and deletes the oldest snapshots first. It
+            {brand} checks these rules every 10 minutes and deletes the oldest snapshots first. It
             never deletes a snapshot whose conversation has a task still running. Leave a field
             empty to turn that rule off.
           </p>

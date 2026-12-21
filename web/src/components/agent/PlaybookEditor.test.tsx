@@ -130,7 +130,7 @@ describe("PlaybookEditor", () => {
     await userEvent.type(screen.getByLabelText("Allowed tools"), "read");
 
     await userEvent.click(screen.getByRole("button", { name: "ENG · Engineering" }));
-    expect(rule).toHaveTextContent("Runs when an issue in ENG is delegated to Podium in Linear.");
+    expect(rule).toHaveTextContent("Runs when an issue in ENG is delegated to the Linear app.");
     expect(screen.queryByRole("button", { name: "ENG · Engineering" })).toBeNull();
 
     await userEvent.type(screen.getByLabelText("Linear labels"), "bug{Enter}Regression,");

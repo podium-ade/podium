@@ -230,7 +230,7 @@ func TestARefusalWhileADelegatedTaskWorksDoesNotEndTheSession(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, h.src.React(ctx, mentionRef(), conductor.ReactionRefused))
 	acts := h.activities()
-	assert.Equal(t, map[string]any{"type": "thought", "body": refusedText}, acts[len(acts)-1]["content"])
+	assert.Equal(t, map[string]any{"type": "thought", "body": refusedText("Podium")}, acts[len(acts)-1]["content"])
 }
 
 // A pull request a delegated task opened is linked on the session, after the assistant's

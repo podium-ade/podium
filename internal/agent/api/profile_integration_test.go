@@ -28,7 +28,7 @@ func fileProfile() *profiles.Profile {
 		Dir:             "/etc/podium/agent",
 		Playbooks: map[string]profiles.Playbook{
 			"general": {
-				Name: "general",
+				Name:  "general",
 				Image: "podium-agent-runtime:dev", SystemPrompt: "Answer the question.",
 				AllowedTools: []string{"read"}, MaxTurns: 50,
 			},

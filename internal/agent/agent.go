@@ -481,6 +481,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 		Turns:                      a.conductor,
 		Deliveries:                 a.conductor,
 		Canceller:                  a.conductor,
+		Brand:                      a.conductor.DeploymentName,
 		Auditor:                    a.podium,
 		Slack:                      slackDir,
 		Linear:                     a.live,

@@ -755,7 +755,7 @@ func TestAFailureThatSaidNothingStillLeavesSomethingBehind(t *testing.T) {
 	msgs, err := st.ListChatMessages(ctx, "chat_1", 0)
 	require.NoError(t, err)
 	require.Len(t, msgs, 2)
-	assert.Contains(t, msgs[1].Text, "could not complete this turn",
+	assert.Contains(t, msgs[1].Text, "could not be completed",
 		"a reload must not look like the question was ignored")
 }
 
@@ -1033,4 +1033,25 @@ func TestSendAnswersWithWhereTheConductorPutIt(t *testing.T) {
 	assert.Zero(t, res.Ahead, "the estimate: nothing running, nothing queued")
 	assert.Less(t, time.Since(start), time.Second)
 	drainEvent(t, quiet)
+}
+
+// The notice that a chat is now multiplayer names the deployment as it is called now.
+func TestTheMultiplayerNoticeUsesTheDisplayName(t *testing.T) {
+	ctx := context.Background()
+	for brand, want := range map[string]string{
+		"Acme AI": "Bob is in this chat too now — Acme AI only answers when mentioned.",
+		"":        "Bob is in this chat too now — Podium only answers when mentioned.",
+	} {
+		st := newFakeStore()
+		st.chats["chat_1"] = store.Chat{ID: "chat_1"}
+		st.participants["chat_1"] = []string{"alice@acme.com", "bob@acme.com"}
+		src, err := New(Options{PlacedWait: -1, Store: st, DisplayName: "Podium",
+			Brand: func(context.Context) string { return brand }})
+		require.NoError(t, err)
+		src.Multiplayer(ctx, "chat_1", "Bob")
+		msgs, err := st.ListChatMessages(ctx, "chat_1", 0)
+		require.NoError(t, err)
+		require.Len(t, msgs, 1)
+		assert.Equal(t, want, msgs[0].Text)
+	}
 }

@@ -23,6 +23,7 @@ import { Input } from "../../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./Origin";
+import { useBrand } from "../../../lib/brand";
 
 /**
  * Picker is the dialog's dropdown, drawn by the app's own select so its menu follows the theme
@@ -90,7 +91,9 @@ function privateSourceWarning(origin: string, certain: boolean): string {
 }
 
 const ROLE_OPTIONS = (["editor", "viewer"] as const).map((r) => ({ value: r, label: roleLabel(r) }));
-const ACCESS_OPTIONS = ["restricted", "members", "link"].map((a) => ({ value: a, label: generalAccessLabel(a) }));
+/** accessOptions are the general-access modes, named for the deployment, brand. */
+const accessOptions = (brand: string) =>
+  ["restricted", "members", "link"].map((a) => ({ value: a, label: generalAccessLabel(a, brand) }));
 
 const ACCESS_ICON = { restricted: Lock, members: Building2, link: Link2 } as const;
 
@@ -157,6 +160,7 @@ export function ShareDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const brand = useBrand();
   const qc = useQueryClient();
   const toast = useToast();
   const key = ["agent", "chat-sharing", chatId];
@@ -204,7 +208,7 @@ export function ShareDialog({
           <DialogTitle>Share “{title || "this chat"}”</DialogTitle>
           <DialogDescription>
             Everyone you add sees the whole conversation, earlier messages included. Editors
-            can post and ask Podium; viewers can only read.
+            can post and ask {brand}; viewers can only read.
           </DialogDescription>
         </DialogHeader>
 
@@ -220,8 +224,8 @@ export function ShareDialog({
           multiplayer ? (
             <Alert role="note" data-testid="share-key-note">
               {askerPays
-                ? "More than one person is in this chat, so Podium answers each person using their own Claude, ChatGPT or Grok plan if they signed one in, and the company’s model key otherwise."
-                : "More than one person is in this chat, so Podium answers it using the company’s model key."}{" "}
+                ? `More than one person is in this chat, so ${brand} answers each person using their own Claude, ChatGPT or Grok plan if they signed one in, and the company’s model key otherwise.`
+                : `More than one person is in this chat, so ${brand} answers it using the company’s model key.`}{" "}
               Everyone keeps their own GitHub account, secrets and MCP servers.
             </Alert>
           ) : owner ? (
@@ -244,7 +248,7 @@ export function ShareDialog({
                 data-testid="share-key-warning"
                 title="A chat with a second person uses the company’s model key"
               >
-                Once somebody else speaks in it, Podium’s replies here, yours included, are billed to
+                Once somebody else speaks in it, {brand}’s replies here, yours included, are billed to
                 the company instead of your own key, even if you stop sharing later. Everyone keeps their own
                 GitHub account, secrets and MCP servers.
               </Alert>
@@ -276,7 +280,7 @@ export function ShareDialog({
               />
             ))}
             {s && !s.owner?.login && s.grants.length === 0 ? (
-              <li className="px-2 py-1 text-sm text-muted">Nobody in Podium has taken part yet.</li>
+              <li className="px-2 py-1 text-sm text-muted">Nobody in {brand} has taken part yet.</li>
             ) : null}
           </ul>
         </section>
@@ -372,6 +376,7 @@ function AddPeople({
   exclude: string[];
   onAdd: (login: string, role: string) => void;
 }) {
+  const brand = useBrand();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("editor");
   const q = query.trim();
@@ -425,7 +430,7 @@ function AddPeople({
           ))}
           {members.isSuccess && found.length === 0 ? (
             <li className="px-2 py-1.5 text-sm text-muted">
-              Nobody in Podium matches. People have to sign in once before they can be shared with.
+              Nobody in {brand} matches. People have to sign in once before they can be shared with.
             </li>
           ) : null}
         </ul>
@@ -453,6 +458,7 @@ function GeneralAccess({
   onAccess: (access: string) => void;
   onRole: (role: string) => void;
 }) {
+  const brand = useBrand();
   const Icon = ACCESS_ICON[access as keyof typeof ACCESS_ICON] ?? Lock;
   const open = access !== "restricted";
   return (
@@ -472,11 +478,11 @@ function GeneralAccess({
           data-testid="share-general-access"
           className="-ml-2 max-w-full font-medium"
           value={access}
-          options={ACCESS_OPTIONS}
+          options={accessOptions(brand)}
           disabled={!editable || disabled}
           onValueChange={onAccess}
         />
-        <p className="text-xs text-muted">{generalAccessHint(access, role)}</p>
+        <p className="text-xs text-muted">{generalAccessHint(access, role, brand)}</p>
       </div>
       {open ? (
         <Picker

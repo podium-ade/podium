@@ -5,6 +5,7 @@ import type { Undelivered } from "../../../lib/chatThread";
 import { surfaceName } from "../../../lib/surfaces";
 import { useToast } from "../../Toast";
 import { Button } from "../../ui/button";
+import { useBrand } from "../../../lib/brand";
 
 /**
  * DeliveryNotice says that an answer the web chat has did not reach the thread or pull
@@ -14,6 +15,7 @@ import { Button } from "../../ui/button";
  * own once the copy lands.
  */
 export function DeliveryNotice({ items }: { items?: Undelivered[] }) {
+  const brand = useBrand();
   const toast = useToast();
   const retry = useMutation({
     mutationFn: (u: Undelivered) => agent.retryChatDelivery({ chatId: u.chatId, seq: u.seq }),
@@ -34,7 +36,7 @@ export function DeliveryNotice({ items }: { items?: Undelivered[] }) {
   return (
     <div className="space-y-1">
       {rows.map((u) => {
-        const where = surfaceName(u.surface);
+        const where = surfaceName(u.surface, brand);
         const failed = u.status === "failed";
         return (
           <div

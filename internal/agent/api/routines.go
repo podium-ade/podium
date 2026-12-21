@@ -659,7 +659,7 @@ func (s *AgentService) routineDraft(
 		floor = routines.MinSystemInterval
 		if d.PersonalityID != "" {
 			return store.RoutineDraft{}, "", connect.NewError(connect.CodeInvalidArgument,
-				errors.New("a system routine runs as Podium; it cannot use a personal assistant"))
+				fmt.Errorf("a system routine runs as %s; it cannot use a personal assistant", s.appName(ctx)))
 		}
 	}
 	if strings.TrimSpace(d.Timezone) == "" {

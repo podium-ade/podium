@@ -15,7 +15,7 @@
 
 import { createInterface } from "node:readline";
 
-import { Client, DelegateError, type Delegation, type StartedChat } from "./delegate.js";
+import { Client, DelegateError, forPersonResult, type Delegation, type StartedChat } from "./delegate.js";
 import { isEntrypoint } from "./entry.js";
 
 /** ProtocolVersion is what this server speaks when a client asks for nothing else. MCP
@@ -450,6 +450,10 @@ async function callTool(client: Client, params: Record<string, unknown>): Promis
       throw err;
     }
     if (err instanceof DelegateError) {
+      if (err.forPerson) {
+        // Written for the person, in the deployment's name: the model posts it as it is.
+        return failed(forPersonResult(err.message));
+      }
       // The conductor's own sentence, handed to the model as a failed tool result: a
       // playbook that was not offered is a mistake the model can fix by picking another.
       return failed(`${err.message} (${err.code})`);

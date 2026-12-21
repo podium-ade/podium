@@ -49,9 +49,10 @@ const (
 	auditChatGeneralAccess = "chat.general_access"
 )
 
-// ErrNoChatOwner is a turn nobody in Podium started: there is nobody to own a chat it opens.
-var ErrNoChatOwner = errors.New("a new chat needs a Podium person to own it, and nobody in " +
-	"Podium started this turn; ask from a conversation a Podium user started")
+// ErrNoChatOwner is a turn nobody with an account started: there is nobody to own a chat it
+// opens. Its words name no product, so they stay right after a rename.
+var ErrNoChatOwner = errors.New("a new chat needs somebody with an account to own it, and nobody " +
+	"with an account started this turn; ask from a conversation somebody with an account started")
 
 // ErrTooManyChats is a turn that has already opened MaxChatsStartedPerTurn chats.
 var ErrTooManyChats = fmt.Errorf("this turn has already opened %d chats, which is as many as one turn may",
@@ -261,7 +262,7 @@ func (c *Conductor) startChatShares(ctx context.Context, owner string, typed []s
 		out = append(out, login)
 	}
 	if len(unknown) > 0 {
-		return nil, invalidf("%s %s not signed in to Podium, so nothing was opened; share only with Podium people "+
+		return nil, invalidf("%s %s not signed in here, so nothing was opened; share only with people who have "+
 			"(their email address), or use link access", strings.Join(unknown, ", "), plural(len(unknown), "has", "have"))
 	}
 	return out, nil

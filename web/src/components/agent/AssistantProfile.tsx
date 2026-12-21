@@ -72,7 +72,7 @@ const SECTIONS: { id: AssistantSection; label: string; icon: LucideIcon; sentenc
     label: "Reach",
     icon: Plug,
     sentence:
-      "What Podium can use itself while it answers a chat, without starting a task. Anything not ticked here is only reachable by starting a playbook that names it.",
+      "What the assistant can use itself while it answers a chat, without starting a task. Anything not ticked here is only reachable by starting a playbook that names it.",
   },
   {
     id: "limits",
@@ -245,7 +245,7 @@ export function AssistantForm({
           <Checklist
             idPrefix="skill"
             label="Skills"
-            hint="Ticked skills load into every chat turn, so Podium can follow them in its own answer."
+            hint="Ticked skills load into every chat turn, so the assistant can follow them in its own answer."
             none="No skills load into a chat. Work that needs one goes to a playbook that names it."
             some={(n, total) => `${n} of ${total} load into every chat turn.`}
             items={skills}

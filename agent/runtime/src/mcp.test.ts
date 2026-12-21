@@ -2,7 +2,7 @@ import { PassThrough } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { Client, DelegateError } from "./delegate.js";
+import { Client, DelegateError, ForPersonHeading } from "./delegate.js";
 import { ProtocolVersion, ServerName, newHandler, serve, tools, urlFrom } from "./mcp.js";
 
 /** stubClient is the conductor, scripted. Nothing in these tests speaks HTTP. */
@@ -147,6 +147,18 @@ describe("tools/call delegate", () => {
     expect(isError(res)).toBe(true);
     expect(text(res)).toContain("was not offered to this turn");
     expect(text(res)).toContain("invalid_argument");
+  });
+  it("hands a refusal written for the person back marked to be posted as it is", async () => {
+    const message = "You haven't connected wiki yet. Connect it in Acme AI, then ask again.";
+    const client = stubClient({
+      delegate: vi.fn(async () => {
+        throw new DelegateError("failed_precondition", message, true);
+      }),
+    });
+    const res = await h_call(client, { name: "delegate", arguments: { playbook: "review", instruction: "x" } });
+    expect(isError(res)).toBe(true);
+    expect(text(res)).toBe(`${ForPersonHeading}\n\n${message}`);
+    expect(text(res)).not.toContain("failed_precondition");
   });
 });
 

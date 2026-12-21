@@ -313,7 +313,7 @@ describe("McpPanel", () => {
     expect(screen.getByTestId("mcp-save")).toHaveTextContent("Add server");
     await userEvent.click(screen.getByLabelText(/Paste a token/));
     expect(screen.getByLabelText("Token")).toHaveAttribute("placeholder", "");
-    expect(screen.getByText(/Sent as Authorization: Bearer\. Stored as a Podium secret/)).toBeInTheDocument();
+    expect(screen.getByText(/Sent as Authorization: Bearer\. Stored as a secret/)).toBeInTheDocument();
   });
 
   it("goes back to the product picker from a chosen server", async () => {

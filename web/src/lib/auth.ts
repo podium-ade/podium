@@ -1,3 +1,5 @@
+import { brandName } from "./brand";
+
 // The local transport requires `Authorization: Bearer <PODIUM_LOCAL_TOKEN>` on every Connect
 // endpoint, and a browser that just loaded index.html has no token. Rather than weakening the
 // server or baking the secret into the served HTML, the UI asks for it once and keeps it in
@@ -70,7 +72,7 @@ export function authErrorMessage(code: string): string {
     case "no_workspace":
       return "Sign in with a Google Workspace account, not personal Gmail.";
     case "domain":
-      return "This Podium belongs to a different Google Workspace.";
+      return `${brandName()} is set up for a different Google Workspace.`;
     default:
       return "Google sign-in failed. Try again.";
   }

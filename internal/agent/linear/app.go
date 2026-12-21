@@ -51,36 +51,44 @@ const (
 	stoppedText   = "Stopped."
 	idleStopText  = "Nothing was running, so there was nothing to stop."
 	cantStopText  = "I couldn't stop the work. An operator should check the logs."
-	// refusedText answers somebody the conductor will not run anything for. It is the same
-	// whichever check they failed — not in Podium, a guest, another domain — as Slack's 🚫
-	// is, so it tells nobody more about who has an account than Slack does.
-	refusedText = "I can only work for people who are signed in to Podium. Sign in to Podium " +
-		"with the same email address you use in Linear, then ask me again."
 )
+
+// houseName is what the product is called when nobody renamed it.
+const houseName = "Podium"
+
+// refusedText answers somebody the conductor will not run anything for. It is the same
+// whichever check they failed — no account, a guest, another domain — as Slack's 🚫 is, so
+// it tells nobody more about who has an account than Slack does. app is the deployment's
+// display name.
+func refusedText(app string) string {
+	return "I can only work for people who are signed in to " + app + ". Sign in to " + app +
+		" with the same email address you use in Linear, then ask me again."
+}
 
 // accountTTL is how long what Linear said about a speaker's account is trusted, as Slack's is:
 // whether somebody is still an active, full member of the workspace is asked again after it.
 // What it said about a team's privacy is kept as long, for the same reason.
 const accountTTL = 10 * time.Minute
 
-// The labels of the links the source adds to a session.
-const (
-	taskLinkLabel        = "Podium task"
-	pullRequestLinkLabel = "Pull request"
-)
+// pullRequestLinkLabel labels the pull-request link the source adds to a session.
+const pullRequestLinkLabel = "Pull request"
+
+// taskLinkLabel labels the task link the source adds to a session. app is the deployment's
+// display name.
+func taskLinkLabel(app string) string { return app + " task" }
 
 // delegatedLinkLabel names a task an assistant's turn delegated, among the others in the same
 // session: its playbook, and enough of its id to tell two of one playbook apart and to find it
 // in the task list.
-func delegatedLinkLabel(playbook, taskID string) string {
+func delegatedLinkLabel(app, playbook, taskID string) string {
 	short := taskID
 	if r := []rune(short); len(r) > 8 {
 		short = string(r[:8])
 	}
 	if playbook == "" {
-		return taskLinkLabel + " " + short
+		return taskLinkLabel(app) + " " + short
 	}
-	return taskLinkLabel + ": " + playbook + " (" + short + ")"
+	return taskLinkLabel(app) + ": " + playbook + " (" + short + ")"
 }
 
 // StopReason is what the control plane records as why a task a Stop cancelled was cancelled.
@@ -111,6 +119,9 @@ type AppOptions struct {
 	// TaskURL renders a link to a Podium task page. It is the fallback when an attachment
 	// cannot be uploaded.
 	TaskURL func(taskID string) string
+	// Brand is what this deployment is called right now, empty when it was never renamed.
+	// Optional: what the app writes in Linear says "Podium" without it.
+	Brand func(ctx context.Context) string
 	// Revoked starts the source as Linear left it: an app that was revoked, which starts
 	// nothing until it is saved again.
 	Revoked bool
@@ -384,6 +395,7 @@ func NewApp(opts AppOptions) (*AppSource, error) {
 			metrics:  metrics,
 			playbook: playbook,
 			taskURL:  taskURL,
+			brand:    opts.Brand,
 			now:      now,
 			upload:   upload,
 			// The app's own comments are its answers, not anybody's question.
@@ -938,7 +950,7 @@ func (s *AppSource) Post(ctx context.Context, ref string, out conductor.Outbound
 		s.turnStarted(sessionID, st, out.Speaker == conductor.Speaker{})
 	}
 	s.linkTask(ctx, sessionID, st, out.TaskID, out.Playbook)
-	content, ephemeral := activityFor(out)
+	content, ephemeral := activityFor(s.comments.appName(ctx), out)
 	s.mu.Lock()
 	if closing := s.closingLocked(st, out.TaskID, out.Playbook); out.Type == conductor.OutProgress && closing != "" {
 		content, ephemeral = ActivityContent{Type: closing, Body: content.Body}, false
@@ -1103,11 +1115,11 @@ func (s *AppSource) Attach(ctx context.Context, ref string, file conductor.Attac
 	if file.Size > MaxUploadBytes {
 		s.logger.InfoContext(ctx, "an attachment is larger than linear takes; linking to the task instead",
 			"name", file.Name, "size_bytes", file.Size)
-		line = s.comments.fallbackLine(file.Name, taskID)
+		line = s.comments.fallbackLine(ctx, file.Name, taskID)
 	} else if line, err = s.comments.uploadFile(ctx, file); err != nil {
 		s.logger.WarnContext(ctx, "uploading an attachment to linear failed; linking to the task instead",
 			"name", file.Name, "error", err)
-		line = s.comments.fallbackLine(file.Name, taskID)
+		line = s.comments.fallbackLine(ctx, file.Name, taskID)
 	}
 	content := ActivityContent{Type: ActivityResponse, Body: line}
 	if closing == ActivityError {
@@ -1166,7 +1178,7 @@ func (s *AppSource) refuseSpeaker(ctx context.Context, sessionID string) error {
 	s.mu.Lock()
 	open := st.open || s.workingLocked(st)
 	s.mu.Unlock()
-	content := ActivityContent{Type: ActivityError, Body: refusedText}
+	content := ActivityContent{Type: ActivityError, Body: refusedText(s.comments.appName(ctx))}
 	if open {
 		content.Type = ActivityThought
 	}
@@ -1529,15 +1541,17 @@ func (s *AppSource) linkTask(ctx context.Context, sessionID string, st *appSessi
 		return
 	}
 	url := s.comments.taskURL(taskID)
+	// Read before the lock: the name may be asked of podium-server.
+	app := s.comments.appName(ctx)
 	s.mu.Lock()
 	if url == "" || st.linked[url] || s.refusedLocked(st, taskID) {
 		s.mu.Unlock()
 		return
 	}
 	st.linked[url] = true
-	label := taskLinkLabel
+	label := taskLinkLabel(app)
 	if d := s.delegatedLocked(st, taskID, playbook); d != nil {
-		label = delegatedLinkLabel(d.playbook, taskID)
+		label = delegatedLinkLabel(app, d.playbook, taskID)
 	}
 	s.mu.Unlock()
 	if err := s.client.AddSessionLinks(ctx, sessionID, ExternalURL{Label: label, URL: url}); err != nil {
@@ -1653,13 +1667,14 @@ func (s *AppSource) StoppedElsewhere(sourceKey, taskID string) {
 }
 
 // activityFor is the activity an Outbound becomes, and whether it is ephemeral. A final and
-// a failure carry the task footer, as the poller's comments do.
-func activityFor(out conductor.Outbound) (ActivityContent, bool) {
+// a failure carry the task footer, as the poller's comments do. app is the deployment's
+// display name.
+func activityFor(app string, out conductor.Outbound) (ActivityContent, bool) {
 	switch out.Type {
 	case conductor.OutFinal:
-		return ActivityContent{Type: ActivityResponse, Body: withFooter(out.Text, out.TaskID)}, false
+		return ActivityContent{Type: ActivityResponse, Body: withFooter(app, out.Text, out.TaskID)}, false
 	case conductor.OutFailure:
-		return ActivityContent{Type: ActivityError, Body: withFooter(out.Text, out.TaskID)}, false
+		return ActivityContent{Type: ActivityError, Body: withFooter(app, out.Text, out.TaskID)}, false
 	case conductor.OutQuestion:
 		return ActivityContent{Type: ActivityElicitation, Body: out.Text}, false
 	default:

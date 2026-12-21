@@ -121,3 +121,22 @@ func TestTheTurnSurfaceResourcesRefuseInHTTPsTerms(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, code)
 	assert.Equal(t, "not_found", out["code"])
 }
+
+// A delegation stopped by something the person must fix answers with their words alone,
+// flagged so the runtime has the assistant post them as they are.
+func TestARefusalForThePersonIsFlagged(t *testing.T) {
+	pfe := &conductor.PersonFacingError{
+		Message: "You haven't connected wiki yet. Connect it in Acme AI, then ask again.",
+		Detail:  `the MCP server "wiki" is unavailable: the person in this conversation has not connected it`,
+	}
+	h := NewTurnREST(NewTurnService(&fakeDelegator{err: pfe}, quietLogger()), nil, nil)
+	code, out := restCall(t, h, http.MethodPost, "/v1/delegations", "tok", `{"playbook":"review","instruction":"x"}`)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Equal(t, "failed_precondition", out["code"])
+	assert.Equal(t, pfe.Message, out["message"])
+	assert.Equal(t, true, out["forPerson"])
+
+	other := NewTurnREST(NewTurnService(&fakeDelegator{err: conductor.ErrDelegationFailed}, quietLogger()), nil, nil)
+	_, out = restCall(t, other, http.MethodPost, "/v1/delegations", "tok", `{"playbook":"review","instruction":"x"}`)
+	assert.NotContains(t, out, "forPerson")
+}

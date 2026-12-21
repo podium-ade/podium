@@ -57,24 +57,25 @@ const PERSONAL_SECTIONS = ["identity", "instructions", "model"] as const;
 
 type PersonalSection = (typeof PERSONAL_SECTIONS)[number];
 
-const PERSONAL: { id: PersonalSection; label: string; icon: LucideIcon; sentence: string }[] = [
+const PERSONAL: { id: PersonalSection; label: string; icon: LucideIcon; sentence: (brand: string) => string }[] = [
   {
     id: "identity",
     label: "Identity",
     icon: UserRound,
-    sentence: "A personal assistant is a voice on top of Podium.",
+    sentence: (brand) => `A personal assistant is a voice on top of ${brand}.`,
   },
   {
     id: "instructions",
     label: "Instructions",
     icon: MessageSquare,
-    sentence: "Added after Podium's prompt, for this voice's turns only.",
+    sentence: (brand) => `Added after ${brand}'s prompt, for this voice's turns only.`,
   },
   {
     id: "model",
     label: "Model",
     icon: Cpu,
-    sentence: "Pick a model for this voice, or leave it following Podium. A choice in one chat still wins there.",
+    sentence: (brand) =>
+      `Pick a model for this voice, or leave it following ${brand}. A choice in one chat still wins there.`,
   },
 ];
 
@@ -270,11 +271,11 @@ function AssistantList({ voices }: { voices: UseQueryResult<{ personalities: Per
                 name={p.displayName || p.name}
                 badge={<Chip className="px-2 py-0.5">Personal</Chip>}
                 hint={firstLine(p.instructions)}
-                model={<ModelLine agentId={p.agent} model={p.model} fallback="Follows Podium's model" />}
+                model={<ModelLine agentId={p.agent} model={p.model} fallback={`Follows ${brand}'s model`} />}
                 reaches={
                   <span className="flex flex-col">
                     <Reaches skills={podium?.skills?.length ?? 0} servers={podium?.mcpServers?.length ?? 0} />
-                    <span className="text-2xs text-faint">Same as Podium</span>
+                    <span className="text-2xs text-faint">Same as {brand}</span>
                   </span>
                 }
                 updatedAt={p.updatedAt}
@@ -290,7 +291,7 @@ function AssistantList({ voices }: { voices: UseQueryResult<{ personalities: Per
           <div className="min-w-0 flex-1">
             <p className="m-0 font-bold text-fg">No assistants of your own yet</p>
             <p className="m-0 text-sm text-muted">
-              Give Podium another voice: a name, a few lines on how it talks, and a model if it should differ.
+              Give {brand} another voice: a name, a few lines on how it talks, and a model if it should differ.
             </p>
           </div>
           <Button variant="outline" size="sm" asChild className="shrink-0 self-start sm:self-center">
@@ -444,6 +445,7 @@ function PersonalityEditor({ personality, section }: { personality: Personality 
 }
 
 function PersonalityForm({ id, saved, section }: { id: string; saved: PersonalityDraft; section: PersonalSection }) {
+  const brand = useBrand();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -452,7 +454,7 @@ function PersonalityForm({ id, saved, section }: { id: string; saved: Personalit
   const issues = new Set(personalityIssues(draft));
   const ready = canSavePersonality(draft, saved);
   const base = id ? `/agent/assistants/${id}` : "/agent/assistants/new";
-  const sentence = PERSONAL.find((item) => item.id === section)?.sentence;
+  const sentence = PERSONAL.find((item) => item.id === section)?.sentence(brand);
   const tabs: AssistantTab[] = PERSONAL.map((item) => ({
     id: item.id,
     label: item.label,
@@ -625,6 +627,7 @@ function PersonalityForm({ id, saved, section }: { id: string; saved: Personalit
 
 /** VoiceModel picks this assistant's default. An empty choice follows Podium, and is stored empty. */
 function VoiceModel({ value, onChange }: { value: AgentChoice; onChange: (next: AgentChoice) => void }) {
+  const brand = useBrand();
   const { agents, loading, defaultAgent } = useAgents();
   const profile = useQuery({
     queryKey: ["agent", "profile"],
@@ -636,7 +639,7 @@ function VoiceModel({ value, onChange }: { value: AgentChoice; onChange: (next: 
   const inherited = view ? { agent: view.agent, model: view.model, effort: view.effort } : undefined;
 
   return (
-    <Row label="Model" hint="Leave it on Podium's model and it changes when Podium's does.">
+    <Row label="Model" hint={`Leave it on ${brand}'s model and it changes when ${brand}'s does.`}>
       {view ? (
         <div className="max-w-md">
         <AgentPicker
@@ -645,12 +648,12 @@ function VoiceModel({ value, onChange }: { value: AgentChoice; onChange: (next: 
           loading={loading}
           value={value}
           onChange={onChange}
-          inherit={{ label: "Podium's model", hint: view.model }}
+          inherit={{ label: `${brand}'s model`, hint: view.model }}
           inherited={inherited}
         />
         </div>
       ) : profile.isError ? (
-        <p className="text-sm leading-relaxed text-muted">Podium's model could not be read.</p>
+        <p className="text-sm leading-relaxed text-muted">{brand}'s model could not be read.</p>
       ) : (
         <Skeleton className="h-11 w-full max-w-md" />
       )}

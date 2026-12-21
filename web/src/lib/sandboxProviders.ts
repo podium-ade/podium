@@ -100,7 +100,7 @@ export const SANDBOX_PROVIDERS: ProviderSpec[] = [
     label: "boat.dev",
     blurb: "Every task gets a VM of its own with Docker, from boat's base image or a named snapshot.",
     secretLabel: "API key",
-    secretHelp: "A boat API key just for Podium. Don't use an admin key.",
+    secretHelp: "A boat API key used for nothing else. Don't use an admin key.",
     maxConcurrentHelp:
       "How many tasks run on boat at once. Empty or 0 holds them to your account's own limit.",
     fields: [

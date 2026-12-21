@@ -224,7 +224,7 @@ export function ChannelsPanel() {
         <Empty
           icon={Hash}
           title="No Slack channels yet"
-          hint="Invite the bot to a channel (/invite @Podium) or mention it. Channels it is in then appear here."
+          hint="Invite the bot to a channel (/invite and its name in Slack) or mention it. Channels it is in then appear here."
         />
       ) : null}
 

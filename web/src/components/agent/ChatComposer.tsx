@@ -533,9 +533,9 @@ export function ChatComposer({
           {fileError !== ""
             ? fileError
             : mirrored === "linear"
-              ? "Messages here are posted to the Linear issue as yours, and so is Podium's answer."
+              ? `Messages here are posted to the Linear issue as yours, and so is ${brand}'s answer.`
               : mirrored !== ""
-                ? `Messages here stay in Podium — they aren't posted to ${surfaceLabel(mirrored)}.`
+                ? `Messages here stay in ${brand} — they aren't posted to ${surfaceLabel(mirrored)}.`
               : running
                 ? multiplayer
                   ? `A message mentioning @${brand} is queued until the answer in progress is done. Anything else is posted now.`

@@ -2,6 +2,7 @@ import type { ChatPerson, ChatSurface } from "../../../gen/podium/agent/v1/agent
 import { surfaceName } from "../../../lib/surfaces";
 import { cn } from "../../../lib/utils";
 import { Avatar, OriginMark } from "./Origin";
+import { useBrand } from "../../../lib/brand";
 
 /** MAX_FACES is how many avatars the row draws before it says "+n". */
 const MAX_FACES = 6;
@@ -32,6 +33,7 @@ export function ChatSurfaces({ surfaces }: { surfaces: ChatSurface[] }) {
  * marked so. A web chat with its one owner has nobody else to show and draws nothing.
  */
 export function ChatPeople({ people }: { people: ChatPerson[] }) {
+  const brand = useBrand();
   if (people.length === 0) return null;
   const shown = people.slice(0, MAX_FACES);
   const more = people.length - shown.length;
@@ -42,7 +44,7 @@ export function ChatPeople({ people }: { people: ChatPerson[] }) {
       aria-label="People in this conversation"
     >
       {shown.map((p, i) => {
-        const label = `${p.name}${p.login ? "" : " (not in Podium)"} · ${surfaceName(p.via)}`;
+        const label = `${p.name}${p.login ? "" : ` (not in ${brand})`} · ${surfaceName(p.via, brand)}`;
         return (
           <li
             key={`${p.login || p.name}:${i}`}

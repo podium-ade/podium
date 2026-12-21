@@ -80,13 +80,25 @@ func refusedText(app string) string {
 		" with the same email address you use in Slack, then ask me again."
 }
 
-// appName is the bot's display name in this workspace, or "Podium" when Slack will not say.
+// appName is the bot's display name in this workspace, or the deployment's when Slack will
+// not say (brandName).
 func (s *Source) appName(ctx context.Context) string {
 	if s.botUserID == "" {
-		return "Podium"
+		return s.brandName(ctx)
 	}
 	if name := s.displayName(ctx, s.botUserID); name != "" && name != s.botUserID {
 		return name
+	}
+	return s.brandName(ctx)
+}
+
+// brandName is what this deployment is called now: its display name, or "Podium" when it was
+// never renamed.
+func (s *Source) brandName(ctx context.Context) string {
+	if s.brand != nil {
+		if name := strings.TrimSpace(s.brand(ctx)); name != "" {
+			return name
+		}
 	}
 	return "Podium"
 }
@@ -104,6 +116,10 @@ type Options struct {
 	// not installed in. A Slack Connect stranger, a guest and everything else verifiedEmail
 	// refuses is still refused whatever team they are in.
 	TeamIDs []string
+	// Brand is what this deployment is called right now, empty when it was never renamed.
+	// Optional: it is the name the refusal falls back to when Slack will not say what the bot
+	// is called, and "Podium" without it.
+	Brand func(ctx context.Context) string
 
 	// apiURL points the Web API at somewhere other than Slack. It is unexported because
 	// the only caller that has any business setting it is this package's own test: every
@@ -117,6 +133,7 @@ type Source struct {
 	api    *slack.Client
 	sm     *socketmode.Client
 	logger *slog.Logger
+	brand  func(context.Context) string
 	events chan conductor.InboundEvent
 	// writes and reads are separate because Slack's limits are per method and the two
 	// paths are an order of magnitude apart. See writeRate and readRate.
@@ -226,6 +243,7 @@ func New(opts Options) (*Source, error) {
 		apiBase = opts.apiURL
 	}
 	return &Source{
+		brand:    opts.Brand,
 		botToken: opts.BotToken,
 		apiBase:  apiBase,
 		api:      api,

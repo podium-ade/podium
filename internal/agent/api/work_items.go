@@ -133,5 +133,5 @@ func (s *AgentService) workSource(provider string) (work.Source, error) {
 			return src, nil
 		}
 	}
-	return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("provider %q is not an issue tracker Podium lists", provider))
+	return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("provider %q is not an issue tracker this deployment lists", provider))
 }

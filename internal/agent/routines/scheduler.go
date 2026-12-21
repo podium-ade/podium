@@ -228,7 +228,7 @@ func (s *Scheduler) fire(ctx context.Context, r store.Routine, now time.Time) {
 	}
 	if r.Scope == store.RoutineScopePersonal {
 		if _, ok, err := s.store.CanonicalWebLogin(ctx, r.OwnerLogin); err == nil && !ok {
-			s.pause(ctx, r, "Its owner is no longer a Podium member.", now)
+			s.pause(ctx, r, "Its owner no longer has an account.", now)
 			return
 		}
 	}

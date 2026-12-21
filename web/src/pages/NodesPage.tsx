@@ -26,6 +26,7 @@ import { NodeStatus } from "../gen/podium/v1/common_pb";
 import { admin, errorMessage } from "../lib/client";
 import { absolute, humanBytes, nodeStateLabel, nodeStateTone, relative } from "../lib/format";
 import { cn } from "../lib/utils";
+import { useBrand } from "../lib/brand";
 
 const POLL_MS = 5000;
 
@@ -52,6 +53,7 @@ function slotBudget(n: Node): number {
 }
 
 export function NodesPage() {
+  const brand = useBrand();
   const query = useQuery({
     queryKey: ["nodes"],
     queryFn: () => admin.listNodes({}),
@@ -161,7 +163,7 @@ export function NodesPage() {
           <Empty
             icon={Server}
             title="No nodes enrolled"
-            hint="Podium has nowhere to put a task until a machine enrolls. Adding one mints a single-use token and gives you the command to run on it."
+            hint={`${brand} has nowhere to put a task until a machine enrolls. Adding one mints a single-use token and gives you the command to run on it.`}
             action={<EnrollPanel />}
           />
         )

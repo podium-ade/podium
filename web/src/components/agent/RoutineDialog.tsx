@@ -69,10 +69,11 @@ import { TimezonePicker } from "./TimezonePicker";
 
 /** SystemBadge marks a routine that runs as nobody, wherever one is listed, so it is never taken for somebody's own. */
 export function SystemBadge({ className }: { className?: string }) {
+  const brand = useBrand();
   return (
     <span
       data-testid="routine-system-badge"
-      title="A system routine: admins set it up, and it runs as Podium"
+      title={`A system routine: admins set it up, and it runs as ${brand}`}
       className={cn(
         "inline-flex w-fit items-center gap-1 rounded-sm border border-line-strong bg-raised px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.02em] text-muted",
         className,
@@ -385,7 +386,8 @@ function GitHubConditionsField({
   );
 }
 
-const SCOPES: { scope: Scope; label: string; hint: string }[] = [
+/** scopesFor is who a routine can run as, for a deployment called brand. */
+const scopesFor = (brand: string): { scope: Scope; label: string; hint: string }[] => [
   {
     scope: "personal",
     label: "Me",
@@ -393,8 +395,8 @@ const SCOPES: { scope: Scope; label: string; hint: string }[] = [
   },
   {
     scope: "system",
-    label: "Podium (system)",
-    hint: "Runs as nobody, with the company’s credentials. Reads GitHub as the Podium App, in the repositories its instruction names, and acts in Linear as the Podium app. Admins see it; nobody writes in its chat.",
+    label: `${brand} (system)`,
+    hint: `Runs as nobody, with the company’s credentials. Reads GitHub as ${brand}'s GitHub App, in the repositories its instruction names, and acts in Linear as ${brand}'s Linear app. Admins see it; nobody writes in its chat.`,
   },
 ];
 
@@ -1075,7 +1077,7 @@ export function RoutineDialog({
     }
   };
 
-  const scopeHint = SCOPES.find((s) => s.scope === scope)?.hint ?? "";
+  const scopeHint = scopesFor(brand).find((s) => s.scope === scope)?.hint ?? "";
   const blank = !name.trim() && !instruction.trim();
 
 
@@ -1194,7 +1196,7 @@ export function RoutineDialog({
           </DialogTitle>
           <DialogDescription className="text-sm text-soft">
             {fixedScope === "system"
-              ? "Runs as Podium with the company’s credentials, and acts in Linear as the Podium app. Nobody writes in its chat: what it does is steered from here."
+              ? `Runs as ${brand} with the company’s credentials, and acts in Linear as ${brand}'s Linear app. Nobody writes in its chat: what it does is steered from here.`
               : "A job an assistant does in a chat of its own. A run that finds nothing stays quiet; one that does answers in that chat."}
           </DialogDescription>
         </DialogHeader>
@@ -1266,7 +1268,7 @@ export function RoutineDialog({
                     icon={GitMerge}
                     title="Start from “Fix merge conflicts”"
                     onClick={useConflictTemplate}
-                    detail="Runs on each pull request by people in Podium that conflicts with its base once it is opened or pushed to after the routine is made, in its chat, and merges the base in. Three at once."
+                    detail={`Runs on each pull request by people in ${brand} that conflicts with its base once it is opened or pushed to after the routine is made, in its chat, and merges the base in. Three at once.`}
                   />
                 ) : null}
               </div>
@@ -1434,7 +1436,7 @@ export function RoutineDialog({
                     onValueChange={(v) => v && setScope(v as Scope)}
                     className="grid w-full grid-cols-2 border-border bg-raised"
                   >
-                    {SCOPES.map((s) => (
+                    {scopesFor(brand).map((s) => (
                       <ToggleGroupItem
                         key={s.scope}
                         value={s.scope}

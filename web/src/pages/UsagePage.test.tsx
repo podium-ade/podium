@@ -323,7 +323,7 @@ describe("UsagePage", () => {
     // A chat-host turn has no task, but it is still a row: it is where the conversation's money went.
     expect(host.getByText("assistant")).toBeVisible();
     expect(host.getByText("Release notes")).toBeVisible();
-    expect(host.getByText("Podium chat")).toBeVisible();
+    expect(host.getByText("Web chat")).toBeVisible();
     expect(host.getByText("Subscription")).toBeVisible();
     expect(host.getByText("covered")).toBeVisible();
     expect(host.getByText("$0.5000")).toBeVisible();
@@ -559,7 +559,7 @@ describe("UsagePage", () => {
     mount(VIEWER, "/usage/sources");
     const sources = await screen.findAllByTestId("source-row");
     expect(sources).toHaveLength(3);
-    expect(within(sources[0]).getByText("Podium chat")).toBeVisible();
+    expect(within(sources[0]).getByText("Web chat")).toBeVisible();
     expect(within(screen.getByTestId("routine-row")).getByText("Nightly triage")).toBeVisible();
     expect(within(screen.getByTestId("conversation-row")).getByText("Release notes")).toBeVisible();
   });

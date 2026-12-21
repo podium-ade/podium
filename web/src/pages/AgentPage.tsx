@@ -59,7 +59,7 @@ const tabs: Tab[] = [
   {
     path: "issues",
     title: "Issues",
-    lead: "The issues you're involved in, from your issue trackers, one conversation each: those you're assigned or created, asked Podium about, or were @mentioned in.",
+    lead: "The issues you're involved in, from your issue trackers, one conversation each: those you're assigned or created, asked the assistant about, or were @mentioned in.",
     element: <WorkTable />,
   },
   {

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/podium-ade/podium/internal/agent/conductor"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
 )
 
@@ -161,6 +162,9 @@ func serveTurnREST[Req, Res any](
 	_, _ = w.Write(out)
 }
 
+// writeTurnRESTError writes a refusal as {"code", "message"}. A refusal written for the
+// person who asked (conductor.PersonFacingError) also carries "forPerson": true, and its
+// message is that text alone, for the caller to show as it is.
 func writeTurnRESTError(w http.ResponseWriter, err error) {
 	code := connect.CodeOf(err)
 	msg := err.Error()
@@ -168,9 +172,13 @@ func writeTurnRESTError(w http.ResponseWriter, err error) {
 	if errors.As(err, &ce) {
 		msg = ce.Message()
 	}
+	body := map[string]any{"code": code.String(), "message": msg}
+	if pfe := (*conductor.PersonFacingError)(nil); errors.As(err, &pfe) {
+		body["message"], body["forPerson"] = pfe.Message, true
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(httpStatusOf(code))
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": code.String(), "message": msg})
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // httpStatusOf is the HTTP status a Connect code stands for, as Connect's own protocol maps it.

@@ -80,7 +80,7 @@ func (extractiveSummarizer) Condense(dropped []BriefEntry, limit int) string {
 	for _, a := range order {
 		who = append(who, fmt.Sprintf("%s ×%d", a, counts[a]))
 	}
-	head := fmt.Sprintf("%d earlier messages that were not put to Podium, condensed (%s):",
+	head := fmt.Sprintf("%d earlier messages that were not addressed to you, condensed (%s):",
 		len(dropped), strings.Join(who, ", "))
 	var b strings.Builder
 	b.WriteString(head)
@@ -375,7 +375,7 @@ func recordAuthor(m store.ChatMessage, chat store.Chat) string {
 	if m.Via != "" && m.Via != store.ViaWeb {
 		tags = append(tags, m.Via)
 		if m.AuthorLogin == "" {
-			tags = append(tags, "not in Podium")
+			tags = append(tags, "no account here")
 		}
 	}
 	if len(tags) == 0 {

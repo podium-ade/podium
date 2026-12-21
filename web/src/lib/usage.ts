@@ -379,7 +379,7 @@ export function optTokens(n: bigint | undefined): number | undefined {
 
 /** ORIGINS is how each origin (TaskCost.origin) is named on the screen. */
 export const ORIGINS: Record<string, string> = {
-  chat: "Podium chat",
+  chat: "Web chat",
   slack: "Slack",
   github: "GitHub",
   linear: "Linear",
@@ -466,7 +466,7 @@ export const NOT_A_PERSON: Record<string, { label: string; hint: string }> = {
   },
   "github-app": {
     label: "GitHub App",
-    hint: "GitHub turns nobody in Podium started. They run as the App, so nobody's account pays for them.",
+    hint: "GitHub turns nobody with an account started. They run as the App, so nobody's account pays for them.",
   },
 };
 

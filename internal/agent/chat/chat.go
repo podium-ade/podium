@@ -581,9 +581,10 @@ func (s *Source) Multiplayer(ctx context.Context, chatID, who string) {
 	if !changed {
 		return
 	}
-	text := "More than one person is in this chat now — Podium only answers when mentioned."
+	app := s.appName(ctx)
+	text := "More than one person is in this chat now — " + app + " only answers when mentioned."
 	if who != "" {
-		text = who + " is in this chat too now — Podium only answers when mentioned."
+		text = who + " is in this chat too now — " + app + " only answers when mentioned."
 	}
 	notice, err := s.store.AppendChatMessage(ctx, store.ChatMessage{
 		ChatID: chatID,
@@ -1023,7 +1024,7 @@ func (s *Source) storeSilentFailure(ctx context.Context, ref string) error {
 	msg, err := s.store.AppendChatMessage(ctx, store.ChatMessage{
 		ChatID: ref,
 		Role:   store.RoleAssistant,
-		Text:   "Podium could not complete this turn. An operator should check the conductor's log.",
+		Text:   "This turn could not be completed. An operator should check the conductor's log.",
 		TS:     time.Now().UTC(),
 	})
 	if err != nil {
@@ -1031,6 +1032,17 @@ func (s *Source) storeSilentFailure(ctx context.Context, ref string) error {
 	}
 	s.bcast.Publish(ref, Frame{Kind: FrameMessage, Message: msg})
 	return nil
+}
+
+// appName is what this deployment is called now: its display name, or "Podium" when it was
+// never renamed.
+func (s *Source) appName(ctx context.Context) string {
+	if s.brand != nil {
+		if name := strings.TrimSpace(s.brand(ctx)); name != "" {
+			return name
+		}
+	}
+	return "Podium"
 }
 
 // mentionsBrand reports whether text names the deployment by its current display name, the

@@ -549,6 +549,15 @@ describe("a harness that cannot be started", () => {
     expect(NotInstalledText).not.toMatch(/exited/);
   });
 
+  it("names no product, so it reads right on a renamed deployment", () => {
+    const spawn = (code: string) => Object.assign(new Error(`spawn opencode ${code}`), { code, syscall: "spawn opencode" });
+    const texts = [NotInstalledText, notStartedText(spawn("EACCES")), notStartedText(spawn("EIO")), wrongVersionText("1.19.5")];
+    for (const text of texts) {
+      expect(text).not.toContain("Podium");
+      expect(text).toContain("An admin");
+    }
+  });
+
   it("says permission denied in words", () => {
     const err = Object.assign(new Error("spawn opencode EACCES"), { code: "EACCES", syscall: "spawn opencode" });
     expect(notStartedText(err)).toContain("permission denied");

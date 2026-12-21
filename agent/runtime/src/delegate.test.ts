@@ -58,6 +58,20 @@ describe("the delegation resources client", () => {
     await expect(client.delegate("nope", "x")).rejects.toBeInstanceOf(DelegateError);
   });
 
+  it("carries a refusal written for the person as such, with their words alone", async () => {
+    const message = "You haven't connected wiki yet. Connect it in Acme AI, then ask again.";
+    const { impl } = capture(400, { code: "failed_precondition", message, forPerson: true });
+    await expect(new Client("http://h", "t", impl).delegate("review", "x")).rejects.toMatchObject({
+      code: "failed_precondition",
+      message,
+      forPerson: true,
+    });
+    const other = capture(400, { code: "invalid_argument", message: "no" });
+    await expect(new Client("http://h", "t", other.impl).delegate("review", "x")).rejects.toMatchObject({
+      forPerson: false,
+    });
+  });
+
   it("falls back to the status when the body is not the conductor's error", async () => {
     // What a proxy in front of the conductor returns, or a listener that is not the
     // conductor at all.

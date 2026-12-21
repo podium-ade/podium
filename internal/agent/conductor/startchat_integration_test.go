@@ -123,7 +123,7 @@ func TestStartChatRefusesBeforeWritingAnything(t *testing.T) {
 		Title: "Triage", Opening: "x", ShareWith: []string{startChatGuest, "nobody@acme.com"},
 	})
 	require.ErrorIs(t, err, conductor.ErrInvalidStartChat)
-	assert.Contains(t, err.Error(), "nobody@acme.com has not signed in to Podium")
+	assert.Contains(t, err.Error(), "nobody@acme.com has not signed in here")
 	assert.Equal(t, 0, count())
 
 	for _, req := range []conductor.StartChatRequest{

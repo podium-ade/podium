@@ -1118,3 +1118,48 @@ func TestInjectingFromTheSameMessageMovesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, dlg.TriggerRef, got.TriggerRef)
 }
+
+// TestADelegationStoppedByAMissingServerSaysWhatToDo is a playbook naming an MCP server the
+// person cannot have. The task never starts, and the turn's delegate call answers with the
+// person's words alone: the deployment's name, the server's, and the one thing to do.
+func TestADelegationStoppedByAMissingServerSaysWhatToDo(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	src := fakesource.New(conductor.KindDev)
+	t.Cleanup(src.Close)
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(dir+"/profile.yaml", []byte(`name: podium
+display_name: Podium
+system_prompt: be Podium
+model: claude-opus-5
+`), 0o600))
+	require.NoError(t, os.MkdirAll(dir+"/playbooks", 0o750))
+	require.NoError(t, os.WriteFile(dir+"/playbooks/notes.yaml", []byte(`image: podium-agent-runtime:dev
+system_prompt: write it down
+allowed_tools: [read]
+mcp_servers: [wiki]
+`), 0o600))
+	p, err := profiles.Load(dir)
+	require.NoError(t, err)
+
+	host := hostRuntime(t, "sk-test")
+	r := startWith(t, st, fake, src, func(o *conductor.Options) {
+		o.Host = host
+		o.Profiles = profiles.NewLive(p)
+	})
+	host.TurnURL = turnAPI(t, r.cond).URL
+
+	ev := inbound("C1/13.1", "write down what we decided")
+	ev.Env = hostEnv(map[string]string{hostFakeDelegateEnv: "notes|write down what we decided"})
+	require.NoError(t, src.Send(context.Background(), ev))
+	waitFor(t, 60*time.Second, "the host turn to finish", func() bool {
+		return turnStatus(st, ev.SourceKey) == store.TurnSucceeded
+	})
+
+	report := delegated(t, src.Records())
+	assert.Equal(t, "failed_precondition", report.Code)
+	assert.Equal(t, "wiki isn't set up in Podium yet. Ask an admin to add it.", report.Message,
+		"the message is the person's, word for word, with nothing in front of it")
+	assert.Empty(t, fake.Specs(), "the task never starts")
+}
