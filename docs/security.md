@@ -512,10 +512,12 @@ another, so:
   conductor.
 - **The model has no shell, files or network.** opencode 2 offers tools only as JavaScript inside
   its `execute` tool; the service's config denies the shell, the file tools, `fetch` (checked as
-  `webfetch`), web search, subagents, skills and opencode's own session, worktree and schedule
-  tools — `session_move` above all, which would move a session into another conversation's
-  location. `internal/agent/chathost` lists them, and its tests assert each is refused against the
-  pinned opencode.
+  `webfetch`), web search, subagents, skills, every one of opencode's own tools (`opencode_*`,
+  by prefix, since each release adds some), automations, image and video generation, and the
+  classifier. The session tools matter most: `session.create`, `session.move` and
+  `session.prompt` would put a session in another conversation's location, on its credentials.
+  `internal/agent/chathost` lists them, and its tests assert each is refused against the pinned
+  opencode, and that `search` inside `execute` finds none of them.
 - **Defence in depth.** One permission rule wrong would be a shell on the conductor's machine, so
   under `PODIUM_AGENT_HOST_ISOLATION=bwrap` the service runs in bubblewrap: the system read-only,
   none of the conductor's home or configuration, its own directory the only writable path. The
