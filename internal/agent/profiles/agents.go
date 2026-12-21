@@ -55,7 +55,8 @@ var grokEfforts = []string{EffortLow, EffortMedium, EffortHigh, EffortXHigh}
 // high. It has no xhigh or max, and its `minimal` is not a level here.
 var geminiEfforts = []string{EffortLow, EffortMedium, EffortHigh}
 
-// geminiEffortsXHigh is for the Gemini models that also take xhigh (Gemini 4 Hydrogen).
+// geminiEffortsXHigh is for the Gemini models that also take xhigh (Gemini 4 Neon and
+// Hydrogen, and Gemini Helium).
 var geminiEffortsXHigh = []string{EffortLow, EffortMedium, EffortHigh, EffortXHigh}
 
 // grokEffortsNoXHigh is for the Grok models that document xhigh as a synonym for high.
@@ -128,8 +129,13 @@ var Backends = []Backend{{
 			ContextTokens: 1_000_000, Efforts: fullEfforts,
 		},
 		{
+			ID: "claude-fable-5-2", DisplayName: "Claude Fable 5.2",
+			Note:          "The most capable model. Faster than Fable 5.1, and costs less.",
+			ContextTokens: 1_000_000, Efforts: fullEfforts,
+		},
+		{
 			ID: "claude-fable-5-1", DisplayName: "Claude Fable 5.1",
-			Note:          "The most capable model, and the most expensive.",
+			Note:          "The previous Fable, and the most expensive. Pin it when a playbook is tuned to it.",
 			ContextTokens: 1_000_000, Efforts: fullEfforts,
 		},
 	},
@@ -160,11 +166,6 @@ var Backends = []Backend{{
 			Note: "A million tokens of context.", ContextTokens: 1_000_000,
 			Efforts: grokEffortsNoXHigh,
 		},
-		{
-			ID: "grok-build-0.1", DisplayName: "Grok Build 0.1",
-			Note: "xAI's coding model.", ContextTokens: 256_000,
-			Efforts: grokEffortsNoXHigh,
-		},
 	},
 }, {
 	ID:           AgentOpenAI,
@@ -179,8 +180,13 @@ var Backends = []Backend{{
 			Efforts: fullEfforts,
 		},
 		{
-			ID: "gpt-6.2-astra", DisplayName: "GPT-6.2 Astra",
+			ID: "gpt-6.3-astra", DisplayName: "GPT-6.3 Astra",
 			Note:          "The most capable model, and the most expensive. For demanding professional work.",
+			ContextTokens: 1_050_000, Efforts: fullEfforts,
+		},
+		{
+			ID: "gpt-6.2-astra", DisplayName: "GPT-6.2 Astra",
+			Note:          "The previous Astra, at the same price. Pin it when a playbook is tuned to it.",
 			ContextTokens: 1_050_000, Efforts: fullEfforts,
 		},
 		{
@@ -200,7 +206,7 @@ var Backends = []Backend{{
 		},
 		{
 			ID: "gpt-6-astra", DisplayName: "GPT-6 Astra",
-			Note:          "The previous Astra. Pin it when a playbook is tuned to it.",
+			Note:          "An older Astra. Pin it when a playbook is tuned to it.",
 			ContextTokens: 1_050_000, Efforts: fullEfforts,
 		},
 	},
@@ -217,24 +223,24 @@ var Backends = []Backend{{
 			Efforts: geminiEfforts,
 		},
 		{
-			ID: "gemini-4-argon", DisplayName: "Gemini 4 Argon",
-			Note:          "The most capable Gemini model, and the most expensive.",
-			ContextTokens: 1_048_576, Efforts: geminiEfforts,
-		},
-		{
 			ID: "gemini-4-carbon", DisplayName: "Gemini 4 Carbon",
-			Note:          "Gemini 4 for less than Argon.",
+			Note:          "The most capable Gemini model, and the most expensive. For the longest, hardest work.",
 			ContextTokens: 1_048_576, Efforts: geminiEfforts,
 		},
 		{
-			ID: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen",
-			Note:          "The cheapest Gemini 4, and the only Gemini here that thinks at xhigh.",
+			ID: "gemini-4-neon", DisplayName: "Gemini 4 Neon",
+			Note:          "Between Carbon and Hydrogen: close to Carbon, for less.",
 			ContextTokens: 1_048_576, Efforts: geminiEffortsXHigh,
 		},
 		{
-			ID: "gemini-3.7-flash", DisplayName: "Gemini 3.7 Flash",
-			Note:          "The previous Flash. Pin it when a playbook is tuned to it.",
-			ContextTokens: 1_048_576, Efforts: geminiEfforts,
+			ID: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen",
+			Note:          "The cheapest Gemini 4, for everyday work.",
+			ContextTokens: 1_048_576, Efforts: geminiEffortsXHigh,
+		},
+		{
+			ID: "gemini-helium", DisplayName: "Gemini Helium",
+			Note:          "For high-volume work and parallel subagents, at Hydrogen's price.",
+			ContextTokens: 1_048_576, Efforts: geminiEffortsXHigh,
 		},
 		{
 			ID: "gemini-3.5-flash-lite", DisplayName: "Gemini 3.5 Flash Lite",

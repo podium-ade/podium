@@ -78,16 +78,19 @@ const DefaultSettle = 1500 * time.Millisecond
 // Denied is every permission the service's global config denies. opencode 2 checks a tool by
 // these action names — `fetch` inside `execute` is checked as webfetch — and its own tools as
 // `opencode_<tool>`. What is left is `execute` itself and the MCP tools a location names.
-// session_move is the one that matters most: it would move a session into another
-// conversation's location, and so into that conversation's credentials.
+//
+// opencode's own tools are denied by prefix, not one by one, because each release adds some:
+// 2.6 added session_create, session_prompt and session_interrupt, and a list that named only
+// the 2.3 tools left them open. They are the ones that matter most: a session created in, or
+// moved into, another conversation's location runs on that conversation's credentials.
+//
+// The rest are tools a chat has no use for and a person did not ask for: automations, which
+// would keep running after the turn; image and video generation, which spend the provider's
+// credential on a model nobody picked; and the classifier.
 var Denied = []string{
 	"shell", "edit", "write", "read", "glob", "grep", "external_directory",
 	"webfetch", "websearch", "subagent", "skill", "question",
-	"opencode_session_move", "opencode_session_rename",
-	"opencode_worktree_create", "opencode_worktree_remove", "opencode_worktree_list",
-	"opencode_schedule_create", "opencode_schedule_pause", "opencode_schedule_resume",
-	"opencode_schedule_delete", "opencode_models",
-	"opencode_list_mcp_resources", "opencode_read_mcp_resource",
+	"opencode_*", "automation_*", "generate_image", "generate_video", "classify",
 }
 
 // AgentName is the opencode agent every turn runs as.
@@ -345,6 +348,9 @@ func (h *Host) writeGlobalConfig(p *proc) error {
 		"$schema":     "https://opencode.ai/config.json",
 		"permissions": perms,
 		"share":       "disabled",
+		// opencode 2.6 runs automations — prompts and shell commands on a timer — inside the
+		// service. A conversation's turn ends when it answers; nothing of it may run later.
+		"automations": false,
 		// opencode names a new session with a model call of its own. Every turn here is a
 		// new session, and the conductor names the chat itself, so that call would be paid
 		// for on every turn and read by nobody.
