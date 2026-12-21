@@ -104,6 +104,16 @@ describe("writeConfig", () => {
     expect(denied(write({ tools: [...KnownTools] }).rules).has("opencode_*")).toBe(true);
   });
 
+  it("denies the tools opencode 2.6 added, which no playbook may grant, and turns automations off", () => {
+    // --auto approves any tool not denied, so a tool a release adds is on until it is listed.
+    const { config, rules } = write({ tools: [...KnownTools] });
+    const off = denied(rules);
+    for (const t of ["generate_image", "generate_video", "classify", "automation_*"]) {
+      expect(off.has(t)).toBe(true);
+    }
+    expect(config.automations).toBe(false);
+  });
+
   it("reads a playbook's opencode 1 tool names as the tools they became", () => {
     const off = denied(write({ tools: ["bash", "task", "list", "patch", "todoread"] }).rules);
     for (const t of ["shell", "subagent", "glob", "edit", "todowrite"]) {

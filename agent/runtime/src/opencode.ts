@@ -345,6 +345,9 @@ export function writeConfig(cfg: Config): string {
   // models and MCP resources. With Code Mode denied they are offered as plain tools, and none
   // of them is a playbook's to grant.
   permissions.push({ action: `${HarnessToolPrefix}*`, resource: "*", effect: "deny" });
+  for (const t of UngrantedTools) {
+    permissions.push({ action: t, resource: "*", effect: "deny" });
+  }
   // MCP tools are not in that list, and need no allow: `--auto` approves anything not
   // explicitly denied. The conductor decides which servers a turn gets — memory, the
   // browser, delegation, the ask and title tools, the playbook's own — and naming a server
@@ -354,6 +357,9 @@ export function writeConfig(cfg: Config): string {
   const doc: Record<string, unknown> = {
     $schema: "https://opencode.ai/config.json",
     share: "disabled",
+    // A turn ends when the run does. An automation would run its prompt or shell command
+    // later, in a server that is gone or, on a warm turn, in somebody else's next run.
+    automations: false,
     // Read where the node mounted them, read-only, rather than copied anywhere first.
     ...(cfg.skillsDir ? { skills: [cfg.skillsDir] } : {}),
     // The todo tool is experimental in opencode 2, and off unless asked for.
@@ -537,6 +543,15 @@ export function harnessTools(name: string): readonly string[] {
  */
 const DeniableTools = [...KnownTools, "question", "execute"];
 
+/**
+ * UngrantedTools are built-in tools no playbook can name, denied on every turn. opencode adds
+ * tools between releases, and `--auto` approves whatever is not denied, so each one a release
+ * adds is offered to every turn until it is listed here. 2.6 added these: image and video
+ * generation, which spend the turn's credential on a model nobody picked; a classifier; and
+ * automations, which would keep running after the turn (the config also turns them off).
+ */
+export const UngrantedTools = ["generate_image", "generate_video", "classify", "automation_*"];
+
 /** HarnessToolPrefix names opencode's own tools, `opencode_session_move` and the rest. */
 const HarnessToolPrefix = "opencode_";
 
@@ -718,7 +733,7 @@ export interface Run {
 }
 
 /** HarnessVersion is the @opencode/cli the runtime image installs, and a host should too. */
-export const HarnessVersion = "2.3.2";
+export const HarnessVersion = "2.6.6";
 
 /**
  * NotInstalledText is what a turn says when the harness is not installed where it runs — a
