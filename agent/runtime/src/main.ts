@@ -34,6 +34,7 @@ import * as oc from "./opencode.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { installRequestedBy } from "./requestedby.js";
 import { addTokens, messageOf, noTokens, reportTurn, say, storeArtifacts, warn, type Summary } from "./report.js";
+import { Timings } from "./timings.js";
 import { TurnInput } from "./turninput.js";
 import { nextInboxLine, warmMillis } from "./warm.js";
 import {
@@ -45,7 +46,7 @@ import {
   workspaceOf,
 } from "./repos.js";
 import { SkillError, resolveSkillsDir, verifySkills } from "./skills.js";
-import { TitleFileEnv, chatTitlePath, titleByTool, titleEntrypoint } from "./title.js";
+import { chatTitlePath, titleByTool, writeTitle } from "./title.js";
 
 const ExitOK = 0;
 const ExitMaxTurns = 3;
@@ -73,6 +74,9 @@ const DryRunExitEnv = "PODIUM_AGENT_DRY_RUN_EXIT";
 const ProgressWindowMs = 5_000;
 
 const CancelledText = "cancelled before finishing";
+
+/** timings is this turn's: main reports it on stderr when the turn ends. */
+const timings = new Timings();
 
 async function main(): Promise<number> {
   const startedAt = new Date().toISOString();
@@ -148,6 +152,7 @@ async function main(): Promise<number> {
   // brief but the two IDs the conductor already knows.
   warn(`turn ${brief.turn_id} of session ${brief.session_id} starting${dry ? " (dry run)" : ""}`);
 
+  timings.mark("boot");
   if (dry) {
     return dryRun(brief, invoke, controller, () => cancelled, summary);
   }
@@ -247,6 +252,7 @@ async function main(): Promise<number> {
     }
   }
 
+  timings.mark("prepare");
   // The playbook's Agent Skills, already on disk, checked against the brief before the
   // harness is pointed at them. A skill that fails any check fails the turn: the
   // alternative is a turn that runs with fewer skills than the playbook describes and says
@@ -325,7 +331,7 @@ async function main(): Promise<number> {
           }
         : undefined,
       interactive: brief.playbook.interactive ? { entry: askEntrypoint() } : undefined,
-      title: titleByTool(brief) ? { entry: titleEntrypoint() } : undefined,
+      title: titleByTool(brief) ? { model: `${brief.provider.id}/${brief.profile.model}` } : undefined,
       mcpServers,
     });
   } catch (err) {
@@ -336,12 +342,8 @@ async function main(): Promise<number> {
     return ExitHarnessError;
   }
 
+  timings.mark("config");
   const env = { ...process.env };
-  // The title server reads this. It is set only when this turn is asked to call title_set,
-  // and it names the one file the conductor already collects. The model does not see it.
-  if (titleByTool(brief)) {
-    env[TitleFileEnv] = chatTitlePath(artifacts);
-  }
   // The brief can be 96 KiB and the harness has no business with it: left in the
   // environment it is only a copy for the agent's own `env` to print.
   delete env[BriefEnv];
@@ -369,6 +371,8 @@ async function main(): Promise<number> {
   let networkResumes = 0;
   let instruction = brief.instruction;
   let sessionID: string | undefined;
+  // titled is set once this turn has tried to name the chat: only its first run is named.
+  let titled = !titleByTool(brief);
   let server: oc.Server | undefined;
   // From here until the turn ends the conductor hears from this process every minute, so a
   // turn that stops reaching its event loop is told apart from one in a long tool call.
@@ -381,8 +385,16 @@ async function main(): Promise<number> {
       workdir: workspace,
       env,
       warn: (line) => warn(redact(line, token)),
+      mark: (phase) => timings.mark(phase),
     });
+    // The first run attaches to a session made here, which saves it its own start-up; a
+    // resume or a follow-up names the session the earlier run reported, as it always has.
+    let ahead = await oc.createSession(server, workspace, (line) => warn(redact(line, token)));
+    timings.mark("session");
+    let firstEvent = false;
     for (;;) {
+      const runSession = sessionID ?? ahead;
+      ahead = undefined;
       const run = oc.start({
         server,
         workdir: workspace,
@@ -390,7 +402,7 @@ async function main(): Promise<number> {
         model: brief.profile.model,
         effort: brief.profile.effort,
         instruction,
-        sessionID,
+        sessionID: runSession,
         env,
       });
       // A cancel forwards to the harness rather than killing this process, so the turn still
@@ -423,6 +435,10 @@ async function main(): Promise<number> {
         }
         const { event, raw } = winner.r.value;
         appendTranscriptSafely(raw, artifacts);
+        if (!firstEvent) {
+          firstEvent = true;
+          timings.mark("run_start");
+        }
 
         switch (event.type) {
           case "step_start":
@@ -464,6 +480,7 @@ async function main(): Promise<number> {
           }
 
           case "step_finish": {
+            timings.mark(`step${steps}`);
             const part = event.part;
             summary.turns = steps;
             summary.cost += part?.cost ?? 0;
@@ -487,6 +504,11 @@ async function main(): Promise<number> {
 
       controller.signal.removeEventListener("abort", stop);
       const code = await exitOf(run.child);
+      if (!titled && sessionID && !cancelled) {
+        titled = true;
+        await nameChat(server, sessionID, chatTitlePath(artifacts));
+        timings.mark("title");
+      }
       if (steered && !cancelled) {
         // Nothing is said about it: the person's own words are already in the conversation,
         // and saying them back as progress reads as a message of its own.
@@ -621,6 +643,8 @@ async function main(): Promise<number> {
     const answer = takeAttachments(finalText, artifacts);
     await reportTurn(invoke, summary, answer.text, answer.names, artifacts);
   }
+  timings.mark("report");
+  warn(timings.line());
   return summary.code;
 }
 
@@ -650,6 +674,23 @@ async function dryRun(
   summary.code = positiveInt(process.env[DryRunExitEnv]);
   await reportTurn(invoke, summary, `dry run: ${brief.instruction}`);
   return summary.code;
+}
+
+/**
+ * nameChat writes the name opencode's title agent gave the session to file. It never fails
+ * the turn: a chat that is not named keeps the name it already has.
+ */
+async function nameChat(server: oc.Server, sessionID: string, file: string): Promise<void> {
+  const title = await oc.sessionTitle(server, sessionID);
+  if (title === undefined) {
+    warn("the conversation was not named: the harness gave its session no title in time");
+    return;
+  }
+  try {
+    writeTitle(file, title);
+  } catch (err) {
+    warn(`could not record the conversation's name: ${messageOf(err)}`);
+  }
 }
 
 /**

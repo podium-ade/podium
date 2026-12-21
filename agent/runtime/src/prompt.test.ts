@@ -156,7 +156,7 @@ describe("buildSystemPrompt", () => {
     expect(buildSystemPrompt(slackFirst)).toContain("chat-title.txt");
   });
 
-  it("asks a host turn to name the chat with a tool, because it has no file to write", () => {
+  it("leaves naming to the harness on a host turn, and to the title tool on a chat host", () => {
     const first = {
       ...golden(),
       runs_on: "host" as const,
@@ -164,9 +164,15 @@ describe("buildSystemPrompt", () => {
       source: { kind: "chat" as const, ref: "chat_1" },
       transcript: [{ role: "user" as const, author: "alice", ts: "2026-09-03T10:00:00Z", text: "hi" }],
     };
+    // The runtime's turn is named by its harness, beside its first step: a tool call would
+    // cost the person a whole model step before the answer.
     const prompt = buildSystemPrompt(first);
-    expect(prompt).toContain("title_set");
-    expect(prompt).not.toContain("chat-title.txt");
+    expect(prompt).not.toContain("title_set");
+    expect(prompt).not.toContain("# This chat");
+    // A chat-host turn runs no runtime, so it still names the chat with the tool.
+    const chatHost = buildSystemPrompt(first, { titleTool: true });
+    expect(chatHost).toContain("title_set");
+    expect(chatHost).not.toContain("chat-title.txt");
     // A container turn that has write still writes the file the node collects.
     expect(buildSystemPrompt({ ...first, runs_on: undefined, playbook: golden().playbook })).toContain(
       "/workspace/.podium/artifacts/chat-title.txt",

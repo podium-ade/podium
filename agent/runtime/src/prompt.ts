@@ -21,8 +21,18 @@ const sourceLabels: Record<SourceKind, string> = {
   github: "the GitHub pull request this came from",
 };
 
+/** PromptOptions is how the turn will run, where the brief alone does not say. */
+export interface PromptOptions {
+  /**
+   * titleTool says the turn names its chat with the title tool: a chat-host turn, which runs
+   * no runtime. A runtime turn that cannot write a file is named by its harness instead, and
+   * is told nothing about it (see title.ts).
+   */
+  titleTool?: boolean;
+}
+
 /** buildSystemPrompt renders the whole operating contract for one turn. */
-export function buildSystemPrompt(brief: TurnBrief): string {
+export function buildSystemPrompt(brief: TurnBrief, opts: PromptOptions = {}): string {
   const sections = [
     brief.profile.system_prompt,
     brief.playbook.system_prompt,
@@ -48,7 +58,7 @@ export function buildSystemPrompt(brief: TurnBrief): string {
   if (!onHost(brief) && brief.source.kind === "github" && !brief.playbook.github) {
     sections.push(pullRequestTaskBlock());
   }
-  if (titledConversation(brief) && firstChatTurn(brief)) {
+  if (titledConversation(brief) && firstChatTurn(brief) && (!titleByTool(brief) || opts.titleTool)) {
     sections.push(chatTitleBlock(brief));
   }
   if (brief.desktop && !onHost(brief)) {
@@ -736,8 +746,10 @@ function titledConversation(brief: TurnBrief): boolean {
 
 // chatTitleBlock names the chat. A turn that has `write` is told the file: ArtifactsDir is a
 // container path, and a host turn has no /workspace — the conductor reads the title out of
-// the turn's own jail. A turn without `write` (every host turn) is told to call title_set.
-// Asking it to write the file makes it answer that it has no file tool and then skip the name.
+// the turn's own jail. A chat-host turn has no `write` and is told to call title_set. Asking a
+// turn without `write` to write the file makes it answer that it has no file tool and then
+// skip the name. A runtime turn without `write` is told nothing: its harness names the chat
+// beside its first step, which costs the person no wait, where a tool call costs a model step.
 function chatTitleBlock(brief: TurnBrief): string {
   if (titleByTool(brief)) {
     return `# This chat

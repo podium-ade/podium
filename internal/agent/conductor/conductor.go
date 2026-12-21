@@ -1254,9 +1254,14 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 	placeholder := c.post(ctx, src, ev.Ref, Outbound{
 		Type: OutProgress, Text: Placeholder, Speaker: Speaker{Playbook: j.playbook.Name},
 	})
+	reactStart := time.Now()
 	if err := src.React(ctx, ev.Ref, ReactionWorking); err != nil {
 		c.logger.WarnContext(ctx, "reacting to the triggering message failed", "ref", ev.Ref, "error", err)
 	}
+	// Where the wait before a turn is recorded goes: the source's acknowledgement, a host
+	// slot, the transcript. Logged once the turn exists, so the line can name it.
+	intake := []any{"ack_ms", time.Since(started).Milliseconds(), "react_ms", time.Since(reactStart).Milliseconds()}
+	slotStart := time.Now()
 
 	// A host turn is a process on THIS machine, so the number of them running at once is
 	// bounded here rather than by how many people are talking. The slot is taken after the
@@ -1275,10 +1280,13 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 		}
 		defer release()
 	}
+	intake = append(intake, "slot_ms", time.Since(slotStart).Milliseconds())
 
 	// The record, not the source: see transcript.go. The summary and the budget are applied
 	// inside, because the budget has to know which lines were put to Podium.
+	transcriptStart := time.Now()
 	entries, err := c.turnTranscript(ctx, src, ev.Ref, sess)
+	intake = append(intake, "transcript_ms", time.Since(transcriptStart).Milliseconds())
 	if err != nil {
 		// A turn with no history is a worse answer than one with it, and a much better
 		// answer than none at all.
@@ -1303,6 +1311,8 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 		c.finish(ctx, src, ev.Ref, ReactionFailed)
 		return
 	}
+	c.logger.InfoContext(ctx, "turn recorded", append([]any{"turn_id", turn.ID, "source", src.Kind(),
+		"total_ms", time.Since(started).Milliseconds()}, intake...)...)
 	// A scheduled routine run: the run row learns its turn, and the turn its run.
 	c.noteRoutineTurn(ctx, turn.ID, ev)
 
