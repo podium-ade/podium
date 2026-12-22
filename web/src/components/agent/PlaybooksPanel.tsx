@@ -20,6 +20,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { ConductorDown } from "./ConductorDown";
+import { PlaybookAccessCard } from "./PlaybookAccessCard";
 import { PlaybookEditor, type PlaybookEditorProps } from "./PlaybookEditor";
 import { RowActions } from "./RowActions";
 import { ReloadProfileDirButton } from "./ReloadProfileDirButton";
@@ -367,6 +368,11 @@ export function PlaybookPage() {
         error={saveError}
         {...editorProps}
       />
+      {!creating && playbook ? (
+        <div className="mt-6">
+          <PlaybookAccessCard playbook={playbook.name} />
+        </div>
+      ) : null}
     </PageFrame>
   );
 }

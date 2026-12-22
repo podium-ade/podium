@@ -63,6 +63,9 @@ message Task {
   // The sandbox the latest attempt ran in, on a sandbox node.
   string sandbox_provider = 17;
   string sandbox_id = 18;
+  // playbook is the playbook the conductor ran this task for. Empty for a task somebody
+  // submitted themselves. A restricted playbook's tasks are only listed to its roles.
+  string playbook = 19;
 }
 
 // TaskPreview is a task's environment kept up after its command exited.
@@ -82,6 +85,9 @@ message TaskPreview {
 message CreateTaskRequest {
   TaskSpec spec = 1;
   int32 priority = 2;
+  // playbook names the playbook this task is for. Only the conductor's is kept; anybody
+  // else's is ignored, so a person cannot file a task under a playbook to hide it.
+  string playbook = 3;
 }
 
 message CreateTaskResponse {

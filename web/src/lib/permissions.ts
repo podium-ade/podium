@@ -102,3 +102,6 @@ export const DEFAULT_MEMBER: Record<string, string> = {
   usage: "view",
   members: "view",
 };
+
+/** playbookAccessKey is the query key of UserService.ListPlaybookAccess. */
+export const playbookAccessKey = ["playbook-access"];

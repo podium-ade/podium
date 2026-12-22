@@ -10,6 +10,15 @@ import (
 	"time"
 )
 
+const deletePlaybookGrants = `-- name: DeletePlaybookGrants :exec
+delete from role_playbooks where playbook = $1
+`
+
+func (q *Queries) DeletePlaybookGrants(ctx context.Context, playbook string) error {
+	_, err := q.db.Exec(ctx, deletePlaybookGrants, playbook)
+	return err
+}
+
 const deleteRole = `-- name: DeleteRole :execrows
 delete from roles where id = $1
 `
@@ -49,6 +58,22 @@ func (q *Queries) GetRole(ctx context.Context, id string) (Role, error) {
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertPlaybookGrant = `-- name: InsertPlaybookGrant :exec
+insert into role_playbooks (role_id, playbook, level) values ($1, $2, $3)
+on conflict (role_id, playbook) do update set level = excluded.level
+`
+
+type InsertPlaybookGrantParams struct {
+	RoleID   string
+	Playbook string
+	Level    string
+}
+
+func (q *Queries) InsertPlaybookGrant(ctx context.Context, arg InsertPlaybookGrantParams) error {
+	_, err := q.db.Exec(ctx, insertPlaybookGrant, arg.RoleID, arg.Playbook, arg.Level)
+	return err
 }
 
 const insertRole = `-- name: InsertRole :one
@@ -103,6 +128,30 @@ func (q *Queries) InsertUserRole(ctx context.Context, arg InsertUserRoleParams) 
 	return err
 }
 
+const listRestrictedPlaybooks = `-- name: ListRestrictedPlaybooks :many
+select playbook from playbook_access order by playbook
+`
+
+func (q *Queries) ListRestrictedPlaybooks(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRestrictedPlaybooks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var playbook string
+		if err := rows.Scan(&playbook); err != nil {
+			return nil, err
+		}
+		items = append(items, playbook)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRoleIDsForLogin = `-- name: ListRoleIDsForLogin :many
 select role_id from user_roles where login = $1 order by role_id
 `
@@ -120,6 +169,30 @@ func (q *Queries) ListRoleIDsForLogin(ctx context.Context, login string) ([]stri
 			return nil, err
 		}
 		items = append(items, role_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRolePlaybooks = `-- name: ListRolePlaybooks :many
+select role_id, playbook, level from role_playbooks order by playbook, role_id
+`
+
+func (q *Queries) ListRolePlaybooks(ctx context.Context) ([]RolePlaybook, error) {
+	rows, err := q.db.Query(ctx, listRolePlaybooks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RolePlaybook{}
+	for rows.Next() {
+		var i RolePlaybook
+		if err := rows.Scan(&i.RoleID, &i.Playbook, &i.Level); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -204,6 +277,15 @@ func (q *Queries) ListUserRoleGrants(ctx context.Context) ([]ListUserRoleGrantsR
 	return items, nil
 }
 
+const openPlaybook = `-- name: OpenPlaybook :exec
+delete from playbook_access where playbook = $1
+`
+
+func (q *Queries) OpenPlaybook(ctx context.Context, playbook string) error {
+	_, err := q.db.Exec(ctx, openPlaybook, playbook)
+	return err
+}
+
 const permissionsForLogin = `-- name: PermissionsForLogin :many
 select r.id, r.permissions
   from roles r
@@ -235,6 +317,54 @@ func (q *Queries) PermissionsForLogin(ctx context.Context, login string) ([]Perm
 		return nil, err
 	}
 	return items, nil
+}
+
+const playbookGrantsForLogin = `-- name: PlaybookGrantsForLogin :many
+select rp.playbook, rp.level
+  from role_playbooks rp
+  join user_roles ur on ur.role_id = rp.role_id
+ where ur.login = $1
+`
+
+type PlaybookGrantsForLoginRow struct {
+	Playbook string
+	Level    string
+}
+
+// What the custom roles a login holds give, playbook by playbook.
+func (q *Queries) PlaybookGrantsForLogin(ctx context.Context, login string) ([]PlaybookGrantsForLoginRow, error) {
+	rows, err := q.db.Query(ctx, playbookGrantsForLogin, login)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlaybookGrantsForLoginRow{}
+	for rows.Next() {
+		var i PlaybookGrantsForLoginRow
+		if err := rows.Scan(&i.Playbook, &i.Level); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restrictPlaybook = `-- name: RestrictPlaybook :exec
+insert into playbook_access (playbook, updated_by) values ($1, $2)
+on conflict (playbook) do update set updated_by = excluded.updated_by, updated_at = now()
+`
+
+type RestrictPlaybookParams struct {
+	Playbook string
+	Actor    string
+}
+
+func (q *Queries) RestrictPlaybook(ctx context.Context, arg RestrictPlaybookParams) error {
+	_, err := q.db.Exec(ctx, restrictPlaybook, arg.Playbook, arg.Actor)
+	return err
 }
 
 const updateRole = `-- name: UpdateRole :one

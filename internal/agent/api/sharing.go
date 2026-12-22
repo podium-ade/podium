@@ -415,6 +415,22 @@ func (s *AgentService) ShareChat(
 	if strings.EqualFold(target, row.Login) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("share chat: that is the chat's owner"))
 	}
+	// Sharing does not widen a role: somebody whose roles leave out a playbook this chat ran
+	// would be handed what that playbook said.
+	if s.scopes != nil {
+		scope, err := s.scopeOf(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		hidden, err := s.chatHiddenBy(ctx, scope, row)
+		if err != nil {
+			return nil, storeError(err)
+		}
+		if hidden != "" {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf(
+				"share chat: this chat ran the `%s` playbook, and %s's roles do not include it", hidden, target))
+		}
+	}
 	first, err := s.store.ShareChat(ctx, row.ID, target, req.Msg.GetRole(), login)
 	if err != nil {
 		return nil, storeError(err)

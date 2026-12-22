@@ -14,6 +14,8 @@ const createRole = vi.fn();
 const updateRole = vi.fn();
 const deleteRole = vi.fn();
 const setUserCustomRoles = vi.fn();
+const listPlaybookAccess = vi.fn();
+const setPlaybookAccess = vi.fn();
 
 vi.mock("../lib/client", async () => {
   const actual = await vi.importActual<typeof import("../lib/client")>("../lib/client");
@@ -26,7 +28,10 @@ vi.mock("../lib/client", async () => {
       updateRole: (...a: unknown[]) => updateRole(...a),
       deleteRole: (...a: unknown[]) => deleteRole(...a),
       setUserCustomRoles: (...a: unknown[]) => setUserCustomRoles(...a),
+      listPlaybookAccess: (...a: unknown[]) => listPlaybookAccess(...a),
+      setPlaybookAccess: (...a: unknown[]) => setPlaybookAccess(...a),
     },
+    agent: { listPlaybooks: () => Promise.resolve({ playbooks: [{ name: "general" }, { name: "billing" }] }) },
   };
 });
 
@@ -93,7 +98,11 @@ function access(name: string) {
 
 describe("RolesPage", () => {
   beforeEach(() => {
-    for (const f of [listRoles, listUsers, createRole, updateRole, deleteRole, setUserCustomRoles]) f.mockReset();
+    for (const f of [listRoles, listUsers, createRole, updateRole, deleteRole, setUserCustomRoles, listPlaybookAccess, setPlaybookAccess])
+      f.mockReset();
+    listPlaybookAccess.mockResolvedValue({
+      access: [{ playbook: "billing", restricted: true, grants: { role_eng: "use" } }],
+    });
     listRoles.mockResolvedValue({ roles, areas });
     listUsers.mockResolvedValue({
       users: [
@@ -128,6 +137,21 @@ describe("RolesPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Remove Maya from Ops" }));
     await waitFor(() => expect(setUserCustomRoles).toHaveBeenCalledWith({ login: "maya@acme.com", roleIds: [] }));
+  });
+
+  it("lists the restricted playbooks a role may run, and an admin changes them there", async () => {
+    setPlaybookAccess.mockResolvedValue({ access: {} });
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: /Ops/ }));
+    expect(await screen.findByText("billing")).toBeInTheDocument();
+    expect(screen.getByText(/Open to everybody, so not listed/)).toHaveTextContent("general");
+
+    await userEvent.click(within(screen.getByLabelText("Ops access to billing")).getByRole("radio", { name: "Use" }));
+    await waitFor(() =>
+      expect(setPlaybookAccess).toHaveBeenCalledWith({
+        access: { playbook: "billing", restricted: true, grants: { role_eng: "use", role_ops: "use" } },
+      }),
+    );
   });
 
   it("adds a role", async () => {

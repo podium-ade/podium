@@ -197,8 +197,24 @@ func (s *AgentService) ListChats(
 	if err != nil {
 		return nil, storeError(err)
 	}
+	scope, err := s.playbookScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	gated := restrictsAnything(scope, s.profilePlaybookNames())
 	out := make([]*agentv1.Chat, 0, len(rows))
 	for _, r := range rows {
+		// A chat that ran a playbook the caller's roles do not include is left out. The page
+		// can come back short for it; the cursor still moves on.
+		if gated {
+			hidden, err := s.chatHiddenBy(ctx, scope, r)
+			if err != nil {
+				return nil, storeError(err)
+			}
+			if hidden != "" {
+				continue
+			}
+		}
 		c := chatToProto(r)
 		c.SharedWithMe = sharedWithMe(r, login, SeesAll(ctx))
 		withSharing(ctx, c, r.Sharing)
@@ -717,6 +733,11 @@ func (s *AgentService) StreamChat(
 	if err != nil {
 		return storeError(err)
 	}
+	// Checked before opening, so a link to a chat that ran a playbook the opener's roles do
+	// not include does not leave them a row in it either.
+	if err := s.mayReadChatPlaybooks(ctx, row); err != nil {
+		return err
+	}
 	// Opening is where a link, or members access, becomes the opener's own row (phase 5).
 	role, err := s.openChat(ctx, row, login, req.Msg.GetLinkToken())
 	if err != nil {
@@ -958,6 +979,9 @@ func (s *AgentService) ListChatMessages(
 	row, err := s.store.GetChat(ctx, chatID)
 	if err != nil {
 		return nil, storeError(err)
+	}
+	if err := s.mayReadChatPlaybooks(ctx, row); err != nil {
+		return nil, err
 	}
 	limit := req.Msg.GetLimit()
 	if limit == 0 || limit > maxChatPage {

@@ -21,10 +21,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import type { Role } from "../gen/podium/v1/user_pb";
-import { errorMessage, users } from "../lib/client";
+import { agent, errorMessage, users } from "../lib/client";
 import { useViewer } from "../lib/identity";
-import { AREA_GROUPS, areaLabel, levelLabel, levelRank, type AreaGroup } from "../lib/permissions";
-import { canManageUsers, RoleAdmin, RoleMember, RoleOwner } from "../lib/rbac";
+import {
+  AREA_GROUPS,
+  areaLabel,
+  levelLabel,
+  levelRank,
+  playbookAccessKey,
+  type AreaGroup,
+} from "../lib/permissions";
+import { canManageInfra, canManageUsers, RoleAdmin, RoleMember, RoleOwner } from "../lib/rbac";
 import { cn } from "../lib/utils";
 
 const rolesKey = ["roles"];
@@ -94,6 +101,7 @@ export function RolesPage() {
           manage={manage}
           onCreated={(id) => setSelected(id)}
           onDeleted={() => setSelected(RoleMember)}
+          roleNames={new Map(roles.map((r) => [r.id, r.name]))}
         />
       </section>
     </div>
@@ -169,7 +177,9 @@ function RoleEditor({
   manage,
   onCreated,
   onDeleted,
+  roleNames,
 }: {
+  roleNames: Map<string, string>;
   role?: Role;
   member?: Role;
   offered: Map<string, string[]>;
@@ -307,6 +317,8 @@ function RoleEditor({
           />
         ))}
       </div>
+
+      {!creating && !role.builtin ? <RolePlaybooks role={role} roleNames={roleNames} /> : null}
 
       {!creating && !role.builtin ? <RolePeople role={role} people={people} manage={manage} /> : null}
 
@@ -503,6 +515,128 @@ function RolePeople({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * RolePlaybooks is which restricted playbooks a custom role may run. Open playbooks are
+ * everybody's and are named in a line, not given a row: a grant on one would do nothing until
+ * it is restricted, which is decided on the playbook. Admins and owners change it.
+ */
+function RolePlaybooks({ role, roleNames }: { role: Role; roleNames: Map<string, string> }) {
+  const viewer = useViewer();
+  const manage = canManageInfra(viewer);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const accessQuery = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}) });
+  const playbooksQuery = useQuery({
+    queryKey: ["agent", "playbooks"],
+    queryFn: () => agent.listPlaybooks({}),
+    enabled: viewer?.agentEnabled === true,
+  });
+  const set = useMutation({
+    mutationFn: (v: { playbook: string; grants: Record<string, string> }) =>
+      users.setPlaybookAccess({ access: { playbook: v.playbook, restricted: true, grants: v.grants } }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: playbookAccessKey });
+    },
+    onError: (err) => toast(errorMessage(err)),
+  });
+
+  const restricted = (accessQuery.data?.access ?? []).filter((a) => a.restricted);
+  const restrictedNames = new Set(restricted.map((a) => a.playbook));
+  const open = (playbooksQuery.data?.playbooks ?? []).map((p) => p.name).filter((n) => !restrictedNames.has(n));
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <h3 className="text-lg font-bold text-fg">Playbooks {role.name} can run</h3>
+        <p className="text-sm text-muted">
+          Use runs the playbook and shows its chats, tasks and artifacts. Edit also changes it. Admins and owners can
+          always run every playbook.
+        </p>
+      </div>
+      {accessQuery.isError ? (
+        <Alert variant="destructive" title="Could not read playbook access">
+          {errorMessage(accessQuery.error)}
+        </Alert>
+      ) : restricted.length === 0 ? (
+        <Empty
+          title="No playbook is restricted"
+          hint="Every playbook is open to everybody. Keep one to some roles from its page under Playbooks."
+        />
+      ) : (
+        <Table containerClassName="rounded-md border border-border" className="min-w-[600px]">
+          <caption className="sr-only">Playbooks {role.name} can run</caption>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              {["Playbook", "Also open to", "Access"].map((h, i) => (
+                <TableHead
+                  key={h}
+                  className={cn(
+                    "px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase",
+                    i === 0 && "w-[38%]",
+                    i === 1 && "w-[28%]",
+                  )}
+                >
+                  {h}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {restricted.map((a) => {
+              const others = Object.entries(a.grants)
+                .filter(([id, l]) => id !== role.id && (l === "use" || l === "edit"))
+                .map(([id]) => roleNames.get(id) ?? id);
+              return (
+                <TableRow key={a.playbook}>
+                  <TableCell className="px-4 py-3 font-mono text-[13px] text-fg">{a.playbook}</TableCell>
+                  <TableCell className="px-4 py-3 text-sm text-soft">
+                    {others.length > 0 ? others.join(", ") : "No other role"}
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
+                    <ToggleGroup
+                      type="single"
+                      value={a.grants[role.id] ?? "none"}
+                      disabled={!manage || set.isPending}
+                      aria-label={`${role.name} access to ${a.playbook}`}
+                      onValueChange={(v) => {
+                        if (!v) return;
+                        const grants = { ...a.grants };
+                        if (v === "none") delete grants[role.id];
+                        else grants[role.id] = v;
+                        set.mutate({ playbook: a.playbook, grants });
+                      }}
+                      className="rounded-md"
+                    >
+                      {[
+                        ["none", "None"],
+                        ["use", "Use"],
+                        ["edit", "Edit"],
+                      ].map(([v, label]) => (
+                        <ToggleGroupItem
+                          key={v}
+                          value={v}
+                          className="h-8 px-3 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
+                        >
+                          {label}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+      {open.length > 0 ? (
+        <p className="text-sm text-soft">
+          Open to everybody, so not listed: <span className="font-mono text-[13px]">{open.join(", ")}</span>.
+        </p>
+      ) : null}
     </div>
   );
 }

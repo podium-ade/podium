@@ -42,6 +42,12 @@ var catalog = map[string]rule{
 	podiumv1connect.UserServiceUpdateRoleProcedure:         ownerOnly(),
 	podiumv1connect.UserServiceDeleteRoleProcedure:         ownerOnly(),
 	podiumv1connect.UserServiceSetUserCustomRolesProcedure: ownerOnly(),
+	// Which roles may run a playbook: anybody signed in may read it, as the playbook screen
+	// says who can run it; admins and owners decide it. Another login's scope is the
+	// conductor's alone (the handler refuses everyone else, who skips this table).
+	podiumv1connect.UserServiceListPlaybookAccessProcedure: signedIn(),
+	podiumv1connect.UserServiceSetPlaybookAccessProcedure:  adminOnly(),
+	podiumv1connect.UserServiceGetPlaybookScopeProcedure:   ownerOnly(),
 
 	podiumv1connect.TaskServiceCreateTaskProcedure:          edit(access.Tasks),
 	podiumv1connect.TaskServiceGetTaskProcedure:             view(access.Tasks),

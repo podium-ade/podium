@@ -55,6 +55,7 @@ func taskToProto(t store.Task) *podiumv1.Task {
 		LastScheduleAttemptAt: timeToProto(t.LastScheduleAttemptAt),
 		SandboxProvider:       t.SandboxProvider,
 		SandboxId:             t.SandboxID,
+		Playbook:              t.Playbook,
 	}
 	if t.Usage != nil {
 		out.Usage = &podiumv1.Usage{
