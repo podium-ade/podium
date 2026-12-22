@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/podium-ade/podium/internal/access"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
 	"github.com/podium-ade/podium/internal/proto/podium/agent/v1/agentv1connect"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
@@ -21,6 +23,29 @@ type fakeView struct {
 	inst    store.Instance
 	instErr error
 	users   map[string]store.User
+	// member stands in for the organization's Member role; nil is access.DefaultMember.
+	member access.Permissions
+	// custom is what each login's custom roles give together.
+	custom map[string]access.Permissions
+	// accessErr fails UserAccess, as a database blip would.
+	accessErr error
+}
+
+// UserAccess is store.UserAccess over the fake's rows.
+func (f fakeView) UserAccess(_ context.Context, login string) (store.Access, error) {
+	if f.accessErr != nil {
+		return store.Access{}, f.accessErr
+	}
+	builtin := store.CanonicalRole(f.users[login].Roles)
+	if builtin == store.RoleOwner || builtin == store.RoleAdmin {
+		return store.Access{Builtin: builtin, Permissions: access.Full()}, nil
+	}
+	perms := access.DefaultMember()
+	if f.member != nil {
+		perms = f.member.Clone()
+	}
+	perms.Add(f.custom[login])
+	return store.Access{Builtin: builtin, Permissions: perms}, nil
 }
 
 func (f fakeView) GetInstance(context.Context) (store.Instance, error) {
@@ -76,7 +101,7 @@ func TestRestrictRBACMemberCannotDrain(t *testing.T) {
 	h := RestrictRBAC(view, true, okHandler())
 	rec := hit(h, podiumv1connect.NodeAdminServiceDrainNodeProcedure, user("bob@acme.com"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
-	require.Contains(t, rec.Body.String(), "admin")
+	require.Contains(t, rec.Body.String(), "edit access to compute")
 }
 
 func TestRestrictRBACAdminCanDrainButNotSetRoles(t *testing.T) {
@@ -106,7 +131,7 @@ func TestRestrictRBACMemberCannotReadConnections(t *testing.T) {
 	h := RestrictRBAC(view, true, okHandler())
 	rec := hit(h, agentv1connect.AgentServiceGetConnectionsProcedure, user("bob@acme.com"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
-	require.Contains(t, rec.Body.String(), "admin")
+	require.Contains(t, rec.Body.String(), "view access to connections")
 
 	admin := claimedView("cara@acme.com", store.RoleAdmin)
 	h = RestrictRBAC(admin, true, okHandler())
@@ -128,6 +153,45 @@ func TestRestrictRBACMemberCanListAndCreateTasks(t *testing.T) {
 		"a member may call SetSecret; the handler refuses a global write")
 	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceCreateMcpServerProcedure, user("bob@acme.com")).Code,
 		"a member may register their own MCP server; the conductor refuses a bot-list write")
+}
+
+func TestRestrictRBACCustomRoleAddsToMember(t *testing.T) {
+	t.Parallel()
+	view := claimedView("ops@acme.com", store.RoleMember)
+	view.custom = map[string]access.Permissions{"ops@acme.com": {access.Compute: access.Edit, access.Connections: access.View}}
+	h := RestrictRBAC(view, true, okHandler())
+	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.NodeAdminServiceDrainNodeProcedure, user("ops@acme.com")).Code)
+	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceGetConnectionsProcedure, user("ops@acme.com")).Code)
+	require.Equal(t, http.StatusForbidden, hit(h, agentv1connect.AgentServiceSetGitHubConnectionProcedure, user("ops@acme.com")).Code,
+		"view is not edit")
+	require.Equal(t, http.StatusForbidden, hit(h, agentv1connect.AgentServiceListMemberRoutinesProcedure, user("ops@acme.com")).Code,
+		"what only a built-in admin may do stays theirs, whatever a custom role grants")
+	require.Equal(t, http.StatusForbidden, hit(h, podiumv1connect.UserServiceCreateRoleProcedure, user("ops@acme.com")).Code,
+		"changing roles is the owner's")
+}
+
+func TestRestrictRBACMemberRoleCanBeNarrowed(t *testing.T) {
+	t.Parallel()
+	view := claimedView("bob@acme.com", store.RoleMember)
+	view.member = access.Permissions{access.Chat: access.Edit}
+	h := RestrictRBAC(view, true, okHandler())
+	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceSendChatMessageProcedure, user("bob@acme.com")).Code)
+	rec := hit(h, podiumv1connect.TaskServiceListTasksProcedure, user("bob@acme.com"))
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	require.Contains(t, rec.Body.String(), "view access to tasks")
+	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.SecretServiceSetSecretProcedure, user("bob@acme.com")).Code,
+		"a person's own secret is never a permission to take away")
+	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.IdentityServiceWhoAmIProcedure, user("bob@acme.com")).Code)
+}
+
+func TestRestrictRBACDoesNotGuessWhenAccessCannotBeRead(t *testing.T) {
+	t.Parallel()
+	view := claimedView("bob@acme.com", store.RoleMember)
+	view.accessErr = errors.New("connection reset")
+	h := RestrictRBAC(view, true, okHandler())
+	require.Equal(t, http.StatusServiceUnavailable, hit(h, podiumv1connect.TaskServiceListTasksProcedure, user("bob@acme.com")).Code)
+	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.IdentityServiceWhoAmIProcedure, user("bob@acme.com")).Code,
+		"WhoAmI asks nothing of the caller")
 }
 
 func TestRestrictRBACUnclaimedPassesThrough(t *testing.T) {

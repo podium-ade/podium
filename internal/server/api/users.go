@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"log/slog"
+	"math"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/access"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 	"github.com/podium-ade/podium/internal/server/store"
 )
@@ -34,9 +36,15 @@ func (s *UserService) ListUsers(
 	if err != nil {
 		return nil, storeError(err)
 	}
+	grants, err := s.store.UserRoleGrants(ctx)
+	if err != nil {
+		return nil, storeError(err)
+	}
 	out := make([]*podiumv1.User, 0, len(rows))
 	for _, u := range rows {
-		out = append(out, userToProto(u))
+		pu := userToProto(u)
+		pu.CustomRoleIds = grants[u.Login]
+		out = append(out, pu)
 	}
 	return connect.NewResponse(&podiumv1.ListUsersResponse{Users: out}), nil
 }
@@ -64,7 +72,146 @@ func (s *UserService) SetUserRole(
 	}); err != nil {
 		s.logger.WarnContext(ctx, "audit user.role.set failed", "login", user.Login, "error", err)
 	}
-	return connect.NewResponse(&podiumv1.SetUserRoleResponse{User: userToProto(user)}), nil
+	pu := userToProto(user)
+	if pu.CustomRoleIds, err = s.store.UserCustomRoleIDs(ctx, user.Login); err != nil {
+		return nil, storeError(err)
+	}
+	return connect.NewResponse(&podiumv1.SetUserRoleResponse{User: pu}), nil
+}
+
+// ListRoles is owner, admin and member, then the custom roles by name, and the catalog of
+// areas. Built-in counts come from users.roles: member is everybody recorded who is neither
+// an owner nor an admin.
+func (s *UserService) ListRoles(
+	ctx context.Context,
+	_ *connect.Request[podiumv1.ListRolesRequest],
+) (*connect.Response[podiumv1.ListRolesResponse], error) {
+	users, err := s.store.ListUsers(ctx)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	counts := map[string]int{}
+	for _, u := range users {
+		counts[store.CanonicalRole(u.Roles)]++
+	}
+	member, err := s.store.MemberRole(ctx)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	custom, err := s.store.ListCustomRoles(ctx)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	roles := append(store.BuiltinRoles(), member)
+	roles = append(roles, custom...)
+	out := make([]*podiumv1.Role, 0, len(roles))
+	for _, r := range roles {
+		if r.Builtin {
+			r.MemberCount = counts[r.ID]
+		}
+		out = append(out, roleToProto(r))
+	}
+	areas := make([]*podiumv1.PermissionArea, 0, len(access.Catalog))
+	for _, spec := range access.Catalog {
+		levels := make([]string, 0, len(spec.Levels))
+		for _, l := range spec.Levels {
+			levels = append(levels, l.String())
+		}
+		areas = append(areas, &podiumv1.PermissionArea{Area: string(spec.Area), Levels: levels})
+	}
+	return connect.NewResponse(&podiumv1.ListRolesResponse{Roles: out, Areas: areas}), nil
+}
+
+// CreateRole adds a custom role.
+func (s *UserService) CreateRole(
+	ctx context.Context,
+	req *connect.Request[podiumv1.CreateRoleRequest],
+) (*connect.Response[podiumv1.CreateRoleResponse], error) {
+	perms, err := access.FromStrings(req.Msg.GetPermissions())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	role, err := s.store.CreateRole(ctx, login(ctx), req.Msg.GetName(), req.Msg.GetDescription(), perms)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	s.audit(ctx, store.ActionRoleCreate, role.ID, map[string]any{"name": role.Name, "permissions": role.Permissions.Strings()})
+	return connect.NewResponse(&podiumv1.CreateRoleResponse{Role: roleToProto(role)}), nil
+}
+
+// UpdateRole replaces a role's name, description and permissions.
+func (s *UserService) UpdateRole(
+	ctx context.Context,
+	req *connect.Request[podiumv1.UpdateRoleRequest],
+) (*connect.Response[podiumv1.UpdateRoleResponse], error) {
+	perms, err := access.FromStrings(req.Msg.GetPermissions())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	role, err := s.store.UpdateRole(ctx, login(ctx), req.Msg.GetId(), req.Msg.GetName(), req.Msg.GetDescription(), perms)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	s.audit(ctx, store.ActionRoleUpdate, role.ID, map[string]any{"name": role.Name, "permissions": role.Permissions.Strings()})
+	return connect.NewResponse(&podiumv1.UpdateRoleResponse{Role: roleToProto(role)}), nil
+}
+
+// DeleteRole removes a custom role from the organization and from everybody who held it.
+func (s *UserService) DeleteRole(
+	ctx context.Context,
+	req *connect.Request[podiumv1.DeleteRoleRequest],
+) (*connect.Response[podiumv1.DeleteRoleResponse], error) {
+	if err := s.store.DeleteRole(ctx, req.Msg.GetId()); err != nil {
+		return nil, storeError(err)
+	}
+	s.audit(ctx, store.ActionRoleDelete, req.Msg.GetId(), nil)
+	return connect.NewResponse(&podiumv1.DeleteRoleResponse{}), nil
+}
+
+// SetUserCustomRoles replaces the custom roles one login holds.
+func (s *UserService) SetUserCustomRoles(
+	ctx context.Context,
+	req *connect.Request[podiumv1.SetUserCustomRolesRequest],
+) (*connect.Response[podiumv1.SetUserCustomRolesResponse], error) {
+	target := req.Msg.GetLogin()
+	before, err := s.store.UserCustomRoleIDs(ctx, target)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	ids, err := s.store.SetUserCustomRoles(ctx, login(ctx), target, req.Msg.GetRoleIds())
+	if err != nil {
+		return nil, storeError(err)
+	}
+	user, err := s.store.GetUser(ctx, target)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	s.audit(ctx, store.ActionUserCustomRolesSet, target, map[string]any{"roles": ids, "was": before})
+	pu := userToProto(user)
+	pu.CustomRoleIds = ids
+	return connect.NewResponse(&podiumv1.SetUserCustomRolesResponse{User: pu}), nil
+}
+
+func (s *UserService) audit(ctx context.Context, action, subject string, details map[string]any) {
+	if err := s.store.Audit(ctx, login(ctx), action, subject, details); err != nil {
+		s.logger.WarnContext(ctx, "audit "+action+" failed", "subject", subject, "error", err)
+	}
+}
+
+func roleToProto(r store.Role) *podiumv1.Role {
+	out := &podiumv1.Role{
+		Id:          r.ID,
+		Name:        r.Name,
+		Description: r.Description,
+		Permissions: r.Permissions.Strings(),
+		Builtin:     r.Builtin,
+		MemberCount: int32(min(r.MemberCount, math.MaxInt32)),
+		UpdatedBy:   r.UpdatedBy,
+	}
+	if !r.UpdatedAt.IsZero() {
+		out.UpdatedAt = timestamppb.New(r.UpdatedAt)
+	}
+	return out
 }
 
 func userToProto(u store.User) *podiumv1.User {

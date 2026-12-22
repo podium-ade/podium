@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/access"
 	"github.com/podium-ade/podium/internal/agent/mcp"
 	"github.com/podium-ade/podium/internal/agent/store"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
@@ -801,9 +802,9 @@ func mcpWriteOwner(ctx context.Context, forBot bool) (string, error) {
 		return "", nil
 	}
 	if forBot {
-		if !Infra(ctx) {
+		if !Can(ctx, access.MCP, access.Edit) {
 			return "", connect.NewError(connect.CodePermissionDenied,
-				errors.New("only an admin can edit the global MCP servers"))
+				errors.New("editing the global MCP servers needs edit access to MCP servers"))
 		}
 		return "", nil
 	}

@@ -71,6 +71,10 @@ message WhoAmIResponse {
   // never set. The UI shows deployment_name where it would say "Podium".
   string organization_name = 15;
   string deployment_name = 16;
+  // permissions is what this caller may do, area to "none", "view" or "edit" (see
+  // UserService.ListRoles), when roles are enforced on them: a person on a claimed instance
+  // with Google sign-in. Empty otherwise, and the UI then gates nothing, as the server does.
+  map<string, string> permissions = 17;
 }
 
 message ClaimRequest {

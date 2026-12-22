@@ -26,7 +26,11 @@ const (
 	ActionSandboxProviderDelete  = "sandbox_provider.delete"
 	ActionSandboxProviderResolve = "sandbox_provider.resolve"
 
-	ActionUserRoleSet = "user.role.set"
+	ActionUserRoleSet        = "user.role.set"
+	ActionUserCustomRolesSet = "user.custom_roles.set"
+	ActionRoleCreate         = "role.create"
+	ActionRoleUpdate         = "role.update"
+	ActionRoleDelete         = "role.delete"
 )
 
 // DefaultAuditLimit is how many rows ListAudit returns when the caller asks for none.

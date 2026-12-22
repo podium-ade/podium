@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/podium-ade/podium/internal/access"
 	"github.com/podium-ade/podium/internal/agent/store"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
 )
@@ -37,8 +38,8 @@ func (s *AgentService) SetIdentityPolicy(
 	if err != nil {
 		return nil, err
 	}
-	if !Infra(ctx) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only admins and owners set who turns act as"))
+	if !Can(ctx, access.Connections, access.Edit) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("setting who turns act as needs edit access to connections"))
 	}
 	in := req.Msg.GetPolicy()
 	p, err := s.store.UpdateIdentityPolicy(ctx, store.IdentityPolicy{
