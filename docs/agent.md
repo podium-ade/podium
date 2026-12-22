@@ -3791,6 +3791,26 @@ issue as Podium words it, never something they typed, and their mentions and rep
 The issue's own text is still what the turn reads.
 They are never recorded as anybody (`identities`), and their turns count as nobody's in Usage.
 
+**Per playbook, what they may run and as whom.** A playbook's **Who can run it** card has a
+**People outside Podium** setting, for those this page answers:
+
+| Choice | What they get |
+|---|---|
+| As your identity settings say (default) | the playbook, as Podium, while it is open; nothing while it is restricted |
+| Never | nothing, even while it is open |
+| Yes, as the organization | the playbook as Podium, even while it is restricted |
+| Yes, as a service account | the playbook as that service account, even while it is restricted |
+
+A run as a service account (Settings → Service accounts) uses that account wherever a person's
+would be used: its own GitHub user and MCP tokens under the access table's rules, its personal
+secrets for `user_secrets`, its model key. It never runs as a person. Whoever asked is still who
+the work is for: what it writes names them, and the audit log records `identity.run_as` with the
+account, the playbook, and their name, surface and account. Their turns count as the service
+account's in Usage. The setting applies where a playbook is chosen for them: the assistant's
+menu, a `/playbook` prefix, a Linear claim, a channel's playbook. It does not let anybody in whom
+this page refuses. A service account deleted from under the setting refuses them rather than
+running as Podium.
+
 **On behalf of.** A turn that writes as the organization for somebody — through the Linear app or
 the GitHub App — names them in what it writes, by their name and where they asked, never by
 whether they are in Podium: `Created by Acme AI on behalf of Dana (via Slack).` at the end of

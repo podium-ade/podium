@@ -128,8 +128,43 @@ func (q *Queries) InsertUserRole(ctx context.Context, arg InsertUserRoleParams) 
 	return err
 }
 
+const listPlaybookOutsiders = `-- name: ListPlaybookOutsiders :many
+select playbook, outsiders, coalesce(outsider_run_as, '')::text as run_as
+  from playbook_access
+ where outsiders <> ''
+ order by playbook
+`
+
+type ListPlaybookOutsidersRow struct {
+	Playbook  string
+	Outsiders string
+	RunAs     string
+}
+
+// Every playbook with an outsider rule of its own. A 'service' rule whose account is gone has
+// an empty run_as.
+func (q *Queries) ListPlaybookOutsiders(ctx context.Context) ([]ListPlaybookOutsidersRow, error) {
+	rows, err := q.db.Query(ctx, listPlaybookOutsiders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlaybookOutsidersRow{}
+	for rows.Next() {
+		var i ListPlaybookOutsidersRow
+		if err := rows.Scan(&i.Playbook, &i.Outsiders, &i.RunAs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRestrictedPlaybooks = `-- name: ListRestrictedPlaybooks :many
-select playbook from playbook_access order by playbook
+select playbook from playbook_access where restricted order by playbook
 `
 
 func (q *Queries) ListRestrictedPlaybooks(ctx context.Context) ([]string, error) {
@@ -278,11 +313,18 @@ func (q *Queries) ListUserRoleGrants(ctx context.Context) ([]ListUserRoleGrantsR
 }
 
 const openPlaybook = `-- name: OpenPlaybook :exec
-delete from playbook_access where playbook = $1
+update playbook_access set restricted = false, updated_by = $1, updated_at = now()
+ where playbook = $2
 `
 
-func (q *Queries) OpenPlaybook(ctx context.Context, playbook string) error {
-	_, err := q.db.Exec(ctx, openPlaybook, playbook)
+type OpenPlaybookParams struct {
+	Actor    string
+	Playbook string
+}
+
+// Open to everybody signed in. Its outsider rule, if it has one, stays.
+func (q *Queries) OpenPlaybook(ctx context.Context, arg OpenPlaybookParams) error {
+	_, err := q.db.Exec(ctx, openPlaybook, arg.Actor, arg.Playbook)
 	return err
 }
 
@@ -353,8 +395,9 @@ func (q *Queries) PlaybookGrantsForLogin(ctx context.Context, login string) ([]P
 }
 
 const restrictPlaybook = `-- name: RestrictPlaybook :exec
-insert into playbook_access (playbook, updated_by) values ($1, $2)
-on conflict (playbook) do update set updated_by = excluded.updated_by, updated_at = now()
+insert into playbook_access (playbook, restricted, updated_by) values ($1, true, $2)
+on conflict (playbook) do update
+  set restricted = true, updated_by = excluded.updated_by, updated_at = now()
 `
 
 type RestrictPlaybookParams struct {
@@ -364,6 +407,41 @@ type RestrictPlaybookParams struct {
 
 func (q *Queries) RestrictPlaybook(ctx context.Context, arg RestrictPlaybookParams) error {
 	_, err := q.db.Exec(ctx, restrictPlaybook, arg.Playbook, arg.Actor)
+	return err
+}
+
+const setPlaybookOutsiders = `-- name: SetPlaybookOutsiders :exec
+insert into playbook_access (playbook, restricted, outsiders, outsider_run_as, updated_by)
+values ($1, false, $2, $3::text, $4)
+on conflict (playbook) do update
+  set outsiders = excluded.outsiders, outsider_run_as = excluded.outsider_run_as,
+      updated_by = excluded.updated_by, updated_at = now()
+`
+
+type SetPlaybookOutsidersParams struct {
+	Playbook  string
+	Outsiders string
+	RunAs     *string
+	Actor     string
+}
+
+func (q *Queries) SetPlaybookOutsiders(ctx context.Context, arg SetPlaybookOutsidersParams) error {
+	_, err := q.db.Exec(ctx, setPlaybookOutsiders,
+		arg.Playbook,
+		arg.Outsiders,
+		arg.RunAs,
+		arg.Actor,
+	)
+	return err
+}
+
+const tidyPlaybookAccess = `-- name: TidyPlaybookAccess :exec
+delete from playbook_access where playbook = $1 and not restricted and outsiders = ''
+`
+
+// A row that neither restricts nor sets an outsider rule says nothing.
+func (q *Queries) TidyPlaybookAccess(ctx context.Context, playbook string) error {
+	_, err := q.db.Exec(ctx, tidyPlaybookAccess, playbook)
 	return err
 }
 

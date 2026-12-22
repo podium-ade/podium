@@ -47,7 +47,9 @@ var catalog = map[string]rule{
 	// conductor's alone (the handler refuses everyone else, who skips this table).
 	podiumv1connect.UserServiceListPlaybookAccessProcedure: signedIn(),
 	podiumv1connect.UserServiceSetPlaybookAccessProcedure:  adminOnly(),
-	podiumv1connect.UserServiceGetPlaybookScopeProcedure:   ownerOnly(),
+	// Who outside Podium may run a playbook, and as which service account, is the same call.
+	podiumv1connect.UserServiceSetPlaybookOutsidersProcedure: adminOnly(),
+	podiumv1connect.UserServiceGetPlaybookScopeProcedure:     ownerOnly(),
 	// Service accounts are read with Members. Admins and owners make, change and delete them;
 	// the roles one holds are SetUserCustomRoles', an owner's. The conductor alone looks one
 	// up by login (the handler refuses everyone else).

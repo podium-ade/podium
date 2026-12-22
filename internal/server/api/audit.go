@@ -59,6 +59,8 @@ var conductorActions = map[string]bool{
 	// A turn that wrote as the organization's Linear app or GitHub App for somebody: who
 	// asked, and where (docs/agent.md, "Who a turn acts as").
 	"identity.on_behalf": true,
+	// A playbook ran as a service account for somebody outside Podium.
+	"identity.run_as": true,
 }
 
 // RecordAudit writes one row, for the conductor only.

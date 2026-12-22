@@ -273,6 +273,21 @@ func (s *UserService) SetPlaybookAccess(
 	return connect.NewResponse(&podiumv1.SetPlaybookAccessResponse{Access: playbookAccessToProto(saved)}), nil
 }
 
+// SetPlaybookOutsiders sets what one playbook does for somebody outside Podium, and as whom.
+func (s *UserService) SetPlaybookOutsiders(
+	ctx context.Context,
+	req *connect.Request[podiumv1.SetPlaybookOutsidersRequest],
+) (*connect.Response[podiumv1.SetPlaybookOutsidersResponse], error) {
+	saved, err := s.store.SetPlaybookOutsiders(ctx, login(ctx), req.Msg.GetPlaybook(), req.Msg.GetOutsiders(), req.Msg.GetRunAs())
+	if err != nil {
+		return nil, storeError(err)
+	}
+	s.audit(ctx, store.ActionPlaybookOutsidersSet, saved.Playbook, map[string]any{
+		"outsiders": saved.Outsiders, "run_as": saved.RunAs,
+	})
+	return connect.NewResponse(&podiumv1.SetPlaybookOutsidersResponse{Access: playbookAccessToProto(saved)}), nil
+}
+
 // GetPlaybookScope is which playbooks one login may run, for the conductor alone: it decides
 // what a turn may run on every surface, and nobody else needs another person's answer.
 func (s *UserService) GetPlaybookScope(
@@ -291,9 +306,12 @@ func (s *UserService) GetPlaybookScope(
 	}
 	return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: &podiumv1.PlaybookScope{
 		All: scope.All, Restricted: scope.Restricted, Usable: scope.Usable, Editable: scope.Editable,
+		RunAs: scope.RunAs,
 	}}), nil
 }
 
 func playbookAccessToProto(a store.PlaybookAccess) *podiumv1.PlaybookAccess {
-	return &podiumv1.PlaybookAccess{Playbook: a.Playbook, Restricted: a.Restricted, Grants: a.Grants}
+	return &podiumv1.PlaybookAccess{
+		Playbook: a.Playbook, Restricted: a.Restricted, Grants: a.Grants, Outsiders: a.Outsiders, RunAs: a.RunAs,
+	}
 }

@@ -32,6 +32,8 @@ const (
 	ActionRoleUpdate         = "role.update"
 	ActionRoleDelete         = "role.delete"
 	ActionPlaybookAccessSet  = "playbook.access.set"
+	// ActionPlaybookOutsidersSet is SetPlaybookOutsiders.
+	ActionPlaybookOutsidersSet = "playbook.outsiders.set"
 
 	ActionServiceAccountCreate = "service_account.create"
 	ActionServiceAccountUpdate = "service_account.update"

@@ -817,6 +817,18 @@ func (c *Conductor) startDelegatedTask(
 	if login == "" && !c.isRoutineTurn(g.turnID) {
 		login = c.asker(ctx, g.src, sess)
 	}
+	// Somebody outside Podium (a surface account and no login) runs the playbook as the
+	// service account its rule names, if it names one, as runTurn does for a direct turn.
+	if c.outsiderGrant(g, login) {
+		runAs, err := c.outsiderRunAs(ctx, playbook.Name)
+		if err != nil {
+			return nil, Byline{}, fmt.Errorf("conductor: who the %s playbook runs as could not be read: %w", playbook.Name, err)
+		}
+		if runAs != "" {
+			login = runAs
+			c.auditRunAsFor(ctx, runAs, playbook.Name, sess.ID, dlg.ID, g.requester)
+		}
+	}
 	if err := c.personalAccountsOK(ctx, login, playbook); err != nil {
 		return nil, Byline{}, err
 	}

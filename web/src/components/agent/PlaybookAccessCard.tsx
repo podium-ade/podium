@@ -7,6 +7,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { errorMessage, users } from "../../lib/client";
 import { useViewer } from "../../lib/identity";
@@ -62,6 +63,15 @@ export function PlaybookAccessCard({ playbook }: { playbook: string }) {
             rolesReadable={rolesQuery.isSuccess}
           />
         )}
+        {accessQuery.isSuccess ? (
+          <OutsidersForm
+            key={`${saved?.outsiders ?? ""}|${saved?.runAs ?? ""}`}
+            playbook={playbook}
+            outsiders={saved?.outsiders ?? ""}
+            runAs={saved?.runAs ?? ""}
+            manage={manage}
+          />
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -214,6 +224,147 @@ function AccessForm({
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+const OUTSIDER_CHOICES = [
+  {
+    value: "",
+    title: "As your identity settings say",
+    hint: "While it's open, it runs for them as the organization. While it's restricted, it doesn't run for them.",
+  },
+  { value: "refuse", title: "Never", hint: "Even where your identity settings answer people outside Podium." },
+  {
+    value: "podium",
+    title: "Yes, as the organization",
+    hint: "Its GitHub App, Linear app and model key, even while it's restricted.",
+  },
+  {
+    value: "service",
+    title: "Yes, as a service account",
+    hint: "That account's connected accounts and secrets, even while it's restricted.",
+  },
+] as const;
+
+/**
+ * OutsidersForm is what the playbook does for somebody outside Podium: a Slack or Linear
+ * speaker who isn't a member, whom Settings → Identity answers. It never runs as a person: as
+ * the organization, or as a service account an admin chose.
+ */
+function OutsidersForm({
+  playbook,
+  outsiders: savedOutsiders,
+  runAs: savedRunAs,
+  manage,
+}: {
+  playbook: string;
+  outsiders: string;
+  runAs: string;
+  manage: boolean;
+}) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const viewer = useViewer();
+  const [outsiders, setOutsiders] = useState(savedOutsiders);
+  const [runAs, setRunAs] = useState(savedRunAs);
+  const accounts = useQuery({
+    queryKey: ["service-accounts"],
+    queryFn: () => users.listServiceAccounts({}),
+    enabled: can(viewer, "members", "view"),
+  });
+  const list = accounts.data?.accounts ?? [];
+  const effectiveRunAs = outsiders === "service" ? runAs : "";
+  const dirty = outsiders !== savedOutsiders || effectiveRunAs !== savedRunAs;
+  const ready = outsiders !== "service" || runAs !== "";
+  const nameOf = (login: string) => list.find((a) => a.login === login)?.name ?? login.replace(/^service:/, "");
+
+  const save = useMutation({
+    mutationFn: () => users.setPlaybookOutsiders({ playbook, outsiders, runAs: effectiveRunAs }),
+    onSuccess: async () => {
+      toast(`Saved what /${playbook} does for people outside Podium.`, "ok");
+      await qc.invalidateQueries({ queryKey: playbookAccessKey });
+    },
+    onError: (err) => toast(errorMessage(err)),
+  });
+
+  return (
+    <div className="space-y-3 border-t border-hairline pt-4">
+      <div>
+        <h3 className="text-sm font-bold text-fg">People outside Podium</h3>
+        <p className="text-xs text-muted">
+          Someone on Slack or Linear who isn't a member, where{" "}
+          <Link to="/org/settings/identity" className="underline underline-offset-2">
+            Identity
+          </Link>{" "}
+          answers them. It never runs as a person.
+        </p>
+      </div>
+      <fieldset className="grid gap-2" disabled={!manage}>
+        <legend className="sr-only">What /{playbook} does for people outside Podium</legend>
+        {OUTSIDER_CHOICES.map((o) => (
+          <label
+            key={o.value}
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-md border bg-panel px-4 py-3 text-sm",
+              outsiders === o.value ? "border-accent" : "border-border",
+              !manage && "cursor-default",
+            )}
+          >
+            <input
+              type="radio"
+              name={`outsiders-${playbook}`}
+              className="mt-0.5 size-4 accent-accent"
+              checked={outsiders === o.value}
+              onChange={() => setOutsiders(o.value)}
+            />
+            <span>
+              <strong className="block text-fg">{o.title}</strong>
+              <span className="block text-xs text-muted">{o.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {outsiders === "service" ? (
+        manage && accounts.isSuccess ? (
+          list.length === 0 ? (
+            <Alert variant="warn" title="There are no service accounts yet">
+              Add one on{" "}
+              <Link to="/org/settings/service-accounts" className="underline underline-offset-2">
+                Service accounts
+              </Link>
+              , then pick it here.
+            </Alert>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`run-as-${playbook}`} className="text-sm font-semibold text-fg">
+                Runs as
+              </label>
+              <Select value={runAs} onValueChange={setRunAs}>
+                <SelectTrigger id={`run-as-${playbook}`} className="max-w-sm" aria-label="Service account it runs as">
+                  <SelectValue placeholder="Pick a service account" />
+                </SelectTrigger>
+                <SelectContent>
+                  {list.map((a) => (
+                    <SelectItem key={a.login} value={a.login}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )
+        ) : savedRunAs ? (
+          <p className="text-sm text-soft">Runs as {nameOf(savedRunAs)}.</p>
+        ) : null
+      ) : null}
+      {manage ? (
+        <div className="flex justify-end">
+          <Button variant="outline" onClick={() => save.mutate()} disabled={!dirty || !ready || save.isPending}>
+            Save for people outside Podium
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

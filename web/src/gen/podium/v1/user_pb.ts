@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file podium/v1/user.proto.
  */
 export const file_podium_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChRwb2RpdW0vdjEvdXNlci5wcm90bxIJcG9kaXVtLnYxIrEBCgRVc2VyEg0KBWxvZ2luGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVyb2xlcxgDIAMoCRIVCg1ob3N0ZWRfZG9tYWluGAQgASgJEhMKC3BpY3R1cmVfdXJsGAUgASgJEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3VzdG9tX3JvbGVfaWRzGAcgAygJIhIKEExpc3RVc2Vyc1JlcXVlc3QiMwoRTGlzdFVzZXJzUmVzcG9uc2USHgoFdXNlcnMYASADKAsyDy5wb2RpdW0udjEuVXNlciIxChJTZXRVc2VyUm9sZVJlcXVlc3QSDQoFbG9naW4YASABKAkSDAoEcm9sZRgCIAEoCSI0ChNTZXRVc2VyUm9sZVJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciKLAgoEUm9sZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEjUKC3Blcm1pc3Npb25zGAQgAygLMiAucG9kaXVtLnYxLlJvbGUuUGVybWlzc2lvbnNFbnRyeRIPCgdidWlsdGluGAUgASgIEhQKDG1lbWJlcl9jb3VudBgGIAEoBRISCgp1cGRhdGVkX2J5GAcgASgJEi4KCnVwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIuCg5QZXJtaXNzaW9uQXJlYRIMCgRhcmVhGAEgASgJEg4KBmxldmVscxgCIAMoCSISChBMaXN0Um9sZXNSZXF1ZXN0Il0KEUxpc3RSb2xlc1Jlc3BvbnNlEh4KBXJvbGVzGAEgAygLMg8ucG9kaXVtLnYxLlJvbGUSKAoFYXJlYXMYAiADKAsyGS5wb2RpdW0udjEuUGVybWlzc2lvbkFyZWEirgEKEUNyZWF0ZVJvbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSQgoLcGVybWlzc2lvbnMYAyADKAsyLS5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlcXVlc3QuUGVybWlzc2lvbnNFbnRyeRoyChBQZXJtaXNzaW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiMwoSQ3JlYXRlUm9sZVJlc3BvbnNlEh0KBHJvbGUYASABKAsyDy5wb2RpdW0udjEuUm9sZSK6AQoRVXBkYXRlUm9sZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRJCCgtwZXJtaXNzaW9ucxgEIAMoCzItLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVxdWVzdC5QZXJtaXNzaW9uc0VudHJ5GjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIzChJVcGRhdGVSb2xlUmVzcG9uc2USHQoEcm9sZRgBIAEoCzIPLnBvZGl1bS52MS5Sb2xlIh8KEURlbGV0ZVJvbGVSZXF1ZXN0EgoKAmlkGAEgASgJIhQKEkRlbGV0ZVJvbGVSZXNwb25zZSI8ChlTZXRVc2VyQ3VzdG9tUm9sZXNSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJEhAKCHJvbGVfaWRzGAIgAygJIjsKGlNldFVzZXJDdXN0b21Sb2xlc1Jlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciKcAQoOUGxheWJvb2tBY2Nlc3MSEAoIcGxheWJvb2sYASABKAkSEgoKcmVzdHJpY3RlZBgCIAEoCBI1CgZncmFudHMYAyADKAsyJS5wb2RpdW0udjEuUGxheWJvb2tBY2Nlc3MuR3JhbnRzRW50cnkaLQoLR3JhbnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJSCg1QbGF5Ym9va1Njb3BlEgsKA2FsbBgBIAEoCBISCgpyZXN0cmljdGVkGAIgAygJEg4KBnVzYWJsZRgDIAMoCRIQCghlZGl0YWJsZRgEIAMoCSIbChlMaXN0UGxheWJvb2tBY2Nlc3NSZXF1ZXN0IkcKGkxpc3RQbGF5Ym9va0FjY2Vzc1Jlc3BvbnNlEikKBmFjY2VzcxgBIAMoCzIZLnBvZGl1bS52MS5QbGF5Ym9va0FjY2VzcyJFChhTZXRQbGF5Ym9va0FjY2Vzc1JlcXVlc3QSKQoGYWNjZXNzGAEgASgLMhkucG9kaXVtLnYxLlBsYXlib29rQWNjZXNzIkYKGVNldFBsYXlib29rQWNjZXNzUmVzcG9uc2USKQoGYWNjZXNzGAEgASgLMhkucG9kaXVtLnYxLlBsYXlib29rQWNjZXNzIigKF0dldFBsYXlib29rU2NvcGVSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJIkMKGEdldFBsYXlib29rU2NvcGVSZXNwb25zZRInCgVzY29wZRgBIAEoCzIYLnBvZGl1bS52MS5QbGF5Ym9va1Njb3BlIsABCg5TZXJ2aWNlQWNjb3VudBINCgVsb2dpbhgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhcKD2N1c3RvbV9yb2xlX2lkcxgFIAMoCRISCgpjcmVhdGVkX2J5GAYgASgJEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCm1hbmFnZWFibGUYCCABKAhKBAgEEAVSBW93bmVyIhwKGkxpc3RTZXJ2aWNlQWNjb3VudHNSZXF1ZXN0IkoKG0xpc3RTZXJ2aWNlQWNjb3VudHNSZXNwb25zZRIrCghhY2NvdW50cxgBIAMoCzIZLnBvZGl1bS52MS5TZXJ2aWNlQWNjb3VudCJNChtDcmVhdGVTZXJ2aWNlQWNjb3VudFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCUoECAMQBFIFb3duZXIiSgocQ3JlYXRlU2VydmljZUFjY291bnRSZXNwb25zZRIqCgdhY2NvdW50GAEgASgLMhkucG9kaXVtLnYxLlNlcnZpY2VBY2NvdW50Ik4KG1VwZGF0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBINCgVsb2dpbhgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCUoECAMQBFIFb3duZXIiSgocVXBkYXRlU2VydmljZUFjY291bnRSZXNwb25zZRIqCgdhY2NvdW50GAEgASgLMhkucG9kaXVtLnYxLlNlcnZpY2VBY2NvdW50IiwKG0RlbGV0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBINCgVsb2dpbhgBIAEoCSIeChxEZWxldGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlIikKGEdldFNlcnZpY2VBY2NvdW50UmVxdWVzdBINCgVsb2dpbhgBIAEoCSJHChlHZXRTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEioKB2FjY291bnQYASABKAsyGS5wb2RpdW0udjEuU2VydmljZUFjY291bnQy0AoKC1VzZXJTZXJ2aWNlEkYKCUxpc3RVc2VycxIbLnBvZGl1bS52MS5MaXN0VXNlcnNSZXF1ZXN0GhwucG9kaXVtLnYxLkxpc3RVc2Vyc1Jlc3BvbnNlEkwKC1NldFVzZXJSb2xlEh0ucG9kaXVtLnYxLlNldFVzZXJSb2xlUmVxdWVzdBoeLnBvZGl1bS52MS5TZXRVc2VyUm9sZVJlc3BvbnNlEkYKCUxpc3RSb2xlcxIbLnBvZGl1bS52MS5MaXN0Um9sZXNSZXF1ZXN0GhwucG9kaXVtLnYxLkxpc3RSb2xlc1Jlc3BvbnNlEkkKCkNyZWF0ZVJvbGUSHC5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlcXVlc3QaHS5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlc3BvbnNlEkkKClVwZGF0ZVJvbGUSHC5wb2RpdW0udjEuVXBkYXRlUm9sZVJlcXVlc3QaHS5wb2RpdW0udjEuVXBkYXRlUm9sZVJlc3BvbnNlEkkKCkRlbGV0ZVJvbGUSHC5wb2RpdW0udjEuRGVsZXRlUm9sZVJlcXVlc3QaHS5wb2RpdW0udjEuRGVsZXRlUm9sZVJlc3BvbnNlEmEKElNldFVzZXJDdXN0b21Sb2xlcxIkLnBvZGl1bS52MS5TZXRVc2VyQ3VzdG9tUm9sZXNSZXF1ZXN0GiUucG9kaXVtLnYxLlNldFVzZXJDdXN0b21Sb2xlc1Jlc3BvbnNlEmEKEkxpc3RQbGF5Ym9va0FjY2VzcxIkLnBvZGl1bS52MS5MaXN0UGxheWJvb2tBY2Nlc3NSZXF1ZXN0GiUucG9kaXVtLnYxLkxpc3RQbGF5Ym9va0FjY2Vzc1Jlc3BvbnNlEl4KEVNldFBsYXlib29rQWNjZXNzEiMucG9kaXVtLnYxLlNldFBsYXlib29rQWNjZXNzUmVxdWVzdBokLnBvZGl1bS52MS5TZXRQbGF5Ym9va0FjY2Vzc1Jlc3BvbnNlElsKEEdldFBsYXlib29rU2NvcGUSIi5wb2RpdW0udjEuR2V0UGxheWJvb2tTY29wZVJlcXVlc3QaIy5wb2RpdW0udjEuR2V0UGxheWJvb2tTY29wZVJlc3BvbnNlEmQKE0xpc3RTZXJ2aWNlQWNjb3VudHMSJS5wb2RpdW0udjEuTGlzdFNlcnZpY2VBY2NvdW50c1JlcXVlc3QaJi5wb2RpdW0udjEuTGlzdFNlcnZpY2VBY2NvdW50c1Jlc3BvbnNlEmcKFENyZWF0ZVNlcnZpY2VBY2NvdW50EiYucG9kaXVtLnYxLkNyZWF0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBonLnBvZGl1bS52MS5DcmVhdGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEmcKFFVwZGF0ZVNlcnZpY2VBY2NvdW50EiYucG9kaXVtLnYxLlVwZGF0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBonLnBvZGl1bS52MS5VcGRhdGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEmcKFERlbGV0ZVNlcnZpY2VBY2NvdW50EiYucG9kaXVtLnYxLkRlbGV0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBonLnBvZGl1bS52MS5EZWxldGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEl4KEUdldFNlcnZpY2VBY2NvdW50EiMucG9kaXVtLnYxLkdldFNlcnZpY2VBY2NvdW50UmVxdWVzdBokLnBvZGl1bS52MS5HZXRTZXJ2aWNlQWNjb3VudFJlc3BvbnNlQp8BCg1jb20ucG9kaXVtLnYxQglVc2VyUHJvdG9QAVo+Z2l0aHViLmNvbS9wb2RpdW0tYWRlL3BvZGl1bS9pbnRlcm5hbC9wcm90by9wb2RpdW0vdjE7cG9kaXVtdjGiAgNQWFiqAglQb2RpdW0uVjHKAglQb2RpdW1cVjHiAhVQb2RpdW1cVjFcR1BCTWV0YWRhdGHqAgpQb2RpdW06OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChRwb2RpdW0vdjEvdXNlci5wcm90bxIJcG9kaXVtLnYxIrEBCgRVc2VyEg0KBWxvZ2luGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVyb2xlcxgDIAMoCRIVCg1ob3N0ZWRfZG9tYWluGAQgASgJEhMKC3BpY3R1cmVfdXJsGAUgASgJEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3VzdG9tX3JvbGVfaWRzGAcgAygJIhIKEExpc3RVc2Vyc1JlcXVlc3QiMwoRTGlzdFVzZXJzUmVzcG9uc2USHgoFdXNlcnMYASADKAsyDy5wb2RpdW0udjEuVXNlciIxChJTZXRVc2VyUm9sZVJlcXVlc3QSDQoFbG9naW4YASABKAkSDAoEcm9sZRgCIAEoCSI0ChNTZXRVc2VyUm9sZVJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciKLAgoEUm9sZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEjUKC3Blcm1pc3Npb25zGAQgAygLMiAucG9kaXVtLnYxLlJvbGUuUGVybWlzc2lvbnNFbnRyeRIPCgdidWlsdGluGAUgASgIEhQKDG1lbWJlcl9jb3VudBgGIAEoBRISCgp1cGRhdGVkX2J5GAcgASgJEi4KCnVwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIuCg5QZXJtaXNzaW9uQXJlYRIMCgRhcmVhGAEgASgJEg4KBmxldmVscxgCIAMoCSISChBMaXN0Um9sZXNSZXF1ZXN0Il0KEUxpc3RSb2xlc1Jlc3BvbnNlEh4KBXJvbGVzGAEgAygLMg8ucG9kaXVtLnYxLlJvbGUSKAoFYXJlYXMYAiADKAsyGS5wb2RpdW0udjEuUGVybWlzc2lvbkFyZWEirgEKEUNyZWF0ZVJvbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSQgoLcGVybWlzc2lvbnMYAyADKAsyLS5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlcXVlc3QuUGVybWlzc2lvbnNFbnRyeRoyChBQZXJtaXNzaW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiMwoSQ3JlYXRlUm9sZVJlc3BvbnNlEh0KBHJvbGUYASABKAsyDy5wb2RpdW0udjEuUm9sZSK6AQoRVXBkYXRlUm9sZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRJCCgtwZXJtaXNzaW9ucxgEIAMoCzItLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVxdWVzdC5QZXJtaXNzaW9uc0VudHJ5GjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIzChJVcGRhdGVSb2xlUmVzcG9uc2USHQoEcm9sZRgBIAEoCzIPLnBvZGl1bS52MS5Sb2xlIh8KEURlbGV0ZVJvbGVSZXF1ZXN0EgoKAmlkGAEgASgJIhQKEkRlbGV0ZVJvbGVSZXNwb25zZSI8ChlTZXRVc2VyQ3VzdG9tUm9sZXNSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJEhAKCHJvbGVfaWRzGAIgAygJIjsKGlNldFVzZXJDdXN0b21Sb2xlc1Jlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciK/AQoOUGxheWJvb2tBY2Nlc3MSEAoIcGxheWJvb2sYASABKAkSEgoKcmVzdHJpY3RlZBgCIAEoCBI1CgZncmFudHMYAyADKAsyJS5wb2RpdW0udjEuUGxheWJvb2tBY2Nlc3MuR3JhbnRzRW50cnkSEQoJb3V0c2lkZXJzGAQgASgJEg4KBnJ1bl9hcxgFIAEoCRotCgtHcmFudHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIrUBCg1QbGF5Ym9va1Njb3BlEgsKA2FsbBgBIAEoCBISCgpyZXN0cmljdGVkGAIgAygJEg4KBnVzYWJsZRgDIAMoCRIQCghlZGl0YWJsZRgEIAMoCRIzCgZydW5fYXMYBSADKAsyIy5wb2RpdW0udjEuUGxheWJvb2tTY29wZS5SdW5Bc0VudHJ5GiwKClJ1bkFzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIbChlMaXN0UGxheWJvb2tBY2Nlc3NSZXF1ZXN0IkcKGkxpc3RQbGF5Ym9va0FjY2Vzc1Jlc3BvbnNlEikKBmFjY2VzcxgBIAMoCzIZLnBvZGl1bS52MS5QbGF5Ym9va0FjY2VzcyJFChhTZXRQbGF5Ym9va0FjY2Vzc1JlcXVlc3QSKQoGYWNjZXNzGAEgASgLMhkucG9kaXVtLnYxLlBsYXlib29rQWNjZXNzIkYKGVNldFBsYXlib29rQWNjZXNzUmVzcG9uc2USKQoGYWNjZXNzGAEgASgLMhkucG9kaXVtLnYxLlBsYXlib29rQWNjZXNzIlIKG1NldFBsYXlib29rT3V0c2lkZXJzUmVxdWVzdBIQCghwbGF5Ym9vaxgBIAEoCRIRCglvdXRzaWRlcnMYAiABKAkSDgoGcnVuX2FzGAMgASgJIkkKHFNldFBsYXlib29rT3V0c2lkZXJzUmVzcG9uc2USKQoGYWNjZXNzGAEgASgLMhkucG9kaXVtLnYxLlBsYXlib29rQWNjZXNzIigKF0dldFBsYXlib29rU2NvcGVSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJIkMKGEdldFBsYXlib29rU2NvcGVSZXNwb25zZRInCgVzY29wZRgBIAEoCzIYLnBvZGl1bS52MS5QbGF5Ym9va1Njb3BlIsABCg5TZXJ2aWNlQWNjb3VudBINCgVsb2dpbhgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhcKD2N1c3RvbV9yb2xlX2lkcxgFIAMoCRISCgpjcmVhdGVkX2J5GAYgASgJEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCm1hbmFnZWFibGUYCCABKAhKBAgEEAVSBW93bmVyIhwKGkxpc3RTZXJ2aWNlQWNjb3VudHNSZXF1ZXN0IkoKG0xpc3RTZXJ2aWNlQWNjb3VudHNSZXNwb25zZRIrCghhY2NvdW50cxgBIAMoCzIZLnBvZGl1bS52MS5TZXJ2aWNlQWNjb3VudCJNChtDcmVhdGVTZXJ2aWNlQWNjb3VudFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCUoECAMQBFIFb3duZXIiSgocQ3JlYXRlU2VydmljZUFjY291bnRSZXNwb25zZRIqCgdhY2NvdW50GAEgASgLMhkucG9kaXVtLnYxLlNlcnZpY2VBY2NvdW50Ik4KG1VwZGF0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBINCgVsb2dpbhgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCUoECAMQBFIFb3duZXIiSgocVXBkYXRlU2VydmljZUFjY291bnRSZXNwb25zZRIqCgdhY2NvdW50GAEgASgLMhkucG9kaXVtLnYxLlNlcnZpY2VBY2NvdW50IiwKG0RlbGV0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBINCgVsb2dpbhgBIAEoCSIeChxEZWxldGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlIikKGEdldFNlcnZpY2VBY2NvdW50UmVxdWVzdBINCgVsb2dpbhgBIAEoCSJHChlHZXRTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEioKB2FjY291bnQYASABKAsyGS5wb2RpdW0udjEuU2VydmljZUFjY291bnQyuQsKC1VzZXJTZXJ2aWNlEkYKCUxpc3RVc2VycxIbLnBvZGl1bS52MS5MaXN0VXNlcnNSZXF1ZXN0GhwucG9kaXVtLnYxLkxpc3RVc2Vyc1Jlc3BvbnNlEkwKC1NldFVzZXJSb2xlEh0ucG9kaXVtLnYxLlNldFVzZXJSb2xlUmVxdWVzdBoeLnBvZGl1bS52MS5TZXRVc2VyUm9sZVJlc3BvbnNlEkYKCUxpc3RSb2xlcxIbLnBvZGl1bS52MS5MaXN0Um9sZXNSZXF1ZXN0GhwucG9kaXVtLnYxLkxpc3RSb2xlc1Jlc3BvbnNlEkkKCkNyZWF0ZVJvbGUSHC5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlcXVlc3QaHS5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlc3BvbnNlEkkKClVwZGF0ZVJvbGUSHC5wb2RpdW0udjEuVXBkYXRlUm9sZVJlcXVlc3QaHS5wb2RpdW0udjEuVXBkYXRlUm9sZVJlc3BvbnNlEkkKCkRlbGV0ZVJvbGUSHC5wb2RpdW0udjEuRGVsZXRlUm9sZVJlcXVlc3QaHS5wb2RpdW0udjEuRGVsZXRlUm9sZVJlc3BvbnNlEmEKElNldFVzZXJDdXN0b21Sb2xlcxIkLnBvZGl1bS52MS5TZXRVc2VyQ3VzdG9tUm9sZXNSZXF1ZXN0GiUucG9kaXVtLnYxLlNldFVzZXJDdXN0b21Sb2xlc1Jlc3BvbnNlEmEKEkxpc3RQbGF5Ym9va0FjY2VzcxIkLnBvZGl1bS52MS5MaXN0UGxheWJvb2tBY2Nlc3NSZXF1ZXN0GiUucG9kaXVtLnYxLkxpc3RQbGF5Ym9va0FjY2Vzc1Jlc3BvbnNlEl4KEVNldFBsYXlib29rQWNjZXNzEiMucG9kaXVtLnYxLlNldFBsYXlib29rQWNjZXNzUmVxdWVzdBokLnBvZGl1bS52MS5TZXRQbGF5Ym9va0FjY2Vzc1Jlc3BvbnNlEmcKFFNldFBsYXlib29rT3V0c2lkZXJzEiYucG9kaXVtLnYxLlNldFBsYXlib29rT3V0c2lkZXJzUmVxdWVzdBonLnBvZGl1bS52MS5TZXRQbGF5Ym9va091dHNpZGVyc1Jlc3BvbnNlElsKEEdldFBsYXlib29rU2NvcGUSIi5wb2RpdW0udjEuR2V0UGxheWJvb2tTY29wZVJlcXVlc3QaIy5wb2RpdW0udjEuR2V0UGxheWJvb2tTY29wZVJlc3BvbnNlEmQKE0xpc3RTZXJ2aWNlQWNjb3VudHMSJS5wb2RpdW0udjEuTGlzdFNlcnZpY2VBY2NvdW50c1JlcXVlc3QaJi5wb2RpdW0udjEuTGlzdFNlcnZpY2VBY2NvdW50c1Jlc3BvbnNlEmcKFENyZWF0ZVNlcnZpY2VBY2NvdW50EiYucG9kaXVtLnYxLkNyZWF0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBonLnBvZGl1bS52MS5DcmVhdGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEmcKFFVwZGF0ZVNlcnZpY2VBY2NvdW50EiYucG9kaXVtLnYxLlVwZGF0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBonLnBvZGl1bS52MS5VcGRhdGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEmcKFERlbGV0ZVNlcnZpY2VBY2NvdW50EiYucG9kaXVtLnYxLkRlbGV0ZVNlcnZpY2VBY2NvdW50UmVxdWVzdBonLnBvZGl1bS52MS5EZWxldGVTZXJ2aWNlQWNjb3VudFJlc3BvbnNlEl4KEUdldFNlcnZpY2VBY2NvdW50EiMucG9kaXVtLnYxLkdldFNlcnZpY2VBY2NvdW50UmVxdWVzdBokLnBvZGl1bS52MS5HZXRTZXJ2aWNlQWNjb3VudFJlc3BvbnNlQp8BCg1jb20ucG9kaXVtLnYxQglVc2VyUHJvdG9QAVo+Z2l0aHViLmNvbS9wb2RpdW0tYWRlL3BvZGl1bS9pbnRlcm5hbC9wcm90by9wb2RpdW0vdjE7cG9kaXVtdjGiAgNQWFiqAglQb2RpdW0uVjHKAglQb2RpdW1cVjHiAhVQb2RpdW1cVjFcR1BCTWV0YWRhdGHqAgpQb2RpdW06OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * User is a person Tailscale's WhoIs or a Google Workspace session has named. There is no
@@ -448,6 +448,22 @@ export type PlaybookAccess = Message<"podium.v1.PlaybookAccess"> & {
    * @generated from field: map<string, string> grants = 3;
    */
   grants: { [key: string]: string };
+
+  /**
+   * outsiders is what the playbook does for somebody outside Podium whom the organization's
+   * identity policy answers on Slack or Linear: "" runs an open playbook as Podium and refuses
+   * a restricted one, "refuse" never runs it, "podium" runs it as Podium and "service" as the
+   * service account in run_as, restricted or not. SetPlaybookOutsiders sets both;
+   * SetPlaybookAccess ignores them and leaves them as they are.
+   *
+   * @generated from field: string outsiders = 4;
+   */
+  outsiders: string;
+
+  /**
+   * @generated from field: string run_as = 5;
+   */
+  runAs: string;
 };
 
 /**
@@ -483,6 +499,14 @@ export type PlaybookScope = Message<"podium.v1.PlaybookScope"> & {
    * @generated from field: repeated string editable = 4;
    */
   editable: string[];
+
+  /**
+   * run_as is, in the scope of somebody outside Podium, the service account each playbook
+   * that runs as one acts as. A Podium person always acts as themselves.
+   *
+   * @generated from field: map<string, string> run_as = 5;
+   */
+  runAs: { [key: string]: string };
 };
 
 /**
@@ -557,6 +581,50 @@ export const SetPlaybookAccessResponseSchema: GenMessage<SetPlaybookAccessRespon
   messageDesc(file_podium_v1_user, 22);
 
 /**
+ * @generated from message podium.v1.SetPlaybookOutsidersRequest
+ */
+export type SetPlaybookOutsidersRequest = Message<"podium.v1.SetPlaybookOutsidersRequest"> & {
+  /**
+   * @generated from field: string playbook = 1;
+   */
+  playbook: string;
+
+  /**
+   * @generated from field: string outsiders = 2;
+   */
+  outsiders: string;
+
+  /**
+   * @generated from field: string run_as = 3;
+   */
+  runAs: string;
+};
+
+/**
+ * Describes the message podium.v1.SetPlaybookOutsidersRequest.
+ * Use `create(SetPlaybookOutsidersRequestSchema)` to create a new message.
+ */
+export const SetPlaybookOutsidersRequestSchema: GenMessage<SetPlaybookOutsidersRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 23);
+
+/**
+ * @generated from message podium.v1.SetPlaybookOutsidersResponse
+ */
+export type SetPlaybookOutsidersResponse = Message<"podium.v1.SetPlaybookOutsidersResponse"> & {
+  /**
+   * @generated from field: podium.v1.PlaybookAccess access = 1;
+   */
+  access?: PlaybookAccess | undefined;
+};
+
+/**
+ * Describes the message podium.v1.SetPlaybookOutsidersResponse.
+ * Use `create(SetPlaybookOutsidersResponseSchema)` to create a new message.
+ */
+export const SetPlaybookOutsidersResponseSchema: GenMessage<SetPlaybookOutsidersResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 24);
+
+/**
  * @generated from message podium.v1.GetPlaybookScopeRequest
  */
 export type GetPlaybookScopeRequest = Message<"podium.v1.GetPlaybookScopeRequest"> & {
@@ -573,7 +641,7 @@ export type GetPlaybookScopeRequest = Message<"podium.v1.GetPlaybookScopeRequest
  * Use `create(GetPlaybookScopeRequestSchema)` to create a new message.
  */
 export const GetPlaybookScopeRequestSchema: GenMessage<GetPlaybookScopeRequest> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 23);
+  messageDesc(file_podium_v1_user, 25);
 
 /**
  * @generated from message podium.v1.GetPlaybookScopeResponse
@@ -590,7 +658,7 @@ export type GetPlaybookScopeResponse = Message<"podium.v1.GetPlaybookScopeRespon
  * Use `create(GetPlaybookScopeResponseSchema)` to create a new message.
  */
 export const GetPlaybookScopeResponseSchema: GenMessage<GetPlaybookScopeResponse> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 24);
+  messageDesc(file_podium_v1_user, 26);
 
 /**
  * ServiceAccount is an identity that is not a person. login is service:<name>, and is what its
@@ -642,7 +710,7 @@ export type ServiceAccount = Message<"podium.v1.ServiceAccount"> & {
  * Use `create(ServiceAccountSchema)` to create a new message.
  */
 export const ServiceAccountSchema: GenMessage<ServiceAccount> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 25);
+  messageDesc(file_podium_v1_user, 27);
 
 /**
  * @generated from message podium.v1.ListServiceAccountsRequest
@@ -655,7 +723,7 @@ export type ListServiceAccountsRequest = Message<"podium.v1.ListServiceAccountsR
  * Use `create(ListServiceAccountsRequestSchema)` to create a new message.
  */
 export const ListServiceAccountsRequestSchema: GenMessage<ListServiceAccountsRequest> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 26);
+  messageDesc(file_podium_v1_user, 28);
 
 /**
  * @generated from message podium.v1.ListServiceAccountsResponse
@@ -672,7 +740,7 @@ export type ListServiceAccountsResponse = Message<"podium.v1.ListServiceAccounts
  * Use `create(ListServiceAccountsResponseSchema)` to create a new message.
  */
 export const ListServiceAccountsResponseSchema: GenMessage<ListServiceAccountsResponse> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 27);
+  messageDesc(file_podium_v1_user, 29);
 
 /**
  * @generated from message podium.v1.CreateServiceAccountRequest
@@ -694,7 +762,7 @@ export type CreateServiceAccountRequest = Message<"podium.v1.CreateServiceAccoun
  * Use `create(CreateServiceAccountRequestSchema)` to create a new message.
  */
 export const CreateServiceAccountRequestSchema: GenMessage<CreateServiceAccountRequest> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 28);
+  messageDesc(file_podium_v1_user, 30);
 
 /**
  * @generated from message podium.v1.CreateServiceAccountResponse
@@ -711,7 +779,7 @@ export type CreateServiceAccountResponse = Message<"podium.v1.CreateServiceAccou
  * Use `create(CreateServiceAccountResponseSchema)` to create a new message.
  */
 export const CreateServiceAccountResponseSchema: GenMessage<CreateServiceAccountResponse> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 29);
+  messageDesc(file_podium_v1_user, 31);
 
 /**
  * @generated from message podium.v1.UpdateServiceAccountRequest
@@ -733,7 +801,7 @@ export type UpdateServiceAccountRequest = Message<"podium.v1.UpdateServiceAccoun
  * Use `create(UpdateServiceAccountRequestSchema)` to create a new message.
  */
 export const UpdateServiceAccountRequestSchema: GenMessage<UpdateServiceAccountRequest> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 30);
+  messageDesc(file_podium_v1_user, 32);
 
 /**
  * @generated from message podium.v1.UpdateServiceAccountResponse
@@ -750,7 +818,7 @@ export type UpdateServiceAccountResponse = Message<"podium.v1.UpdateServiceAccou
  * Use `create(UpdateServiceAccountResponseSchema)` to create a new message.
  */
 export const UpdateServiceAccountResponseSchema: GenMessage<UpdateServiceAccountResponse> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 31);
+  messageDesc(file_podium_v1_user, 33);
 
 /**
  * @generated from message podium.v1.DeleteServiceAccountRequest
@@ -767,7 +835,7 @@ export type DeleteServiceAccountRequest = Message<"podium.v1.DeleteServiceAccoun
  * Use `create(DeleteServiceAccountRequestSchema)` to create a new message.
  */
 export const DeleteServiceAccountRequestSchema: GenMessage<DeleteServiceAccountRequest> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 32);
+  messageDesc(file_podium_v1_user, 34);
 
 /**
  * @generated from message podium.v1.DeleteServiceAccountResponse
@@ -780,7 +848,7 @@ export type DeleteServiceAccountResponse = Message<"podium.v1.DeleteServiceAccou
  * Use `create(DeleteServiceAccountResponseSchema)` to create a new message.
  */
 export const DeleteServiceAccountResponseSchema: GenMessage<DeleteServiceAccountResponse> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 33);
+  messageDesc(file_podium_v1_user, 35);
 
 /**
  * @generated from message podium.v1.GetServiceAccountRequest
@@ -797,7 +865,7 @@ export type GetServiceAccountRequest = Message<"podium.v1.GetServiceAccountReque
  * Use `create(GetServiceAccountRequestSchema)` to create a new message.
  */
 export const GetServiceAccountRequestSchema: GenMessage<GetServiceAccountRequest> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 34);
+  messageDesc(file_podium_v1_user, 36);
 
 /**
  * @generated from message podium.v1.GetServiceAccountResponse
@@ -814,7 +882,7 @@ export type GetServiceAccountResponse = Message<"podium.v1.GetServiceAccountResp
  * Use `create(GetServiceAccountResponseSchema)` to create a new message.
  */
 export const GetServiceAccountResponseSchema: GenMessage<GetServiceAccountResponse> = /*@__PURE__*/
-  messageDesc(file_podium_v1_user, 35);
+  messageDesc(file_podium_v1_user, 37);
 
 /**
  * UserService is who is on this instance, and what they may do.
@@ -918,6 +986,17 @@ export const UserService: GenService<{
     methodKind: "unary";
     input: typeof SetPlaybookAccessRequestSchema;
     output: typeof SetPlaybookAccessResponseSchema;
+  },
+  /**
+   * SetPlaybookOutsiders sets what one playbook does for somebody outside Podium, and the
+   * service account it runs as for them. Admins and owners only.
+   *
+   * @generated from rpc podium.v1.UserService.SetPlaybookOutsiders
+   */
+  setPlaybookOutsiders: {
+    methodKind: "unary";
+    input: typeof SetPlaybookOutsidersRequestSchema;
+    output: typeof SetPlaybookOutsidersResponseSchema;
   },
   /**
    * GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it

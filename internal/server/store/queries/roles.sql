@@ -53,17 +53,39 @@ insert into user_roles (login, role_id, granted_by) values (@login, @role_id, @a
 on conflict (login, role_id) do nothing;
 
 -- name: ListRestrictedPlaybooks :many
-select playbook from playbook_access order by playbook;
+select playbook from playbook_access where restricted order by playbook;
+
+-- name: ListPlaybookOutsiders :many
+-- Every playbook with an outsider rule of its own. A 'service' rule whose account is gone has
+-- an empty run_as.
+select playbook, outsiders, coalesce(outsider_run_as, '')::text as run_as
+  from playbook_access
+ where outsiders <> ''
+ order by playbook;
 
 -- name: ListRolePlaybooks :many
 select role_id, playbook, level from role_playbooks order by playbook, role_id;
 
 -- name: RestrictPlaybook :exec
-insert into playbook_access (playbook, updated_by) values (@playbook, @actor)
-on conflict (playbook) do update set updated_by = excluded.updated_by, updated_at = now();
+insert into playbook_access (playbook, restricted, updated_by) values (@playbook, true, @actor)
+on conflict (playbook) do update
+  set restricted = true, updated_by = excluded.updated_by, updated_at = now();
 
 -- name: OpenPlaybook :exec
-delete from playbook_access where playbook = @playbook;
+-- Open to everybody signed in. Its outsider rule, if it has one, stays.
+update playbook_access set restricted = false, updated_by = @actor, updated_at = now()
+ where playbook = @playbook;
+
+-- name: SetPlaybookOutsiders :exec
+insert into playbook_access (playbook, restricted, outsiders, outsider_run_as, updated_by)
+values (@playbook, false, @outsiders, sqlc.narg(run_as)::text, @actor)
+on conflict (playbook) do update
+  set outsiders = excluded.outsiders, outsider_run_as = excluded.outsider_run_as,
+      updated_by = excluded.updated_by, updated_at = now();
+
+-- name: TidyPlaybookAccess :exec
+-- A row that neither restricts nor sets an outsider rule says nothing.
+delete from playbook_access where playbook = @playbook and not restricted and outsiders = '';
 
 -- name: DeletePlaybookGrants :exec
 delete from role_playbooks where playbook = @playbook;

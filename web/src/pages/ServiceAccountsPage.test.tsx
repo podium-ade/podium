@@ -34,6 +34,14 @@ vi.mock("../lib/client", async () => {
       updateServiceAccount: (...a: unknown[]) => updateServiceAccount(...a),
       deleteServiceAccount: (...a: unknown[]) => deleteServiceAccount(...a),
       setUserCustomRoles: (...a: unknown[]) => setUserCustomRoles(...a),
+      listPlaybookAccess: () =>
+        Promise.resolve({
+          access: [
+            { playbook: "incident-triage", restricted: true, grants: {}, outsiders: "service", runAs: "service:ops-bot" },
+            { playbook: "billing", restricted: true, grants: {}, outsiders: "service", runAs: "service:eng-bot" },
+            { playbook: "notes", restricted: false, grants: {}, outsiders: "refuse", runAs: "" },
+          ],
+        }),
       listUsers: () =>
         Promise.resolve({
           users: [
@@ -135,6 +143,8 @@ describe("ServiceAccountsPage", () => {
     expect(await within(row).findByText("linear")).toBeInTheDocument();
     expect(within(row).queryByText(/Owned by/)).not.toBeInTheDocument();
     expect(getGitHubAccount).toHaveBeenCalledWith({ forLogin: "service:ops-bot" });
+    expect(await within(row).findByText("incident-triage")).toBeInTheDocument();
+    expect(within(row).queryByText("billing")).not.toBeInTheDocument();
   });
 
   it("lets a member see the accounts but not manage them", async () => {

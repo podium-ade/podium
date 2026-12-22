@@ -35,6 +35,9 @@ service UserService {
   // SetPlaybookAccess replaces one playbook's rule. Admins and owners only: who may run
   // what is theirs to decide, and they run every playbook themselves.
   rpc SetPlaybookAccess(SetPlaybookAccessRequest) returns (SetPlaybookAccessResponse);
+  // SetPlaybookOutsiders sets what one playbook does for somebody outside Podium, and the
+  // service account it runs as for them. Admins and owners only.
+  rpc SetPlaybookOutsiders(SetPlaybookOutsidersRequest) returns (SetPlaybookOutsidersResponse);
   // GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
   // decides what a turn may run on every surface, Slack and Linear included.
   rpc GetPlaybookScope(GetPlaybookScopeRequest) returns (GetPlaybookScopeResponse);
@@ -157,6 +160,13 @@ message PlaybookAccess {
   // open to everybody signed in; grants then wait until it is restricted.
   bool restricted = 2;
   map<string, string> grants = 3;
+  // outsiders is what the playbook does for somebody outside Podium whom the organization's
+  // identity policy answers on Slack or Linear: "" runs an open playbook as Podium and refuses
+  // a restricted one, "refuse" never runs it, "podium" runs it as Podium and "service" as the
+  // service account in run_as, restricted or not. SetPlaybookOutsiders sets both;
+  // SetPlaybookAccess ignores them and leaves them as they are.
+  string outsiders = 4;
+  string run_as = 5;
 }
 
 // PlaybookScope is which playbooks one login may run: all of them, or every playbook not in
@@ -166,6 +176,9 @@ message PlaybookScope {
   repeated string restricted = 2;
   repeated string usable = 3;
   repeated string editable = 4;
+  // run_as is, in the scope of somebody outside Podium, the service account each playbook
+  // that runs as one acts as. A Podium person always acts as themselves.
+  map<string, string> run_as = 5;
 }
 
 message ListPlaybookAccessRequest {}
@@ -179,6 +192,16 @@ message SetPlaybookAccessRequest {
 }
 
 message SetPlaybookAccessResponse {
+  PlaybookAccess access = 1;
+}
+
+message SetPlaybookOutsidersRequest {
+  string playbook = 1;
+  string outsiders = 2;
+  string run_as = 3;
+}
+
+message SetPlaybookOutsidersResponse {
   PlaybookAccess access = 1;
 }
 

@@ -11,6 +11,7 @@ import { PlaybookAccessCard } from "./PlaybookAccessCard";
 
 const listPlaybookAccess = vi.fn();
 const setPlaybookAccess = vi.fn();
+const setPlaybookOutsiders = vi.fn();
 
 vi.mock("../../lib/client", async () => {
   const actual = await vi.importActual<typeof import("../../lib/client")>("../../lib/client");
@@ -19,6 +20,9 @@ vi.mock("../../lib/client", async () => {
     users: {
       listPlaybookAccess: (...a: unknown[]) => listPlaybookAccess(...a),
       setPlaybookAccess: (...a: unknown[]) => setPlaybookAccess(...a),
+      setPlaybookOutsiders: (...a: unknown[]) => setPlaybookOutsiders(...a),
+      listServiceAccounts: () =>
+        Promise.resolve({ accounts: [{ login: "service:ops-bot", name: "ops-bot", owner: "maya@acme.com" }] }),
       listRoles: () =>
         Promise.resolve({
           roles: [
@@ -66,6 +70,48 @@ describe("PlaybookAccessCard", () => {
   beforeEach(() => {
     listPlaybookAccess.mockReset().mockResolvedValue({ access: [] });
     setPlaybookAccess.mockReset().mockResolvedValue({ access: {} });
+    setPlaybookOutsiders.mockReset().mockResolvedValue({ access: {} });
+  });
+
+  it("lets people outside Podium run it as a service account an admin picks", async () => {
+    mount(admin);
+    const save = await screen.findByRole("button", { name: "Save for people outside Podium" });
+    expect(screen.getByRole("radio", { name: /As your identity settings say/ })).toBeChecked();
+    expect(save).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("radio", { name: /Yes, as a service account/ }));
+    expect(save).toBeDisabled();
+    await userEvent.click(await screen.findByRole("combobox", { name: "Service account it runs as" }));
+    await userEvent.click(await screen.findByRole("option", { name: "ops-bot" }));
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(setPlaybookOutsiders).toHaveBeenCalledWith({
+        playbook: "incident-triage",
+        outsiders: "service",
+        runAs: "service:ops-bot",
+      }),
+    );
+  });
+
+  it("drops the service account when the rule no longer runs as one", async () => {
+    listPlaybookAccess.mockResolvedValue({
+      access: [{ playbook: "incident-triage", restricted: true, grants: {}, outsiders: "service", runAs: "service:ops-bot" }],
+    });
+    mount(admin);
+    await userEvent.click(await screen.findByRole("radio", { name: /^Never/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save for people outside Podium" }));
+    await waitFor(() =>
+      expect(setPlaybookOutsiders).toHaveBeenCalledWith({ playbook: "incident-triage", outsiders: "refuse", runAs: "" }),
+    );
+  });
+
+  it("shows a member the rule without letting them change it", async () => {
+    listPlaybookAccess.mockResolvedValue({
+      access: [{ playbook: "incident-triage", restricted: false, grants: {}, outsiders: "service", runAs: "service:ops-bot" }],
+    });
+    mount({ ...admin, roles: [RoleMember] });
+    expect(await screen.findByText("Runs as ops-bot.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save for people outside Podium" })).not.toBeInTheDocument();
   });
 
   it("keeps an open playbook to the roles an admin picks", async () => {

@@ -34,6 +34,7 @@ import { agent, errorMessage, secrets, users } from "../lib/client";
 import { githubCallbackURL, rememberGitHubPending } from "../lib/github";
 import { useViewer } from "../lib/identity";
 import { callbackURL, rememberPending } from "../lib/mcp";
+import { playbookAccessKey } from "../lib/permissions";
 import { canManageInfra, canManageUsers } from "../lib/rbac";
 
 const accountsKey = ["service-accounts"];
@@ -63,6 +64,9 @@ export function ServiceAccountsPage() {
 
   const query = useQuery({ queryKey: accountsKey, queryFn: () => users.listServiceAccounts({}) });
   const rolesQuery = useQuery({ queryKey: ["roles"], queryFn: () => users.listRoles({}) });
+  const accessQuery = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}) });
+  const runsFor = (login: string) =>
+    (accessQuery.data?.access ?? []).filter((a) => a.outsiders === "service" && a.runAs === login).map((a) => a.playbook);
 
   const accounts = useMemo(() => query.data?.accounts ?? [], [query.data]);
   const roles = useMemo(() => (rolesQuery.data?.roles ?? []).filter((r) => !r.builtin), [rolesQuery.data]);
@@ -107,6 +111,7 @@ export function ServiceAccountsPage() {
               <TableHead className={headCell}>Name</TableHead>
               <TableHead className={headCell}>Roles</TableHead>
               <TableHead className={headCell}>Connected accounts</TableHead>
+              <TableHead className={headCell}>Runs for outsiders on</TableHead>
               <TableHead className={headCell}>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -129,6 +134,19 @@ export function ServiceAccountsPage() {
                     <span className="text-muted">Shown to admins</span>
                   )}
                 </TableCell>
+                <TableCell data-label="Runs for outsiders on" className="px-4 py-4 text-sm text-soft">
+                  {runsFor(a.login).length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {runsFor(a.login).map((p) => (
+                        <code key={p} className="rounded-sm bg-raised px-1.5 py-0.5 text-xs">
+                          {p}
+                        </code>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-muted">No playbook</span>
+                  )}
+                </TableCell>
                 <TableCell className="px-4 py-4 text-right">
                   {a.manageable ? (
                     <Button size="sm" variant="outline" onClick={() => setOpen(a.login)} aria-label={`Manage ${a.name}`}>
@@ -143,7 +161,8 @@ export function ServiceAccountsPage() {
       )}
 
       <p className="border-t border-border px-4 py-3 text-xs text-muted">
-        A service account cannot sign in. Every change to one is in the audit log.
+        A service account cannot sign in. A playbook runs as one for people outside Podium when its
+        "Who can run it" says so. Every run as one, and every change to one, is in the audit log.
       </p>
 
       {creating ? <CreateDialog onClose={() => setCreating(false)} onCreated={(login) => setOpen(login)} /> : null}

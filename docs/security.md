@@ -1293,6 +1293,13 @@ Everything below is a real hole, not a hypothetical:
   person asking. Deleting one deletes its roles and secrets at podium-server; the web removes
   its connections at the conductor first, and a delete through the API alone leaves those rows
   behind, inert, until an account of that name is made again.
+- **A playbook can run as a service account for somebody outside Podium** (0025, the
+  playbook's outsider rule). That person then spends the service account's credentials, never a
+  person's, and only on the playbooks an admin pointed at it. A restricted playbook can be opened
+  to them this way. That is the admin's explicit choice, and the service account's own roles are
+  not checked on top. Each run is audited as `identity.run_as`, naming the account and who asked
+  and where. Admission is unchanged: only those Settings → Identity already answers reach a
+  playbook at all.
 - **No egress policy for tasks.** Whether a task can reach the host's other networks is up to
   the host, untested, and probably yes.
 - **The local transport is plaintext**, secret values included.
