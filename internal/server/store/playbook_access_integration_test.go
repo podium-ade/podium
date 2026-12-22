@@ -137,6 +137,20 @@ func TestAPlaybooksOutsiderRuleSaysWhatSomebodyOutsidePodiumRunsAndAsWhom(t *tes
 	require.False(t, maya.MayUse("billing"))
 	require.Empty(t, maya.RunAs)
 
+	// Where no roles are enforced a restriction keeps a playbook from nobody, and the outsider
+	// rules still hold.
+	rules, err := s.OutsiderRulesScope(ctx)
+	require.NoError(t, err)
+	require.False(t, rules.All)
+	require.True(t, rules.MayUse("billing"))
+	require.Equal(t, bot.Login, rules.RunAs["billing"])
+	require.True(t, rules.MayUse("not-in-any-rule"))
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "never", OutsidersRefuse, "")
+	require.NoError(t, err)
+	rules, err = s.OutsiderRulesScope(ctx)
+	require.NoError(t, err)
+	require.False(t, rules.MayUse("never"))
+
 	// Changing who may run it keeps the outsider rule, and opening it does too.
 	saved, err := s.SetPlaybookAccess(ctx, "rosa@acme.com", PlaybookAccess{Playbook: "billing", Restricted: false})
 	require.NoError(t, err)

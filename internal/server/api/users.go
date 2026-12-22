@@ -298,16 +298,29 @@ func (s *UserService) GetPlaybookScope(
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the conductor asks what somebody may run"))
 	}
 	if !s.gate.rolesEnforced(ctx) {
+		if req.Msg.GetLogin() == "" {
+			// Nobody has a role here, but a Slack or Linear speaker is still outside Podium,
+			// and what an admin chose for them holds.
+			scope, err := s.store.OutsiderRulesScope(ctx)
+			if err != nil {
+				return nil, storeError(err)
+			}
+			return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: playbookScopeToProto(scope)}), nil
+		}
 		return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: &podiumv1.PlaybookScope{All: true}}), nil
 	}
 	scope, err := s.store.UserPlaybookScope(ctx, req.Msg.GetLogin())
 	if err != nil {
 		return nil, storeError(err)
 	}
-	return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: &podiumv1.PlaybookScope{
+	return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: playbookScopeToProto(scope)}), nil
+}
+
+func playbookScopeToProto(scope store.PlaybookScope) *podiumv1.PlaybookScope {
+	return &podiumv1.PlaybookScope{
 		All: scope.All, Restricted: scope.Restricted, Usable: scope.Usable, Editable: scope.Editable,
 		RunAs: scope.RunAs,
-	}}), nil
+	}
 }
 
 func playbookAccessToProto(a store.PlaybookAccess) *podiumv1.PlaybookAccess {

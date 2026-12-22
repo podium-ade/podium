@@ -285,6 +285,13 @@ func (s *Store) UserPlaybookScope(ctx context.Context, login string) (PlaybookSc
 	return scope, nil
 }
 
+// OutsiderRulesScope is what somebody outside Podium may run on a server that enforces no roles,
+// where restricting a playbook keeps it from nobody: every playbook, except where its outsider
+// rule says otherwise.
+func (s *Store) OutsiderRulesScope(ctx context.Context) (PlaybookScope, error) {
+	return s.outsiderScope(ctx, PlaybookScope{})
+}
+
 // outsiderScope is what somebody outside Podium may run, from the restricted playbooks: the
 // open ones, less those that refuse outsiders, plus those that let outsiders run them as Podium
 // or as a service account, restricted or not. A rule to run as a service account that no

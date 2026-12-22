@@ -46,7 +46,8 @@ func (g *PlaybookGate) enforced(ctx context.Context) (string, bool) {
 }
 
 // rolesEnforced reports whether roles, and so playbook restrictions, apply on this server.
-// GetPlaybookScope answers every playbook where they do not.
+// Where they do not, GetPlaybookScope answers every playbook, less what an outsider rule refuses
+// somebody outside Podium.
 func (g *PlaybookGate) rolesEnforced(ctx context.Context) bool {
 	if g == nil || g.store == nil || !g.googleEnabled {
 		return false
