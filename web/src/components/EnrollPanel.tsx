@@ -21,7 +21,7 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { useViewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 import { useBrand } from "../lib/brand";
 
 /** The TTLs an operator actually wants. A token is redeemed minutes after it is minted. */
@@ -80,7 +80,7 @@ export function EnrollPanel({ server = window.location.origin }: { server?: stri
     }
   }
 
-  if (!canManageInfra(viewer)) return null;
+  if (!can(viewer, "compute", "edit")) return null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

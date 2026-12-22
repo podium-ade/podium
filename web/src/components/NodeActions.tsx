@@ -27,7 +27,7 @@ import { NodeStatus } from "../gen/podium/v1/common_pb";
 import type { Node } from "../gen/podium/v1/admin_pb";
 import { admin, Code, connectCode, errorMessage } from "../lib/client";
 import { useViewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 import { useBrand } from "../lib/brand";
 
 type Action = "drain" | "undrain" | "delete" | "rekey";
@@ -165,7 +165,7 @@ export function NodeActions({ node }: { node: Node }) {
 
   const isDraining = node.draining || node.status === NodeStatus.DRAINING;
   const confirm = confirming ? confirmFor(confirming, node, brand) : undefined;
-  if (!canManageInfra(viewer)) return null;
+  if (!can(viewer, "compute", "edit")) return null;
 
   return (
     <>

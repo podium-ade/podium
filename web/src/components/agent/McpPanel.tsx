@@ -58,7 +58,7 @@ import { Tooltip } from "../ui/tooltip";
 import { ConductorDown } from "./ConductorDown";
 import { BrandTile } from "./BrandIcon";
 import { useViewer } from "../../lib/identity";
-import { canManageInfra } from "../../lib/rbac";
+import { can } from "../../lib/rbac";
 import { useBrand } from "../../lib/brand";
 
 /**
@@ -130,7 +130,7 @@ function definitionOf(server: McpServer, patch: { enabled?: boolean; fallback?: 
 
 export function McpPanel() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "mcp", "edit");
   const personal = viewer?.kind === IdentityKind.USER;
   const qc = useQueryClient();
   const toast = useToast();

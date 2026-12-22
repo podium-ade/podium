@@ -19,7 +19,7 @@ import { NodeStatus } from "../gen/podium/v1/common_pb";
 import { admin, errorMessage } from "../lib/client";
 import { absolute, humanBytes, nodeStateLabel, nodeStateTone, relative } from "../lib/format";
 import { useViewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 
 const POLL_MS = 5000;
 
@@ -80,7 +80,7 @@ export function NodeEditPage() {
 
 function NodeEditor({ node, listFailed }: { node: Node; listFailed: boolean }) {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "compute", "edit");
   const qc = useQueryClient();
   const toast = useToast();
   const connected = isConnected(node);

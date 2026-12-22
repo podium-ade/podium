@@ -33,7 +33,7 @@ import { Tooltip } from "../ui/tooltip";
 import { ConductorDown } from "./ConductorDown";
 import { MemoryModelSettings } from "./MemoryModelSettings";
 import { useViewer } from "../../lib/identity";
-import { canManageInfra } from "../../lib/rbac";
+import { can } from "../../lib/rbac";
 
 /** How long the search box waits before asking. */
 const DEBOUNCE_MS = 300;
@@ -79,7 +79,7 @@ async function readMemoryScreen(): Promise<MemoryScreen> {
  */
 export function MemoryPanel() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "memory", "edit");
   const toast = useToast();
   const qc = useQueryClient();
   const [typed, setTyped] = useState("");

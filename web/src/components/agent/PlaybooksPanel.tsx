@@ -24,7 +24,7 @@ import { PlaybookEditor, type PlaybookEditorProps } from "./PlaybookEditor";
 import { RowActions } from "./RowActions";
 import { ReloadProfileDirButton } from "./ReloadProfileDirButton";
 import { useViewer } from "../../lib/identity";
-import { canManageInfra } from "../../lib/rbac";
+import { can } from "../../lib/rbac";
 
 const HINT_CHARS = 160;
 const LIST = "/agent/playbooks";
@@ -46,7 +46,7 @@ function useProfile() {
  */
 export function PlaybooksPanel() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "playbooks", "edit");
   const navigate = useNavigate();
   const profile = useProfile();
   const [filter, setFilter] = useState("");
