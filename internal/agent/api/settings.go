@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/access"
 	"github.com/podium-ade/podium/internal/agent/profiles"
 	"github.com/podium-ade/podium/internal/agent/store"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
@@ -253,9 +254,9 @@ func providerOwner(ctx context.Context, global bool) (string, error) {
 		return "", nil
 	}
 	if global {
-		if !Infra(ctx) {
+		if !Can(ctx, access.Models, access.Edit) {
 			return "", connect.NewError(connect.CodePermissionDenied,
-				errors.New("only an admin or owner can set the global key; save your own key instead"))
+				errors.New("setting the global key needs edit access to models; save your own key instead"))
 		}
 		return "", nil
 	}

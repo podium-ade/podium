@@ -159,8 +159,12 @@ type WhoAmIResponse struct {
 	// never set. The UI shows deployment_name where it would say "Podium".
 	OrganizationName string `protobuf:"bytes,15,opt,name=organization_name,json=organizationName,proto3" json:"organization_name,omitempty"`
 	DeploymentName   string `protobuf:"bytes,16,opt,name=deployment_name,json=deploymentName,proto3" json:"deployment_name,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// permissions is what this caller may do, area to "none", "view" or "edit" (see
+	// UserService.ListRoles), when roles are enforced on them: a person on a claimed instance
+	// with Google sign-in. Empty otherwise, and the UI then gates nothing, as the server does.
+	Permissions   map[string]string `protobuf:"bytes,17,rep,name=permissions,proto3" json:"permissions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -305,6 +309,13 @@ func (x *WhoAmIResponse) GetDeploymentName() string {
 	return ""
 }
 
+func (x *WhoAmIResponse) GetPermissions() map[string]string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
 type ClaimRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// hosted_domain is the Workspace domain the caller is confirming. It must match the
@@ -408,7 +419,7 @@ var File_podium_v1_identity_proto protoreflect.FileDescriptor
 const file_podium_v1_identity_proto_rawDesc = "" +
 	"\n" +
 	"\x18podium/v1/identity.proto\x12\tpodium.v1\"\x0f\n" +
-	"\rWhoAmIRequest\"\xb7\x04\n" +
+	"\rWhoAmIRequest\"\xc5\x05\n" +
 	"\x0eWhoAmIResponse\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12+\n" +
@@ -427,7 +438,11 @@ const file_podium_v1_identity_proto_rawDesc = "" +
 	"\vpicture_url\x18\x0e \x01(\tR\n" +
 	"pictureUrl\x12+\n" +
 	"\x11organization_name\x18\x0f \x01(\tR\x10organizationName\x12'\n" +
-	"\x0fdeployment_name\x18\x10 \x01(\tR\x0edeploymentName\"3\n" +
+	"\x0fdeployment_name\x18\x10 \x01(\tR\x0edeploymentName\x12L\n" +
+	"\vpermissions\x18\x11 \x03(\v2*.podium.v1.WhoAmIResponse.PermissionsEntryR\vpermissions\x1a>\n" +
+	"\x10PermissionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"3\n" +
 	"\fClaimRequest\x12#\n" +
 	"\rhosted_domain\x18\x01 \x01(\tR\fhostedDomain\"S\n" +
 	"\rClaimResponse\x12#\n" +
@@ -459,25 +474,27 @@ func file_podium_v1_identity_proto_rawDescGZIP() []byte {
 }
 
 var file_podium_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_podium_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_podium_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_podium_v1_identity_proto_goTypes = []any{
 	(IdentityKind)(0),      // 0: podium.v1.IdentityKind
 	(*WhoAmIRequest)(nil),  // 1: podium.v1.WhoAmIRequest
 	(*WhoAmIResponse)(nil), // 2: podium.v1.WhoAmIResponse
 	(*ClaimRequest)(nil),   // 3: podium.v1.ClaimRequest
 	(*ClaimResponse)(nil),  // 4: podium.v1.ClaimResponse
+	nil,                    // 5: podium.v1.WhoAmIResponse.PermissionsEntry
 }
 var file_podium_v1_identity_proto_depIdxs = []int32{
 	0, // 0: podium.v1.WhoAmIResponse.kind:type_name -> podium.v1.IdentityKind
-	1, // 1: podium.v1.IdentityService.WhoAmI:input_type -> podium.v1.WhoAmIRequest
-	3, // 2: podium.v1.IdentityService.Claim:input_type -> podium.v1.ClaimRequest
-	2, // 3: podium.v1.IdentityService.WhoAmI:output_type -> podium.v1.WhoAmIResponse
-	4, // 4: podium.v1.IdentityService.Claim:output_type -> podium.v1.ClaimResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	5, // 1: podium.v1.WhoAmIResponse.permissions:type_name -> podium.v1.WhoAmIResponse.PermissionsEntry
+	1, // 2: podium.v1.IdentityService.WhoAmI:input_type -> podium.v1.WhoAmIRequest
+	3, // 3: podium.v1.IdentityService.Claim:input_type -> podium.v1.ClaimRequest
+	2, // 4: podium.v1.IdentityService.WhoAmI:output_type -> podium.v1.WhoAmIResponse
+	4, // 5: podium.v1.IdentityService.Claim:output_type -> podium.v1.ClaimResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_podium_v1_identity_proto_init() }
@@ -491,7 +508,7 @@ func file_podium_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_podium_v1_identity_proto_rawDesc), len(file_podium_v1_identity_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

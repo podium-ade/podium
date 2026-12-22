@@ -102,6 +102,17 @@ type Registry struct {
 	UpdatedAt  time.Time
 }
 
+type Role struct {
+	ID          string
+	Name        string
+	Description string
+	Permissions []byte
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedBy   string
+	UpdatedAt   time.Time
+}
+
 type SandboxProvider struct {
 	Name          string
 	Settings      []byte
@@ -237,6 +248,13 @@ type User struct {
 	HostedDomain *string
 	PictureUrl   *string
 	LastSeenAt   time.Time
+}
+
+type UserRole struct {
+	Login     string
+	RoleID    string
+	GrantedBy string
+	GrantedAt time.Time
 }
 
 type WorkspaceBasesRetired struct {

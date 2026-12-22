@@ -186,9 +186,16 @@ transport the server records who visited in a `users` table and then lets them d
 When `PODIUM_GOOGLE_OAUTH_CLIENT_ID` is set, a human is a Google Workspace session (or a
 tailnet login). An unclaimed instance only lets those humans call WhoAmI and Claim. Claiming
 binds the instance to that Workspace domain; later Google sign-ins from another domain are
-refused. After a claim, member, admin, and owner are enforced on KindUser. Members submit
-tasks and chat. Admins operate nodes, secrets, registries, and the agent. Only an owner changes
-a role. The local token and every node identity
+refused. After a claim, roles are enforced on KindUser. Every Connect procedure names what it
+needs (`internal/server/auth/rbac.go`): a permission — an area such as tasks, compute or
+secrets at view or edit (`internal/access`) — a built-in admin or owner, or only that the caller
+signed in, for what is their own (their secrets, model keys, MCP servers). Owner and admin hold
+every permission. Member holds what the organization sets for it, by default what a member
+could always do: submit tasks, chat, keep routines, read the rest. A custom role adds to that;
+a person's permissions are the highest level any of their roles gives, so a role can only ever
+add. Only an owner changes a role or who holds it, and no role can grant that. The server
+forwards the caller's permissions to the conductor in `X-Podium-Permissions`, which it trusts
+for the same reason it trusts `X-Podium-Login`. The local token and every node identity
 bypass this entirely — they have to, because workers authenticate with the token, not Google.
 SAML is not implemented.
 
@@ -1258,8 +1265,9 @@ See [`SECURITY.md`](../SECURITY.md) at the repository root. Do not open a public
 
 Everything below is a real hole, not a hypothetical:
 
-- **RBAC is KindUser after a Workspace claim, not a wall around the API.** Member / admin /
-  owner is enforced on the web UI and Connect procedures. The local token and every node still
+- **RBAC is KindUser after a Workspace claim, not a wall around the API.** Roles are enforced
+  on the web UI and Connect procedures. Areas gate parts of the product, not data: a person
+  who may view tasks sees every task, whichever playbook ran it. The local token and every node still
   do everything, including running code as root on every worker. Members can still CreateTask,
   and a task may name only that member's own personal secrets. A global name is refused unless
   the conductor attaches it. Slack mentions and Linear delegations and mentions are not roles.

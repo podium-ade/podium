@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/access"
 	"github.com/podium-ade/podium/internal/agent/chat"
 	"github.com/podium-ade/podium/internal/agent/config"
 	"github.com/podium-ade/podium/internal/agent/memory"
@@ -38,9 +39,12 @@ const LoginHeader = "X-Podium-Login"
 const (
 	ScopeHeader = "X-Podium-Scope"
 	ScopeAll    = "all"
-	// InfraHeader is set by podium-server when the caller may edit the Slack bot's MCP
-	// list: the dev token, or a signed-in admin or owner. A member does not get it.
+	// InfraHeader is set by podium-server for the dev token and for a built-in admin or
+	// owner: somebody who sees everybody's routines and issues. A custom role never sets it.
 	InfraHeader = "X-Podium-Infra"
+	// PermissionsHeader is what the caller's roles allow, as access.Permissions.Header writes
+	// it. podium-server's proxy sets it and strips a client-supplied copy.
+	PermissionsHeader = "X-Podium-Permissions"
 )
 
 type loginKey struct{}
@@ -48,6 +52,8 @@ type loginKey struct{}
 type scopeKey struct{}
 
 type infraKey struct{}
+
+type permissionsKey struct{}
 
 // RequireBearer refuses everything that does not present the conductor's token, and puts
 // the proxied login in the request context. The comparison is constant time: the token is
@@ -72,6 +78,9 @@ func RequireBearer(token string, next http.Handler) http.Handler {
 		if strings.TrimSpace(r.Header.Get(InfraHeader)) == "1" {
 			ctx = context.WithValue(ctx, infraKey{}, true)
 		}
+		if h := strings.TrimSpace(r.Header.Get(PermissionsHeader)); h != "" {
+			ctx = context.WithValue(ctx, permissionsKey{}, access.ParseHeader(h))
+		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -83,11 +92,21 @@ func SeesAll(ctx context.Context) bool {
 	return v == ScopeAll
 }
 
-// Infra reports whether this caller may edit the Slack bot's MCP list. The proxy sets the
-// header for the dev token and for an admin or owner. A member's request does not.
+// Infra reports whether this caller is the dev token or a built-in admin or owner, who see
+// everybody's routines and issues. Changing an organization-wide setting asks Can instead.
 func Infra(ctx context.Context) bool {
 	v, _ := ctx.Value(infraKey{}).(bool)
 	return v || SeesAll(ctx)
+}
+
+// Can reports whether this caller's roles give area at least need. The dev token and a
+// built-in admin or owner can do everything; anybody else can do what the proxy said.
+func Can(ctx context.Context, area access.Area, need access.Level) bool {
+	if Infra(ctx) {
+		return true
+	}
+	p, _ := ctx.Value(permissionsKey{}).(access.Permissions)
+	return p.Allows(area, need)
 }
 
 // Login is the operator the server says is calling, or "unknown" when a handler was

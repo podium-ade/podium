@@ -38,6 +38,8 @@ var expectedTables = []string{
 	"task_log_index",
 	// organization arrives with 0021_organization.sql.
 	"organization",
+	// roles and user_roles arrive with 0022_custom_roles.sql.
+	"roles", "user_roles",
 }
 
 // migrationFiles is every migration this build carries, in the order Migrate applies them.
@@ -57,6 +59,7 @@ var migrationFiles = []string{
 	"0019_snapshot_deltas.sql",
 	"0020_sandbox_snapshots.sql",
 	"0021_organization.sql",
+	"0022_custom_roles.sql",
 }
 
 func tableExists(t *testing.T, s *Store, name string) bool {
