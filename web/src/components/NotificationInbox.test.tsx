@@ -102,6 +102,30 @@ describe("NotificationInbox, a question", () => {
     expect(screen.getByText("Which region is slow?")).toBeInTheDocument();
   });
 
+  it("opens a reminder's conversation and dismisses its row", async () => {
+    mount([
+      question({
+        reply: undefined, key: "inbox:21", id: "inbox:21:1", title: "Reminder · “Release”", body: "check CI",
+        href: "/agent/chat/chat_r", action: "Open conversation", dismissId: "21",
+      }),
+    ]);
+    expect(screen.getByRole("link", { name: "Open conversation" })).toHaveAttribute("href", "/agent/chat/chat_r");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(markNotificationsRead).toHaveBeenCalledWith({ ids: [21n] }));
+  });
+
+  it("dismisses a reminder with no conversation, which has nothing to open", async () => {
+    mount([
+      question({
+        reply: undefined, key: "inbox:22", id: "inbox:22:1", title: "Reminder", body: "renew the domain",
+        href: "", action: "", dismissId: "22",
+      }),
+    ]);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(markNotificationsRead).toHaveBeenCalledWith({ ids: [22n] }));
+  });
+
   it("keeps an ordinary notice's single action", () => {
     mount([question({ reply: undefined, action: "Open", key: "inbox:3", id: "inbox:3:1" })]);
     expect(screen.queryByTestId("question-reply")).not.toBeInTheDocument();

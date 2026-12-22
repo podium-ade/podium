@@ -12,6 +12,7 @@ import {
   mergeNotifications,
   notificationServerSnapshot,
   notificationSnapshot,
+  onScreen,
   readNotifications,
   sameNotifications,
   subscribeNotifications,
@@ -80,13 +81,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         if (toasted.current?.has(n.id)) return;
         toasted.current?.add(n.id);
         // A question about the chat on screen is in front of them already.
-        if (n.chatId === open) return;
+        if (onScreen(n, open)) return;
         const draft = drafts.find((d) => d.key === `inbox:${n.id}`);
         if (draft) toast(draft.title, "ok");
       });
     }
     // A question is not closed by being looked at: only an answer, from anywhere, closes it.
-    const seen = rows.filter((n) => n.chatId === open && n.kind !== "question").map((n) => n.id);
+    const seen = rows.filter((n) => onScreen(n, open) && n.kind !== "question").map((n) => n.id);
     if (seen.length === 0 || marking.current) return;
     marking.current = true;
     void agent

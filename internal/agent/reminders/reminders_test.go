@@ -1,0 +1,356 @@
+package reminders
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/podium-ade/podium/internal/agent/store"
+)
+
+// fakeStore is the scheduler's database in memory, claiming and settling the way the real one
+// does.
+type fakeStore struct {
+	mu        sync.Mutex
+	reminders map[string]store.Reminder
+	claimed   map[string]time.Time // id → claimed until
+	inbox     map[string]int       // reminder id → items, at most one as the unique index keeps it
+	chats     map[string]store.Chat
+	sessions  map[string]string // source key → session id
+	busy      map[string]bool   // session id
+	failNext  error
+}
+
+func newFakeStore() *fakeStore {
+	return &fakeStore{
+		reminders: map[string]store.Reminder{}, claimed: map[string]time.Time{}, inbox: map[string]int{},
+		chats: map[string]store.Chat{}, sessions: map[string]string{}, busy: map[string]bool{},
+	}
+}
+
+func (f *fakeStore) add(r store.Reminder) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Status == "" {
+		r.Status = store.ReminderPending
+	}
+	if r.Timezone == "" {
+		r.Timezone = "UTC"
+	}
+	f.reminders[r.ID] = r
+}
+
+func (f *fakeStore) get(id string) store.Reminder {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reminders[id]
+}
+
+func (f *fakeStore) ClaimDueReminders(_ context.Context, now time.Time, lease time.Duration, _ int) ([]store.Reminder, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []store.Reminder
+	for id, r := range f.reminders {
+		if r.Status != store.ReminderPending || r.DueAt.After(now) {
+			continue
+		}
+		if until, ok := f.claimed[id]; ok && !until.Before(now) {
+			continue
+		}
+		f.claimed[id] = now.Add(lease)
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func (f *fakeStore) FinishReminder(_ context.Context, id, status, failure string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.reminders[id]
+	if r.Status != store.ReminderPending {
+		return nil
+	}
+	r.Status, r.Failure = status, failure
+	f.reminders[id] = r
+	delete(f.claimed, id)
+	return nil
+}
+
+func (f *fakeStore) ReleaseReminder(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.claimed, id)
+	return nil
+}
+
+func (f *fakeStore) NotifyReminder(_ context.Context, r store.Reminder) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.failNext; err != nil {
+		f.failNext = nil
+		return false, err
+	}
+	if f.inbox[r.ID] > 0 {
+		return false, nil
+	}
+	f.inbox[r.ID] = 1
+	return true, nil
+}
+
+func (f *fakeStore) GetChat(_ context.Context, id string) (store.Chat, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.chats[id]
+	if !ok {
+		return store.Chat{}, store.ErrNotFound
+	}
+	return c, nil
+}
+
+func (f *fakeStore) GetSessionByKey(_ context.Context, key string) (store.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id, ok := f.sessions[key]
+	if !ok {
+		return store.Session{}, store.ErrNotFound
+	}
+	return store.Session{ID: id, SourceKey: key}, nil
+}
+
+func (f *fakeStore) SessionBusy(_ context.Context, id string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.busy[id], nil
+}
+
+func (f *fakeStore) setBusy(session string, busy bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.busy[session] = busy
+}
+
+type said struct{ kind, ref, text string }
+
+type fakePoster struct {
+	mu   sync.Mutex
+	said []said
+	err  error
+}
+
+func (p *fakePoster) PostReminder(_ context.Context, kind, ref, text string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.err != nil {
+		return p.err
+	}
+	p.said = append(p.said, said{kind, ref, text})
+	return nil
+}
+
+type fakeSlack struct {
+	mu   sync.Mutex
+	sent []string // login|body
+	err  error
+}
+
+func (*fakeSlack) Name() string { return "slack" }
+
+func (s *fakeSlack) Notify(_ context.Context, login, _, body string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	s.sent = append(s.sent, login+"|"+body)
+	return nil
+}
+
+type rig struct {
+	store  *fakeStore
+	poster *fakePoster
+	slack  *fakeSlack
+	sched  *Scheduler
+	now    time.Time
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	r := &rig{
+		store: newFakeStore(), poster: &fakePoster{}, slack: &fakeSlack{},
+		now: time.Date(2026, 12, 21, 14, 0, 0, 0, time.UTC),
+	}
+	var err error
+	r.sched, err = New(Options{
+		Store: r.store, Poster: r.poster, Slack: r.slack, PublicURL: "https://podium.example/",
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return r.now },
+	})
+	require.NoError(t, err)
+	return r
+}
+
+func (r *rig) tick() { r.sched.Tick(context.Background()) }
+
+// inChat is a reminder set in a web chat.
+func (r *rig) inChat(id string, due time.Time) store.Reminder {
+	chatID := "chat_" + id
+	r.store.mu.Lock()
+	r.store.chats[chatID] = store.Chat{ID: chatID, SourceKey: store.ChatSourceKey(chatID)}
+	r.store.sessions[store.ChatSourceKey(chatID)] = "sess_" + id
+	r.store.mu.Unlock()
+	rem := store.Reminder{
+		ID: id, OwnerLogin: "ana@acme.com", Note: "check #42's CI", Mode: store.ReminderNudge, DueAt: due,
+		ChatID: chatID, SourceKind: "chat", Ref: chatID,
+	}
+	r.store.add(rem)
+	return rem
+}
+
+func TestAReminderFiresOnceIntoItsConversationAndTheInbox(t *testing.T) {
+	r := newRig(t)
+	r.inChat("rmd_1", r.now.Add(time.Minute))
+
+	r.tick()
+	assert.Empty(t, r.poster.said, "not due yet")
+
+	r.now = r.now.Add(time.Minute)
+	r.tick()
+	require.Len(t, r.poster.said, 1)
+	assert.Equal(t, said{"chat", "chat_rmd_1", "⏰ Reminder: check #42's CI"}, r.poster.said[0])
+	assert.Equal(t, 1, r.store.inbox["rmd_1"])
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_1").Status)
+	assert.Empty(t, r.slack.sent, "a reminder in a conversation sends no direct message unless asked")
+
+	r.now = r.now.Add(time.Hour)
+	r.tick()
+	assert.Len(t, r.poster.said, 1, "fired once")
+}
+
+func TestABusyConversationKeepsTheReminderUntilItIsFree(t *testing.T) {
+	r := newRig(t)
+	r.inChat("rmd_1", r.now)
+	r.store.setBusy("sess_rmd_1", true)
+
+	r.tick()
+	assert.Empty(t, r.poster.said, "never said over a turn")
+	assert.Equal(t, 1, r.store.inbox["rmd_1"], "in the inbox at its time all the same")
+	assert.Equal(t, store.ReminderPending, r.store.get("rmd_1").Status)
+
+	r.now = r.now.Add(10 * time.Minute)
+	r.tick()
+	assert.Empty(t, r.poster.said)
+
+	r.store.setBusy("sess_rmd_1", false)
+	r.tick()
+	require.Len(t, r.poster.said, 1)
+	assert.Contains(t, r.poster.said[0].text, "(This was for Mon 21 Dec 14:00 UTC, 10 minutes ago.)")
+	assert.Equal(t, 1, r.store.inbox["rmd_1"], "one inbox item however often it was tried")
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_1").Status)
+}
+
+func TestAConversationBusyForADayIsGivenUpOn(t *testing.T) {
+	r := newRig(t)
+	r.inChat("rmd_1", r.now)
+	r.store.setBusy("sess_rmd_1", true)
+	r.tick()
+
+	r.now = r.now.Add(MaxWait)
+	r.tick()
+	got := r.store.get("rmd_1")
+	assert.Equal(t, store.ReminderFailed, got.Status)
+	assert.Equal(t, "its conversation was busy for a day", got.Failure)
+	assert.Empty(t, r.poster.said)
+	assert.Equal(t, 1, r.store.inbox["rmd_1"])
+}
+
+func TestASourceThatIsNotConnectedIsTriedAgain(t *testing.T) {
+	r := newRig(t)
+	r.inChat("rmd_1", r.now)
+	r.poster.err = errors.New("slack is not connected")
+	r.tick()
+	assert.Equal(t, store.ReminderPending, r.store.get("rmd_1").Status)
+
+	r.poster.err = nil
+	r.tick()
+	assert.Len(t, r.poster.said, 1)
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_1").Status)
+}
+
+func TestAReminderWhoseConversationWentIsGivenUp(t *testing.T) {
+	r := newRig(t)
+	r.inChat("rmd_1", r.now)
+	deleted := r.now
+	r.store.mu.Lock()
+	c := r.store.chats["chat_rmd_1"]
+	c.DeletedAt = &deleted
+	r.store.chats["chat_rmd_1"] = c
+	r.store.mu.Unlock()
+
+	r.tick()
+	assert.Equal(t, store.ReminderFailed, r.store.get("rmd_1").Status)
+	assert.Empty(t, r.poster.said)
+}
+
+func TestAReminderFromThePageGoesToTheInboxAndToSlackWhenAsked(t *testing.T) {
+	r := newRig(t)
+	r.store.add(store.Reminder{ID: "rmd_dm", OwnerLogin: "ana@acme.com", Note: "renew the domain", DueAt: r.now, SlackDM: true})
+	r.store.add(store.Reminder{ID: "rmd_quiet", OwnerLogin: "ana@acme.com", Note: "water the plants", DueAt: r.now})
+
+	r.tick()
+	assert.Empty(t, r.poster.said)
+	assert.Equal(t, 1, r.store.inbox["rmd_dm"])
+	assert.Equal(t, 1, r.store.inbox["rmd_quiet"])
+	assert.Equal(t, []string{"ana@acme.com|renew the domain\n\nhttps://podium.example/notifications"}, r.slack.sent)
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_dm").Status)
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_quiet").Status)
+}
+
+func TestASlackMessageThatFailsLeavesTheReminderInTheInbox(t *testing.T) {
+	r := newRig(t)
+	r.slack.err = errors.New("slack is not connected")
+	r.store.add(store.Reminder{ID: "rmd_dm", OwnerLogin: "ana@acme.com", Note: "x", DueAt: r.now, SlackDM: true})
+	r.tick()
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_dm").Status)
+	assert.Equal(t, 1, r.store.inbox["rmd_dm"])
+}
+
+func TestASlackMessageGoesOnceThoughTheConversationMadeItWait(t *testing.T) {
+	r := newRig(t)
+	rem := r.inChat("rmd_1", r.now)
+	rem.SlackDM = true
+	r.store.add(rem)
+	r.store.setBusy("sess_rmd_1", true)
+	r.tick()
+	r.tick()
+	r.store.setBusy("sess_rmd_1", false)
+	r.tick()
+	assert.Len(t, r.slack.sent, 1)
+	assert.Equal(t, "ana@acme.com|check #42's CI\n\nhttps://podium.example/agent/chat/chat_rmd_1", r.slack.sent[0])
+}
+
+func TestAnInboxThatCannotBeWrittenIsTriedAgain(t *testing.T) {
+	r := newRig(t)
+	r.inChat("rmd_1", r.now)
+	r.store.failNext = errors.New("connection reset")
+	r.tick()
+	assert.Empty(t, r.poster.said)
+	assert.Equal(t, store.ReminderPending, r.store.get("rmd_1").Status)
+	r.tick()
+	assert.Len(t, r.poster.said, 1)
+}
+
+func TestTextSaysHowLateALateReminderIs(t *testing.T) {
+	due := time.Date(2026, 12, 21, 14, 0, 0, 0, time.UTC)
+	r := store.Reminder{Note: "standup", DueAt: due, Timezone: "America/Toronto"}
+	assert.Equal(t, "⏰ Reminder: standup", Text(r, due.Add(4*time.Minute)))
+	assert.Equal(t, "⏰ Reminder: standup\n\n(This was for Mon 21 Dec 09:00 EST, 1 hour ago.)", Text(r, due.Add(90*time.Minute)))
+	assert.Contains(t, Text(r, due.Add(72*time.Hour)), "3 days ago")
+	r.Timezone = "not/a zone"
+	assert.Contains(t, Text(r, due.Add(time.Hour)), "14:00 UTC")
+}
