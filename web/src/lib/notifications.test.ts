@@ -9,6 +9,7 @@ import {
   alertsFromProviders,
   chatSeenBaseline,
   mergeNotifications,
+  onScreen,
   type AppNotification,
 } from "./notifications";
 
@@ -178,6 +179,33 @@ describe("alertsFromInbox", () => {
       action: "Open conversation",
       reply: { chatId: "chat_t", notificationId: "12" },
     });
+  });
+
+  it("says a reminder that came due, opens its conversation, and is dismissed from the inbox", () => {
+    const row = create(NotificationSchema, {
+      id: 21n, kind: "reminder", chatId: "chat_r", chatTitle: "Release", detail: "check #42's CI", reminderId: "rmd_1",
+    });
+    expect(alertsFromInbox([row], "")[0]).toMatchObject({
+      key: "inbox:21",
+      level: "alert",
+      title: "Reminder · “Release”",
+      body: "check #42's CI",
+      href: "/agent/chat/chat_r",
+      action: "Open conversation",
+      dismissId: "21",
+    });
+    // Said in the conversation on screen: it is in front of them already.
+    expect(alertsFromInbox([row], "chat_r")).toEqual([]);
+  });
+
+  it("keeps a reminder with no conversation whatever page is open", () => {
+    const row = create(NotificationSchema, { id: 22n, kind: "reminder", chatId: "", detail: "renew the domain" });
+    for (const open of ["", "chat_x"]) {
+      const [draft] = alertsFromInbox([row], open);
+      expect(draft).toMatchObject({ title: "Reminder", body: "renew the domain", href: "", action: "", dismissId: "22" });
+    }
+    expect(onScreen(row, "")).toBe(false);
+    expect(alertsFromInbox([{ ...row, read: true }], "")).toEqual([]);
   });
 
   it("keeps an unanswered question while its conversation is open, and drops an answered one", () => {

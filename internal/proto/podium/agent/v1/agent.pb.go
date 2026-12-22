@@ -12838,10 +12838,12 @@ func (*MarkChatReadResponse) Descriptor() ([]byte, []int) {
 type Notification struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// kind is "share", "mention", "routine" (a routine of yours was paused) or "question" (the
+	// kind is "share", "mention", "routine" (a routine of yours was paused), "question" (the
 	// assistant asked you something in a Linear ticket's conversation; it stays unread until the
-	// conversation hears from somebody, and is answered by sending to chat_id).
-	Kind      string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// conversation hears from somebody, and is answered by sending to chat_id) or "reminder" (a
+	// reminder of yours came due; detail is its note).
+	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// chat_id is empty only on a reminder set on the Reminders page, which has no conversation.
 	ChatId    string `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
 	ChatTitle string `protobuf:"bytes,4,opt,name=chat_title,json=chatTitle,proto3" json:"chat_title,omitempty"`
 	// seq is the message a mention is in. 0 for a share.
@@ -12850,15 +12852,17 @@ type Notification struct {
 	Actor     string                 `protobuf:"bytes,6,opt,name=actor,proto3" json:"actor,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Read      bool                   `protobuf:"varint,8,opt,name=read,proto3" json:"read,omitempty"`
-	// detail is what a routine notice says happened ("5 runs failed within an hour"), or a
-	// question's text.
+	// detail is what a routine notice says happened ("5 runs failed within an hour"), a
+	// question's text, or a reminder's note.
 	Detail string `protobuf:"bytes,9,opt,name=detail,proto3" json:"detail,omitempty"`
 	// linear_identifier and linear_title are the ticket a Linear conversation is about ("ENG-12",
 	// its title), as the webhooks described it; empty for any other chat.
 	LinearIdentifier string `protobuf:"bytes,10,opt,name=linear_identifier,json=linearIdentifier,proto3" json:"linear_identifier,omitempty"`
 	LinearTitle      string `protobuf:"bytes,11,opt,name=linear_title,json=linearTitle,proto3" json:"linear_title,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// reminder_id is the reminder a "reminder" notification is of; empty for every other kind.
+	ReminderId    string `protobuf:"bytes,12,opt,name=reminder_id,json=reminderId,proto3" json:"reminder_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Notification) Reset() {
@@ -12964,6 +12968,13 @@ func (x *Notification) GetLinearIdentifier() string {
 func (x *Notification) GetLinearTitle() string {
 	if x != nil {
 		return x.LinearTitle
+	}
+	return ""
+}
+
+func (x *Notification) GetReminderId() string {
+	if x != nil {
+		return x.ReminderId
 	}
 	return ""
 }
@@ -19693,7 +19704,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x13MarkChatReadRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\"\x16\n" +
-	"\x14MarkChatReadResponse\"\xc9\x02\n" +
+	"\x14MarkChatReadResponse\"\xea\x02\n" +
 	"\fNotification\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x17\n" +
@@ -19708,7 +19719,9 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x06detail\x18\t \x01(\tR\x06detail\x12+\n" +
 	"\x11linear_identifier\x18\n" +
 	" \x01(\tR\x10linearIdentifier\x12!\n" +
-	"\flinear_title\x18\v \x01(\tR\vlinearTitle\"Q\n" +
+	"\flinear_title\x18\v \x01(\tR\vlinearTitle\x12\x1f\n" +
+	"\vreminder_id\x18\f \x01(\tR\n" +
+	"reminderId\"Q\n" +
 	"\x18ListNotificationsRequest\x12\x1f\n" +
 	"\vunread_only\x18\x01 \x01(\bR\n" +
 	"unreadOnly\x12\x14\n" +

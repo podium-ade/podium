@@ -79,25 +79,32 @@ on conflict (chat_id, login) do update
 
 -- name: NotifyShare :exec
 insert into notifications (login, kind, chat_id, actor)
-values (@login, 'share', @chat_id, @actor)
+values (@login, 'share', @chat_id::text, @actor)
 on conflict (login, chat_id) where kind = 'share' do nothing;
 
 -- NotifyRoutine tells a routine's owner that Podium or an admin paused it, and why.
 -- name: NotifyRoutine :exec
 insert into notifications (login, kind, chat_id, actor, detail)
-values (@login, 'routine', @chat_id, @actor, @detail);
+values (@login, 'routine', @chat_id::text, @actor, @detail);
 
 -- NotifyQuestion puts a question the assistant asked in a Linear ticket's conversation in the
 -- inbox of the person it is asked of (0051). While one is open in that conversation for them, a
 -- new question replaces its text and seq: one item per person and conversation, never two.
 -- name: NotifyQuestion :exec
 insert into notifications (login, kind, chat_id, seq, actor, detail)
-values (@login, 'question', @chat_id, @seq, @actor, @detail)
+values (@login, 'question', @chat_id::text, @seq, @actor, @detail)
 on conflict (chat_id, login) where kind = 'question' and read_at is null do update
   set detail = excluded.detail, seq = excluded.seq, actor = excluded.actor;
 
 -- ResolveQuestions closes every open question in a conversation: it heard from somebody, in
 -- Linear, in the chat or from the inbox. It returns how many it closed.
+-- NotifyReminder puts a reminder that came due in its owner's inbox, once: a delivery made
+-- again after a conductor died is not a second item. It reports whether it put one there.
+-- name: NotifyReminder :execrows
+insert into notifications (login, kind, chat_id, reminder_id, detail)
+values (@login, 'reminder', sqlc.narg(chat_id), @reminder_id::text, @detail)
+on conflict (reminder_id) where kind = 'reminder' do nothing;
+
 -- name: ResolveQuestions :execrows
 update notifications set read_at = now()
  where kind = 'question' and read_at is null
@@ -106,18 +113,21 @@ update notifications set read_at = now()
 -- ListNotifications is a person's inbox, newest first, with the chat's title for the toast and,
 -- for a Linear ticket's conversation, the ticket's identifier and title.
 -- A notification for a chat they can no longer open is left out rather than deleted: access
--- can come back, and the row is harmless.
+-- can come back, and the row is harmless. A reminder set on the Reminders page has no chat
+-- (0060), and is always its owner's.
 -- name: ListNotifications :many
-select n.id, n.login, n.kind, n.chat_id, n.seq, n.actor, n.created_at, n.read_at,
-       n.detail, c.title as chat_title,
+select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n.actor,
+       n.created_at, n.read_at, n.detail,
+       coalesce(c.title, '')::text as chat_title,
+       coalesce(n.reminder_id, '')::text as reminder_id,
        coalesce(li.identifier, '')::text as linear_identifier,
        coalesce(li.title, '')::text as linear_title
   from notifications n
-  join chats c on c.id = n.chat_id
+  left join chats c on c.id = n.chat_id
   left join linear_issues li on li.source_key = c.source_key
  where n.login = @login
    and (not @unread_only::bool or n.read_at is null)
-   and chat_role(c.id, @login::text) <> ''
+   and (n.chat_id is null or chat_role(c.id, @login::text) <> '')
  order by n.id desc
  limit @page_limit::int;
 

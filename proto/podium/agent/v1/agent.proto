@@ -2213,10 +2213,12 @@ message MarkChatReadResponse {}
 // Notification is one entry in the caller's inbox.
 message Notification {
   int64 id = 1;
-  // kind is "share", "mention", "routine" (a routine of yours was paused) or "question" (the
+  // kind is "share", "mention", "routine" (a routine of yours was paused), "question" (the
   // assistant asked you something in a Linear ticket's conversation; it stays unread until the
-  // conversation hears from somebody, and is answered by sending to chat_id).
+  // conversation hears from somebody, and is answered by sending to chat_id) or "reminder" (a
+  // reminder of yours came due; detail is its note).
   string kind = 2;
+  // chat_id is empty only on a reminder set on the Reminders page, which has no conversation.
   string chat_id = 3;
   string chat_title = 4;
   // seq is the message a mention is in. 0 for a share.
@@ -2225,13 +2227,15 @@ message Notification {
   string actor = 6;
   google.protobuf.Timestamp created_at = 7;
   bool read = 8;
-  // detail is what a routine notice says happened ("5 runs failed within an hour"), or a
-  // question's text.
+  // detail is what a routine notice says happened ("5 runs failed within an hour"), a
+  // question's text, or a reminder's note.
   string detail = 9;
   // linear_identifier and linear_title are the ticket a Linear conversation is about ("ENG-12",
   // its title), as the webhooks described it; empty for any other chat.
   string linear_identifier = 10;
   string linear_title = 11;
+  // reminder_id is the reminder a "reminder" notification is of; empty for every other kind.
+  string reminder_id = 12;
 }
 
 message ListNotificationsRequest {

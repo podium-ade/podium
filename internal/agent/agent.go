@@ -37,6 +37,7 @@ import (
 	"github.com/podium-ade/podium/internal/agent/notify"
 	"github.com/podium-ade/podium/internal/agent/podium"
 	"github.com/podium-ade/podium/internal/agent/profiles"
+	"github.com/podium-ade/podium/internal/agent/reminders"
 	"github.com/podium-ade/podium/internal/agent/routines"
 	agentslack "github.com/podium-ade/podium/internal/agent/slack"
 	"github.com/podium-ade/podium/internal/agent/store"
@@ -79,10 +80,13 @@ type Agent struct {
 	// routines fires routines on a schedule (internal/agent/routines). Nil when this conductor
 	// has no host runtime: a routine's run is a conversation, which only a host turn answers.
 	routines *routines.Scheduler
-	chat     *chat.Source
-	dev      *api.DevSource
-	memory   memory.Client
-	http     *http.Server
+	// reminders delivers reminders that have come due (internal/agent/reminders). A nudge
+	// needs no host runtime, so every conductor has one; only the leader runs it.
+	reminders *reminders.Scheduler
+	chat      *chat.Source
+	dev       *api.DevSource
+	memory    memory.Client
+	http      *http.Server
 	// surface is the optional second listener that serves the turn surface and nothing
 	// else (PODIUM_AGENT_SURFACE_LISTEN). Nil when none is configured.
 	surface *http.Server
@@ -532,6 +536,21 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 		// Only where routines run may an assistant set one up for the person it talks to.
 		a.conductor.SetRoutineCreator(a.svc)
 	}
+	// Reminders are said in the conversation they were set in, through the conductor, and
+	// sent on Slack to whoever asked for that.
+	a.reminders, err = reminders.New(reminders.Options{
+		Store: st, Poster: a.conductor, PublicURL: cfg.PublicURL, Logger: logger,
+		Slack: notify.Slack{Current: func() *agentslack.Source {
+			if a.live == nil {
+				return nil
+			}
+			return a.live.slackSource()
+		}},
+	})
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
 	// The turn surface. It is the conductor itself, and it is always mounted: a turn on the
 	// host delegates through here, and a playbook's task anywhere redeems its git capability
 	// here. Every call is authenticated by a live turn's own token or a signed capability, so
@@ -849,6 +868,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		// the run rows' unique key would turn the second into nothing but noise.
 		go func() { _ = a.conductor.WhileLeader(runCtx, "source:routines", a.routines.Run) }()
 	}
+	// One conductor delivers reminders, as one fires routines. A delivery's claim keeps a
+	// change of leader from saying one twice.
+	go func() { _ = a.conductor.WhileLeader(runCtx, "source:reminders", a.reminders.Run) }()
 	conductorDone := make(chan struct{})
 	go func() {
 		defer close(conductorDone)

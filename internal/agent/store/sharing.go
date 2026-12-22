@@ -260,6 +260,9 @@ const (
 	// NotifyQuestion is a question the assistant asked in a Linear ticket's conversation,
 	// in the inbox of the person it is asked of until the conversation hears from somebody.
 	NotifyQuestion = "question"
+	// NotifyReminder is a reminder of the person's that came due (reminders.go). It is the
+	// one kind that may have no chat: a reminder set on the Reminders page.
+	NotifyReminder = "reminder"
 )
 
 // Notification is one entry in a person's in-app inbox.
@@ -270,10 +273,12 @@ type Notification struct {
 	ChatTitle string
 	Seq       uint64
 	Actor     string
-	// Detail is what a routine notice says happened, or a question's text.
-	Detail    string
-	CreatedAt time.Time
-	Read      bool
+	// Detail is what a routine notice says happened, a question's text, or a reminder's note.
+	Detail string
+	// ReminderID is the reminder a reminder notice is of; empty for every other kind.
+	ReminderID string
+	CreatedAt  time.Time
+	Read       bool
 	// LinearIdentifier and LinearTitle are the ticket a Linear conversation is about, as the
 	// webhooks described it; empty for any other chat.
 	LinearIdentifier string
@@ -293,7 +298,7 @@ func (s *Store) ListNotifications(ctx context.Context, login string, unreadOnly 
 	for _, r := range rows {
 		out = append(out, Notification{
 			ID: r.ID, Kind: r.Kind, ChatID: r.ChatID, ChatTitle: r.ChatTitle, Seq: uint64(r.Seq),
-			Actor: r.Actor, Detail: r.Detail, CreatedAt: r.CreatedAt.UTC(), Read: r.ReadAt != nil,
+			Actor: r.Actor, Detail: r.Detail, ReminderID: r.ReminderID, CreatedAt: r.CreatedAt.UTC(), Read: r.ReadAt != nil,
 			LinearIdentifier: r.LinearIdentifier, LinearTitle: r.LinearTitle,
 		})
 	}

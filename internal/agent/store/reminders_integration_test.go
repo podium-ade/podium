@@ -1,0 +1,216 @@
+//go:build integration
+
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestAReminderIsClaimedOnceAndFiresIntoTheInboxOnce(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	chat, err := s.CreateChat(ctx, "ana@acme.com", "release")
+	require.NoError(t, err)
+
+	r, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{
+		Note: "check that #42's CI went green", DueAt: now.Add(time.Minute), Timezone: "America/Toronto",
+		ChatID: chat.ID, SourceKind: "chat", Ref: chat.ID,
+	}, now)
+	require.NoError(t, err)
+	assert.Equal(t, ReminderNudge, r.Mode)
+	assert.Equal(t, ReminderPending, r.Status)
+	assert.True(t, r.InConversation())
+
+	// Not due yet.
+	due, err := s.ClaimDueReminders(ctx, now, time.Minute, 10)
+	require.NoError(t, err)
+	assert.Empty(t, due)
+
+	later := now.Add(2 * time.Minute)
+	due, err = s.ClaimDueReminders(ctx, later, time.Minute, 10)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	assert.Equal(t, r.ID, due[0].ID)
+
+	// Claimed: a second tick inside the claim takes nothing, one after it takes it again.
+	again, err := s.ClaimDueReminders(ctx, later.Add(30*time.Second), time.Minute, 10)
+	require.NoError(t, err)
+	assert.Empty(t, again)
+	again, err = s.ClaimDueReminders(ctx, later.Add(2*time.Minute), time.Minute, 10)
+	require.NoError(t, err)
+	assert.Len(t, again, 1)
+
+	put, err := s.NotifyReminder(ctx, due[0])
+	require.NoError(t, err)
+	assert.True(t, put)
+	put, err = s.NotifyReminder(ctx, due[0])
+	require.NoError(t, err)
+	assert.False(t, put, "a delivery made again is not a second inbox item")
+
+	require.NoError(t, s.FinishReminder(ctx, r.ID, ReminderFired, ""))
+	got, err := s.GetReminder(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ReminderFired, got.Status)
+	require.NotNil(t, got.FiredAt)
+
+	inbox, err := s.ListNotifications(ctx, "ana@acme.com", true, 10)
+	require.NoError(t, err)
+	require.Len(t, inbox, 1)
+	assert.Equal(t, NotifyReminder, inbox[0].Kind)
+	assert.Equal(t, chat.ID, inbox[0].ChatID)
+	assert.Equal(t, "release", inbox[0].ChatTitle)
+	assert.Equal(t, r.ID, inbox[0].ReminderID)
+	assert.Equal(t, "check that #42's CI went green", inbox[0].Detail)
+
+	// Fired: no tick takes it again.
+	again, err = s.ClaimDueReminders(ctx, later.Add(time.Hour), time.Minute, 10)
+	require.NoError(t, err)
+	assert.Empty(t, again)
+}
+
+func TestAReminderWithNoConversationIsInTheInboxAlone(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	r, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{
+		Note: "renew the domain", DueAt: now, SlackDM: true,
+	}, now)
+	require.NoError(t, err)
+	assert.False(t, r.InConversation())
+	assert.True(t, r.SlackDM)
+	assert.Equal(t, "UTC", r.Timezone)
+
+	_, err = s.NotifyReminder(ctx, r)
+	require.NoError(t, err)
+	inbox, err := s.ListNotifications(ctx, "ana@acme.com", false, 10)
+	require.NoError(t, err)
+	require.Len(t, inbox, 1)
+	assert.Empty(t, inbox[0].ChatID)
+	assert.Empty(t, inbox[0].ChatTitle)
+	assert.Equal(t, "renew the domain", inbox[0].Detail)
+
+	// Nobody else sees it.
+	theirs, err := s.ListNotifications(ctx, "bo@acme.com", false, 10)
+	require.NoError(t, err)
+	assert.Empty(t, theirs)
+}
+
+func TestAReminderRefusesWhatItWillNotHold(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	chat, err := s.CreateChat(ctx, "ana@acme.com", "c")
+	require.NoError(t, err)
+
+	for name, d := range map[string]ReminderDraft{
+		"no note":             {Note: " ", DueAt: now.Add(time.Hour)},
+		"no time":             {Note: "x"},
+		"in the past":         {Note: "x", DueAt: now.Add(-time.Hour)},
+		"over a year ahead":   {Note: "x", DueAt: now.Add(400 * 24 * time.Hour)},
+		"not a timezone":      {Note: "x", DueAt: now.Add(time.Hour), Timezone: "Mars/Olympus"},
+		"not a mode":          {Note: "x", DueAt: now.Add(time.Hour), Mode: "shout"},
+		"half a conversation": {Note: "x", DueAt: now.Add(time.Hour), ChatID: chat.ID},
+		"a follow-up nowhere": {Note: "x", DueAt: now.Add(time.Hour), Mode: ReminderFollowUp},
+		"a ref with no chat":  {Note: "x", DueAt: now.Add(time.Hour), SourceKind: "chat", Ref: "r"},
+	} {
+		_, err := s.CreateReminder(ctx, "ana@acme.com", d, now)
+		assert.ErrorIs(t, err, ErrInvalidReminder, name)
+	}
+
+	// A moment that has only just gone by is now.
+	_, err = s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "x", DueAt: now.Add(-time.Minute)}, now)
+	assert.NoError(t, err)
+}
+
+func TestAPersonMayHaveOnlySoManyRemindersWaiting(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	for i := 0; i < MaxPendingReminders; i++ {
+		_, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "x", DueAt: now.Add(time.Hour)}, now)
+		require.NoError(t, err)
+	}
+	_, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "one more", DueAt: now.Add(time.Hour)}, now)
+	assert.ErrorIs(t, err, ErrInvalidReminder)
+	// Somebody else's count is their own.
+	_, err = s.CreateReminder(ctx, "bo@acme.com", ReminderDraft{Note: "x", DueAt: now.Add(time.Hour)}, now)
+	assert.NoError(t, err)
+}
+
+func TestAReminderIsCancelledAndSnoozedOnlyByItsOwner(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	r, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "standup notes", DueAt: now}, now)
+	require.NoError(t, err)
+
+	_, err = s.CancelReminder(ctx, "bo@acme.com", r.ID)
+	assert.ErrorIs(t, err, ErrNotFound)
+	_, err = s.RescheduleReminder(ctx, "bo@acme.com", r.ID, now.Add(time.Hour), "", now)
+	assert.ErrorIs(t, err, ErrNotFound)
+
+	// It fires, and is snoozed an hour: armed again, and out of the inbox until it fires again.
+	due, err := s.ClaimDueReminders(ctx, now.Add(time.Second), time.Minute, 10)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	_, err = s.NotifyReminder(ctx, due[0])
+	require.NoError(t, err)
+	require.NoError(t, s.FinishReminder(ctx, r.ID, ReminderFired, ""))
+
+	snoozed, err := s.RescheduleReminder(ctx, "ana@acme.com", r.ID, now.Add(time.Hour), "Europe/Madrid", now)
+	require.NoError(t, err)
+	assert.Equal(t, ReminderPending, snoozed.Status)
+	assert.Nil(t, snoozed.FiredAt)
+	assert.Equal(t, "Europe/Madrid", snoozed.Timezone)
+	inbox, err := s.ListNotifications(ctx, "ana@acme.com", false, 10)
+	require.NoError(t, err)
+	assert.Empty(t, inbox)
+
+	due, err = s.ClaimDueReminders(ctx, now.Add(61*time.Minute), time.Minute, 10)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	put, err := s.NotifyReminder(ctx, due[0])
+	require.NoError(t, err)
+	assert.True(t, put, "the snoozed firing is news")
+
+	// Cancelled, it cannot be snoozed or cancelled again.
+	r2, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "y", DueAt: now.Add(time.Hour)}, now)
+	require.NoError(t, err)
+	cancelled, err := s.CancelReminder(ctx, "ana@acme.com", r2.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ReminderCancelled, cancelled.Status)
+	_, err = s.CancelReminder(ctx, "ana@acme.com", r2.ID)
+	assert.ErrorIs(t, err, ErrNotFound)
+	_, err = s.RescheduleReminder(ctx, "ana@acme.com", r2.ID, now.Add(2*time.Hour), "", now)
+	assert.ErrorIs(t, err, ErrNotFound)
+
+	pending, err := s.ListReminders(ctx, "ana@acme.com", false, 10)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	assert.Equal(t, r.ID, pending[0].ID)
+	all, err := s.ListReminders(ctx, "ana@acme.com", true, 10)
+	require.NoError(t, err)
+	assert.Len(t, all, 2)
+}
+
+func TestARemindersChatGoingTakesTheReminder(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	chat, err := s.CreateChat(ctx, "ana@acme.com", "c")
+	require.NoError(t, err)
+	r, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{
+		Note: "x", DueAt: now.Add(time.Hour), ChatID: chat.ID, SourceKind: "chat", Ref: chat.ID,
+	}, now)
+	require.NoError(t, err)
+	require.NoError(t, s.DeleteChat(ctx, chat.ID, "ana@acme.com", false))
+	_, err = s.GetReminder(ctx, r.ID)
+	assert.ErrorIs(t, err, ErrNotFound)
+}

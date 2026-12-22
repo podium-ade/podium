@@ -130,6 +130,8 @@ function NotificationRow({ row }: { row: AppNotification }) {
         </p>
         {!resolved && row.reply ? (
           <QuestionReply reply={row.reply} href={row.href} action={row.action} />
+        ) : !resolved && row.dismissId ? (
+          <ReminderActions dismissId={row.dismissId} href={row.href} action={row.action} />
         ) : resolved || !row.href || !row.action ? null : (
           <Button asChild size="sm" className="mt-2">
             <Link to={row.href}>{row.action}</Link>
@@ -137,6 +139,38 @@ function NotificationRow({ row }: { row: AppNotification }) {
         )}
       </Alert>
     </article>
+  );
+}
+
+/**
+ * ReminderActions closes a reminder that came due: Dismiss marks its inbox row read, which
+ * resolves it in every browser. One set in a conversation also opens it.
+ */
+function ReminderActions({ dismissId, href, action }: { dismissId: string; href: string; action: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const dismiss = useMutation({
+    mutationFn: () => agent.markNotificationsRead({ ids: [BigInt(dismissId)] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["agent", "notifications"] }),
+    onError: (err) => toast(errorMessage(err)),
+  });
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="reminder-actions">
+      {href && action ? (
+        <Button asChild size="sm">
+          <Link to={href}>{action}</Link>
+        </Button>
+      ) : null}
+      <Button
+        type="button"
+        variant={href ? "ghost" : "outline"}
+        size="sm"
+        disabled={dismiss.isPending}
+        onClick={() => dismiss.mutate()}
+      >
+        Dismiss
+      </Button>
+    </div>
   );
 }
 

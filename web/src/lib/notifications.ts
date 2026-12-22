@@ -31,6 +31,9 @@ export type AppNotification = {
   /** reply is set on a question the assistant asked the viewer: the inbox answers it inline,
    * by sending to the conversation it was asked in. */
   reply?: NotificationReply;
+  /** dismissId is the conductor's inbox row a reminder is. Dismiss marks it read, which
+   * resolves it in every browser; a reminder with no conversation has nothing else to open. */
+  dismissId?: string;
 };
 
 /** NotificationReply is where an inline answer goes, and the server row it closes. */
@@ -124,7 +127,8 @@ export function alertsFromChats(chats: readonly Chat[], seen: ChatSeen, openChat
 
 /**
  * alertsFromInbox is the conductor's own inbox (phase 5): a chat shared with this person, a
- * message that mentioned them, or a routine of theirs that was paused. Unlike everything else here these are the SERVER's rows, so
+ * message that mentioned them, a routine of theirs that was paused, or a reminder of theirs
+ * that came due. Unlike everything else here these are the SERVER's rows, so
  * every browser the person uses agrees; an unread one is an open alert, and it resolves when
  * it is marked read — which opening the chat does. The chat on screen is not announced.
  */
@@ -133,7 +137,7 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
   for (const n of rows) {
     // A question stays while its chat is on screen: it is open until answered, and dropping
     // it there would resolve it in the history only to bring it back as new on leaving.
-    if (n.read || (n.chatId === openChatId && n.kind !== "question")) continue;
+    if (n.read || (onScreen(n, openChatId) && n.kind !== "question")) continue;
     const chat = `“${n.chatTitle || "a chat"}”`;
     const who = n.actor || "Somebody";
     if (n.kind === "question") {
@@ -148,6 +152,20 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
         href: `/agent/chat/${n.chatId}`,
         action: "Open conversation",
         reply: { chatId: n.chatId, notificationId: n.id.toString() },
+      });
+      continue;
+    }
+    if (n.kind === "reminder") {
+      // A reminder of theirs came due. One set in a conversation was said there too; one set
+      // on the Reminders page has no conversation, and is closed here.
+      drafts.push({
+        key: `inbox:${n.id}`,
+        level: "alert",
+        title: n.chatId ? `Reminder · ${chat}` : "Reminder",
+        body: n.detail,
+        href: n.chatId ? `/agent/chat/${n.chatId}` : "",
+        action: n.chatId ? "Open conversation" : "",
+        dismissId: n.id.toString(),
       });
       continue;
     }
@@ -174,6 +192,14 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
     });
   }
   return drafts;
+}
+
+/**
+ * onScreen is whether an inbox row is about the chat open now. A row with no chat (a reminder
+ * set on the Reminders page) is about none, however the page is.
+ */
+export function onScreen(n: Pick<Notification, "chatId">, openChatId: string): boolean {
+  return n.chatId !== "" && n.chatId === openChatId;
 }
 
 /** questionTitle names the ticket a question is about: "ENG-12 · Export is slow". */
@@ -207,6 +233,8 @@ export function mergeNotifications(
       open.action = alert.action;
       if (alert.reply) open.reply = alert.reply;
       else delete open.reply;
+      if (alert.dismissId) open.dismissId = alert.dismissId;
+      else delete open.dismissId;
       continue;
     }
     next.push({ ...alert, id: `${alert.key}:${now}`, createdAt: now });

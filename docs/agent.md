@@ -4638,6 +4638,76 @@ everything for the dev token; and `ListMemberRoutines` and `SetRoutineLimits` fo
 
 ---
 
+## Reminders
+
+A **reminder** is something a person asked to be told once, at one moment: "remind me Friday
+at 9 to check whether #42's CI went green". A routine recurs and every run is a model turn. A
+reminder fires once, and a **nudge** (the kind there is now) costs nothing: no model is asked
+anything when it fires.
+
+A reminder is always for the person who set it. It belongs to them alone: nobody else can see
+it, move it or cancel it while it is waiting. Once it fires in a shared conversation, everyone in
+that conversation sees it.
+
+**Where it was set is where it is said.** A reminder set in a conversation (a web chat, a Slack
+thread, a Linear issue) remembers that conversation and is said there, as a line of the
+assistant's, through the same path an answer takes. A Slack thread and a Linear issue each hear
+it their own way, and their record in Podium keeps it. A reminder with no conversation goes to
+the inbox alone, and to a Slack direct message when its owner asked for one.
+
+### When it fires
+
+```
+tick ─► due? ─► inbox item (once) ─► Slack DM if asked (once)
+                     │
+                     └─ in a conversation? ── no ─► fired
+                              │
+                              yes ─► conversation busy? ── yes ─► wait for the next tick
+                                            │                        (a day at most, then failed)
+                                            no ─► said in the conversation ─► fired
+```
+
+- **The leading conductor ticks** every 15 seconds (`WhileLeader("source:reminders")`), as it
+  does for routines. Each due reminder is **claimed** for two minutes: another tick leaves it
+  alone while it is being delivered, and takes it up again only if the conductor delivering it
+  died.
+- **The inbox item goes in when the reminder comes due**, whatever the conversation is doing.
+  It is written once, however often the delivery is tried (a unique index on
+  `notifications.reminder_id`). The Slack message goes with the write that put it in the inbox,
+  so it is never sent twice either.
+- **It is never said over a turn.** A conversation with a turn running, or a message waiting in
+  its queue, keeps the reminder for a later tick. So does a source that is not connected. If it
+  is still waiting a day after its time, it is given up on (`failed`, saying why); it has been
+  in the owner's inbox all along.
+- **A late reminder says when it was for.** A conductor that was down, or a conversation that
+  was busy, fires it when it can, never not at all. More than five minutes late, it adds "(This
+  was for Mon 21 Dec 09:00 EST, 2 hours ago.)", in the timezone it was set in.
+- **A conversation that was deleted takes its reminder with it.** A web chat's reminders are
+  deleted with the chat. A mirrored conversation that was tombstoned fails its reminders.
+
+In the inbox, a reminder is an alert. One from a conversation opens it; every one has
+**Dismiss**, which marks it read in every browser. It is the only kind of inbox item that can
+have no chat.
+
+### Limits
+
+A person may have **50 reminders waiting** at once, each set **at most a year ahead**. A time
+that went by in the last five minutes counts as now. A note is at most 2,000 characters.
+
+### Snoozing
+
+A reminder that fired can be moved to a new time (`RescheduleReminder`), which arms it again.
+Its last firing leaves the inbox, so the next firing is news rather than an item already read.
+
+### Needs
+
+Nothing beyond the conductor's database: a nudge needs no host runtime, so every conductor has
+the scheduler and only the leader runs it. A Slack message needs Slack connected when the
+reminder fires; without it the reminder is in the inbox alone. Table: `reminders`, and
+`notifications.reminder_id` (`0060`).
+
+---
+
 ## The conductor's API
 
 One Connect service, `podium.agent.v1.AgentService`, served on `PODIUM_AGENT_LISTEN` under
