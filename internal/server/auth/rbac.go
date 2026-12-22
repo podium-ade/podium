@@ -207,6 +207,13 @@ var catalog = map[string]rule{
 	agentv1connect.AgentServiceListRoutineRevisionsProcedure: view(access.Routines),
 	agentv1connect.AgentServiceCancelRoutineRunProcedure:     edit(access.Routines),
 	agentv1connect.AgentServiceGetRoutineLimitsProcedure:     view(access.Routines),
+	// Reminders are each person's own, and the conductor answers only for the caller's;
+	// nobody, an admin included, reads another person's. They sit in the Routines area:
+	// scheduled things of one's own, whose follow-ups share the routines' spend cap.
+	agentv1connect.AgentServiceListRemindersProcedure:      view(access.Routines),
+	agentv1connect.AgentServiceCreateReminderProcedure:     edit(access.Routines),
+	agentv1connect.AgentServiceCancelReminderProcedure:     edit(access.Routines),
+	agentv1connect.AgentServiceRescheduleReminderProcedure: edit(access.Routines),
 	// Every person's routines as metadata, and the per-person limits: admins.
 	agentv1connect.AgentServiceListMemberRoutinesProcedure: adminOnly(),
 	agentv1connect.AgentServiceSetRoutineLimitsProcedure:   adminOnly(),
