@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/podium-ade/podium/internal/agent/chat"
 	"github.com/podium-ade/podium/internal/agent/store"
 )
 
@@ -26,12 +27,36 @@ type fakeStore struct {
 	sessions  map[string]string // source key → session id
 	busy      map[string]bool   // session id
 	failNext  error
+	// followUps is how many follow-ups each owner started in the last hour, spent what they
+	// spent in a day, and limits the routine limits.
+	followUps map[string]int
+	spent     map[string]float64
+	limits    store.RoutineLimits
+}
+
+func (f *fakeStore) CountFollowUpsSince(_ context.Context, owner string, _ time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.followUps[owner], nil
+}
+
+func (f *fakeStore) PersonRoutineSpendSince(_ context.Context, owner string, _ time.Time) (float64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.spent[owner], nil
+}
+
+func (f *fakeStore) GetRoutineLimits(context.Context) (store.RoutineLimits, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.limits, nil
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
 		reminders: map[string]store.Reminder{}, claimed: map[string]time.Time{}, inbox: map[string]int{},
 		chats: map[string]store.Chat{}, sessions: map[string]string{}, busy: map[string]bool{},
+		followUps: map[string]int{}, spent: map[string]float64{}, limits: store.DefaultRoutineLimits,
 	}
 }
 
@@ -154,6 +179,22 @@ func (p *fakePoster) PostReminder(_ context.Context, kind, ref, text string) err
 	return nil
 }
 
+type fakeFollowUps struct {
+	mu   sync.Mutex
+	runs []chat.FollowUp
+	err  error
+}
+
+func (f *fakeFollowUps) RunFollowUp(_ context.Context, fu chat.FollowUp) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	f.runs = append(f.runs, fu)
+	return nil
+}
+
 type fakeSlack struct {
 	mu   sync.Mutex
 	sent []string // login|body
@@ -173,22 +214,23 @@ func (s *fakeSlack) Notify(_ context.Context, login, _, body string) error {
 }
 
 type rig struct {
-	store  *fakeStore
-	poster *fakePoster
-	slack  *fakeSlack
-	sched  *Scheduler
-	now    time.Time
+	store     *fakeStore
+	poster    *fakePoster
+	followUps *fakeFollowUps
+	slack     *fakeSlack
+	sched     *Scheduler
+	now       time.Time
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{
-		store: newFakeStore(), poster: &fakePoster{}, slack: &fakeSlack{},
+		store: newFakeStore(), poster: &fakePoster{}, followUps: &fakeFollowUps{}, slack: &fakeSlack{},
 		now: time.Date(2026, 12, 21, 14, 0, 0, 0, time.UTC),
 	}
 	var err error
 	r.sched, err = New(Options{
-		Store: r.store, Poster: r.poster, Slack: r.slack, PublicURL: "https://podium.example/",
+		Store: r.store, Poster: r.poster, FollowUps: r.followUps, Slack: r.slack, PublicURL: "https://podium.example/",
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return r.now },
 	})
 	require.NoError(t, err)
@@ -353,4 +395,81 @@ func TestTextSaysHowLateALateReminderIs(t *testing.T) {
 	assert.Contains(t, Text(r, due.Add(72*time.Hour)), "3 days ago")
 	r.Timezone = "not/a zone"
 	assert.Contains(t, Text(r, due.Add(time.Hour)), "14:00 UTC")
+}
+
+func TestAFollowUpIsSaidThenStartedInItsConversation(t *testing.T) {
+	r := newRig(t)
+	rem := r.inChat("rmd_1", r.now)
+	rem.Mode = store.ReminderFollowUp
+	r.store.add(rem)
+
+	r.tick()
+	require.Len(t, r.poster.said, 1)
+	assert.Equal(t, "⏰ Reminder: check #42's CI\n\nFollowing up on it now.", r.poster.said[0].text)
+	require.Len(t, r.followUps.runs, 1)
+	assert.Equal(t, chat.FollowUp{
+		ChatID: "chat_rmd_1", Login: "ana@acme.com", ReminderID: "rmd_1", Note: "check #42's CI", DueAt: r.now,
+	}, r.followUps.runs[0])
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_1").Status)
+
+	r.now = r.now.Add(time.Hour)
+	r.tick()
+	assert.Len(t, r.followUps.runs, 1, "started once")
+}
+
+func TestAFollowUpWaitsForABusyConversationLikeANudge(t *testing.T) {
+	r := newRig(t)
+	rem := r.inChat("rmd_1", r.now)
+	rem.Mode = store.ReminderFollowUp
+	r.store.add(rem)
+	r.store.setBusy("sess_rmd_1", true)
+	r.tick()
+	assert.Empty(t, r.followUps.runs)
+	r.store.setBusy("sess_rmd_1", false)
+	r.tick()
+	assert.Len(t, r.followUps.runs, 1)
+}
+
+func TestAFollowUpOverItsOwnersLimitsIsSaidAndNotStarted(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setup func(*rig)
+		why   string
+	}{
+		"an hour's follow-ups": {func(r *rig) { r.store.followUps["ana@acme.com"] = MaxFollowUpsPerHour },
+			"60 follow-ups already started in the last hour"},
+		"the daily spend cap": {func(r *rig) {
+			r.store.limits.PersonDailyCapUSD = 5
+			r.store.spent["ana@acme.com"] = 5.5
+		}, "your routines and follow-ups spent $5.50 in 24 hours"},
+		"no host runtime": {func(r *rig) { r.sched.followUps = nil }, "Podium here cannot start a follow-up"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			rem := r.inChat("rmd_1", r.now)
+			rem.Mode = store.ReminderFollowUp
+			r.store.add(rem)
+			tc.setup(r)
+			r.tick()
+			require.Len(t, r.poster.said, 1)
+			assert.Contains(t, r.poster.said[0].text, "(Not following up: "+tc.why)
+			assert.Empty(t, r.followUps.runs)
+			assert.Equal(t, store.ReminderFired, r.store.get("rmd_1").Status)
+		})
+	}
+}
+
+func TestAFollowUpThatCannotStartIsNotTriedAgain(t *testing.T) {
+	r := newRig(t)
+	rem := r.inChat("rmd_1", r.now)
+	rem.Mode = store.ReminderFollowUp
+	r.store.add(rem)
+	r.followUps.err = chat.ErrChatBusy
+	r.tick()
+	got := r.store.get("rmd_1")
+	assert.Equal(t, store.ReminderFired, got.Status)
+	assert.Contains(t, got.Failure, "its follow-up could not start")
+	r.followUps.err = nil
+	r.tick()
+	assert.Len(t, r.poster.said, 1)
+	assert.Empty(t, r.followUps.runs)
 }

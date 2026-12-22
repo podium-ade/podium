@@ -27,3 +27,15 @@ func (c *Conductor) PostReminder(ctx context.Context, kind, ref, text string) er
 	c.post(ctx, src, ref, Outbound{Type: OutFinal, Text: text})
 	return nil
 }
+
+// noteReminderTurn links a reminder's follow-up to the turn it started, so the turn's spend is
+// counted with its owner's routines (store.PersonRoutineSpendSince).
+func (c *Conductor) noteReminderTurn(ctx context.Context, turnID string, ev InboundEvent) {
+	if ev.ReminderID == "" || c.store == nil {
+		return
+	}
+	if err := c.store.LinkReminderTurn(ctx, ev.ReminderID, turnID); err != nil {
+		c.logger.WarnContext(ctx, "linking a reminder's follow-up to its turn failed",
+			"reminder_id", ev.ReminderID, "turn_id", turnID, "error", err)
+	}
+}

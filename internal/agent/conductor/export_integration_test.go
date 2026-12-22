@@ -46,6 +46,11 @@ func (c *Conductor) MintTurnTokenAtForTest(sessionID, turnID, ref string, src So
 	return c.mintTurnToken(turnGrant{turnID: turnID, sessionID: sessionID, ref: ref, src: src})
 }
 
+// MintPersonTurnTokenForTest issues the token of a turn login started, answering ref on src.
+func (c *Conductor) MintPersonTurnTokenForTest(sessionID, turnID, ref string, src Source, login string) (string, error) {
+	return c.mintTurnToken(turnGrant{turnID: turnID, sessionID: sessionID, ref: ref, src: src, login: login})
+}
+
 // FollowingForTest reports whether this conductor is following delegation id.
 func (c *Conductor) FollowingForTest(id string) bool {
 	c.mu.Lock()
