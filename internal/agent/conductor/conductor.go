@@ -949,6 +949,7 @@ func (c *Conductor) acceptAutomatic(ctx context.Context, src Source, profile *pr
 		c.finish(ctx, src, ev.Ref, ReactionFailed)
 		return
 	}
+	c.noteReminderTurn(ctx, turn.ID, ev)
 	login := ""
 	if ev.Routine != nil {
 		c.noteRoutineTurn(ctx, turn.ID, ev)
@@ -1315,6 +1316,8 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 		"total_ms", time.Since(started).Milliseconds()}, intake...)...)
 	// A scheduled routine run: the run row learns its turn, and the turn its run.
 	c.noteRoutineTurn(ctx, turn.ID, ev)
+	// A reminder's follow-up: the reminder learns its turn.
+	c.noteReminderTurn(ctx, turn.ID, ev)
 
 	// The playbook's Agent Skills, read off this host and packed. It happens per turn and
 	// not at start-up so that a skill an operator has just edited is the one the next turn

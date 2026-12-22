@@ -45,6 +45,7 @@ type Delegator interface {
 	StartChat(ctx context.Context, token string, req conductor.StartChatRequest) (conductor.StartedChat, error)
 	FinishRoutine(ctx context.Context, token string, req conductor.RoutineFinishRequest) (string, error)
 	CreateRoutine(ctx context.Context, token string, req conductor.CreateRoutineRequest) (string, error)
+	CallReminderTool(ctx context.Context, token, name string, req conductor.ReminderRequest) (string, error)
 }
 
 // TurnService implements podium.agent.v1.TurnService.
@@ -287,6 +288,75 @@ func (s *TurnService) CreateRoutine(
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	default:
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+}
+
+// CreateReminder sets a reminder for the person the calling turn answers.
+func (s *TurnService) CreateReminder(
+	ctx context.Context, req *connect.Request[agentv1.TurnServiceCreateReminderRequest],
+) (*connect.Response[agentv1.TurnServiceCreateReminderResponse], error) {
+	msg, err := s.reminderTool(ctx, req.Header(), conductor.CreateReminderTool.Name, conductor.ReminderRequest{
+		Note: req.Msg.GetNote(), At: req.Msg.GetAt(), In: req.Msg.GetIn(), Timezone: req.Msg.GetTimezone(),
+		FollowUp: req.Msg.GetFollowUp(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&agentv1.TurnServiceCreateReminderResponse{Message: msg}), nil
+}
+
+// ListReminders is the current time and the reminders of the person the calling turn answers.
+func (s *TurnService) ListReminders(
+	ctx context.Context, req *connect.Request[agentv1.TurnServiceListRemindersRequest],
+) (*connect.Response[agentv1.TurnServiceListRemindersResponse], error) {
+	msg, err := s.reminderTool(ctx, req.Header(), conductor.ListRemindersTool.Name, conductor.ReminderRequest{})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&agentv1.TurnServiceListRemindersResponse{Message: msg}), nil
+}
+
+// CancelReminder cancels one of that person's reminders.
+func (s *TurnService) CancelReminder(
+	ctx context.Context, req *connect.Request[agentv1.TurnServiceCancelReminderRequest],
+) (*connect.Response[agentv1.TurnServiceCancelReminderResponse], error) {
+	msg, err := s.reminderTool(ctx, req.Header(), conductor.CancelReminderTool.Name, conductor.ReminderRequest{ID: req.Msg.GetId()})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&agentv1.TurnServiceCancelReminderResponse{Message: msg}), nil
+}
+
+// RescheduleReminder moves one of that person's reminders, or snoozes one that fired.
+func (s *TurnService) RescheduleReminder(
+	ctx context.Context, req *connect.Request[agentv1.TurnServiceRescheduleReminderRequest],
+) (*connect.Response[agentv1.TurnServiceRescheduleReminderResponse], error) {
+	msg, err := s.reminderTool(ctx, req.Header(), conductor.RescheduleReminderTool.Name, conductor.ReminderRequest{
+		ID: req.Msg.GetId(), At: req.Msg.GetAt(), In: req.Msg.GetIn(), Timezone: req.Msg.GetTimezone(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&agentv1.TurnServiceRescheduleReminderResponse{Message: msg}), nil
+}
+
+func (s *TurnService) reminderTool(ctx context.Context, h interface{ Get(string) string }, name string, req conductor.ReminderRequest) (string, error) {
+	token, err := s.token(h)
+	if err != nil {
+		return "", err
+	}
+	msg, err := s.delegator.CallReminderTool(ctx, token, name, req)
+	switch {
+	case err == nil:
+		return msg, nil
+	case errors.Is(err, conductor.ErrNoTurn):
+		return "", connect.NewError(connect.CodeUnauthenticated, err)
+	case errors.Is(err, conductor.ErrInvalidReminderCall):
+		return "", connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, conductor.ErrNoReminderHere):
+		return "", connect.NewError(connect.CodeFailedPrecondition, err)
+	default:
+		return "", connect.NewError(connect.CodeInternal, err)
 	}
 }
 

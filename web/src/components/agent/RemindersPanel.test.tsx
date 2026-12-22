@@ -1,0 +1,155 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { ReminderSchema } from "../../gen/podium/agent/v1/agent_pb";
+import { ToastHost } from "../Toast";
+import { RemindersPanel } from "./RemindersPanel";
+
+const listReminders = vi.fn();
+const createReminder = vi.fn();
+const cancelReminder = vi.fn();
+const rescheduleReminder = vi.fn();
+
+vi.mock("../../lib/client", async () => {
+  const actual = await vi.importActual<typeof import("../../lib/client")>("../../lib/client");
+  return {
+    ...actual,
+    agent: {
+      listReminders: (...a: unknown[]) => listReminders(...a),
+      createReminder: (...a: unknown[]) => createReminder(...a),
+      cancelReminder: (...a: unknown[]) => cancelReminder(...a),
+      rescheduleReminder: (...a: unknown[]) => rescheduleReminder(...a),
+    },
+  };
+});
+
+function reminder(over: MessageInitShape<typeof ReminderSchema> = {}) {
+  return create(ReminderSchema, {
+    id: "rmd_1",
+    note: "Check that #42's CI went green",
+    mode: "nudge",
+    dueAt: timestampFromDate(new Date(Date.now() + 2 * 3_600_000)),
+    timezone: "UTC",
+    chatId: "chat_r",
+    chatTitle: "Release",
+    sourceKind: "chat",
+    status: "pending",
+    ...over,
+  });
+}
+
+function mount() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ToastHost>
+        <MemoryRouter initialEntries={["/agent/reminders"]}>
+          <Routes>
+            <Route path="/agent/reminders" element={<RemindersPanel />} />
+            <Route path="/agent/chat/*" element={<p>chat open</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ToastHost>
+    </QueryClientProvider>,
+  );
+}
+
+describe("RemindersPanel", () => {
+  beforeEach(() => {
+    for (const fn of [listReminders, createReminder, cancelReminder, rescheduleReminder]) fn.mockReset();
+  });
+
+  it("lists what is coming up, where each is said, and what became of the earlier ones", async () => {
+    listReminders.mockResolvedValue({
+      reminders: [
+        reminder(),
+        reminder({ id: "rmd_2", note: "Renew the domain", chatId: "", chatTitle: "", sourceKind: "", slackDm: true, mode: "nudge" }),
+        reminder({ id: "rmd_3", note: "Look at the canary", mode: "followup", status: "fired" }),
+        reminder({ id: "rmd_4", note: "Standup notes", status: "failed", failure: "its conversation was busy for a day" }),
+      ],
+      slackDmAvailable: true,
+    });
+    mount();
+    const coming = await screen.findByRole("region", { name: "Coming up" });
+    const rows = within(coming).getAllByTestId("reminder-row");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByRole("link", { name: "In “Release”" })).toHaveAttribute("href", "/agent/chat/chat_r");
+    expect(rows[0]).toHaveTextContent("in 2 hours");
+    expect(rows[1]).toHaveTextContent("Inbox and Slack");
+    const earlier = screen.getByRole("region", { name: "Earlier" });
+    expect(within(earlier).getByText("follow-up")).toBeInTheDocument();
+    expect(within(earlier).getByText("Not said · its conversation was busy for a day")).toBeInTheDocument();
+    expect(listReminders).toHaveBeenCalledWith({ includeDone: true, limit: 200 });
+  });
+
+  it("cancels one that is waiting", async () => {
+    listReminders.mockResolvedValue({ reminders: [reminder()], slackDmAvailable: false });
+    cancelReminder.mockResolvedValue({});
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: /Actions for the reminder/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Cancel reminder" }));
+    await waitFor(() => expect(cancelReminder).toHaveBeenCalledWith({ id: "rmd_1" }));
+    expect(await screen.findByText("Reminder cancelled.")).toBeInTheDocument();
+  });
+
+  it("sets one for the inbox at a time in its timezone, and on Slack when asked", async () => {
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: true });
+    createReminder.mockImplementation(async (req: { dueAt: never; timezone: string }) => ({
+      reminder: reminder({ dueAt: req.dueAt, timezone: req.timezone }),
+    }));
+    mount();
+    await userEvent.click(await screen.findByTestId("reminders-new-empty"));
+    const save = screen.getByTestId("reminder-save");
+    expect(save).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Remind me to"), "Renew the domain");
+    const when = screen.getByLabelText("When");
+    await userEvent.clear(when);
+    await userEvent.type(when, "2099-01-02T09:00");
+    await userEvent.click(screen.getByRole("switch", { name: "Also send it to me on Slack" }));
+    await userEvent.click(save);
+    await waitFor(() => expect(createReminder).toHaveBeenCalledTimes(1));
+    const req = createReminder.mock.calls[0]![0] as { note: string; dueAt: never; timezone: string; slackDm: boolean };
+    expect(req.note).toBe("Renew the domain");
+    expect(req.slackDm).toBe(true);
+    const tz = req.timezone;
+    const wall = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(timestampDate(req.dueAt));
+    expect(wall).toBe("2099-01-02, 09:00");
+  });
+
+  it("cannot send to Slack when Slack is not connected, and says so", async () => {
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false });
+    mount();
+    await userEvent.click(await screen.findByTestId("reminders-new-empty"));
+    expect(screen.getByRole("switch", { name: "Also send it to me on Slack" })).toBeDisabled();
+    expect(screen.getByText("Slack is not connected, so it can only go to your inbox.")).toBeInTheDocument();
+  });
+
+  it("moves one to a new time", async () => {
+    listReminders.mockResolvedValue({ reminders: [reminder({ timezone: "America/Toronto" })], slackDmAvailable: false });
+    rescheduleReminder.mockImplementation(async (req: { dueAt: never }) => ({ reminder: reminder({ dueAt: req.dueAt }) }));
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: /Actions for the reminder/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move" }));
+    const when = screen.getByLabelText("When");
+    await userEvent.clear(when);
+    await userEvent.type(when, "2099-01-02T09:00");
+    await userEvent.click(screen.getByTestId("reminder-save"));
+    await waitFor(() => expect(rescheduleReminder).toHaveBeenCalledTimes(1));
+    const req = rescheduleReminder.mock.calls[0]![0] as { id: string; dueAt: never; timezone: string };
+    expect(req.id).toBe("rmd_1");
+    expect(req.timezone).toBe("America/Toronto");
+    expect(timestampDate(req.dueAt).toISOString()).toBe("2099-01-02T14:00:00.000Z");
+  });
+});

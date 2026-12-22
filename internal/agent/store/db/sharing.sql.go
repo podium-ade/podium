@@ -168,16 +168,18 @@ func (q *Queries) ListChatAccess(ctx context.Context, chatID string) ([]ListChat
 }
 
 const listNotifications = `-- name: ListNotifications :many
-select n.id, n.login, n.kind, n.chat_id, n.seq, n.actor, n.created_at, n.read_at,
-       n.detail, c.title as chat_title,
+select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n.actor,
+       n.created_at, n.read_at, n.detail,
+       coalesce(c.title, '')::text as chat_title,
+       coalesce(n.reminder_id, '')::text as reminder_id,
        coalesce(li.identifier, '')::text as linear_identifier,
        coalesce(li.title, '')::text as linear_title
   from notifications n
-  join chats c on c.id = n.chat_id
+  left join chats c on c.id = n.chat_id
   left join linear_issues li on li.source_key = c.source_key
  where n.login = $1
    and (not $2::bool or n.read_at is null)
-   and chat_role(c.id, $1::text) <> ''
+   and (n.chat_id is null or chat_role(c.id, $1::text) <> '')
  order by n.id desc
  limit $3::int
 `
@@ -199,6 +201,7 @@ type ListNotificationsRow struct {
 	ReadAt           *time.Time
 	Detail           string
 	ChatTitle        string
+	ReminderID       string
 	LinearIdentifier string
 	LinearTitle      string
 }
@@ -206,7 +209,8 @@ type ListNotificationsRow struct {
 // ListNotifications is a person's inbox, newest first, with the chat's title for the toast and,
 // for a Linear ticket's conversation, the ticket's identifier and title.
 // A notification for a chat they can no longer open is left out rather than deleted: access
-// can come back, and the row is harmless.
+// can come back, and the row is harmless. A reminder set on the Reminders page has no chat
+// (0060), and is always its owner's.
 func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listNotifications, arg.Login, arg.UnreadOnly, arg.PageLimit)
 	if err != nil {
@@ -227,6 +231,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.ReadAt,
 			&i.Detail,
 			&i.ChatTitle,
+			&i.ReminderID,
 			&i.LinearIdentifier,
 			&i.LinearTitle,
 		); err != nil {
@@ -310,7 +315,7 @@ func (q *Queries) MemberProfile(ctx context.Context, login string) (MemberProfil
 
 const notifyQuestion = `-- name: NotifyQuestion :exec
 insert into notifications (login, kind, chat_id, seq, actor, detail)
-values ($1, 'question', $2, $3, $4, $5)
+values ($1, 'question', $2::text, $3, $4, $5)
 on conflict (chat_id, login) where kind = 'question' and read_at is null do update
   set detail = excluded.detail, seq = excluded.seq, actor = excluded.actor
 `
@@ -337,9 +342,39 @@ func (q *Queries) NotifyQuestion(ctx context.Context, arg NotifyQuestionParams) 
 	return err
 }
 
+const notifyReminder = `-- name: NotifyReminder :execrows
+insert into notifications (login, kind, chat_id, reminder_id, detail)
+values ($1, 'reminder', $2, $3::text, $4)
+on conflict (reminder_id) where kind = 'reminder' do nothing
+`
+
+type NotifyReminderParams struct {
+	Login      string
+	ChatID     *string
+	ReminderID string
+	Detail     string
+}
+
+// ResolveQuestions closes every open question in a conversation: it heard from somebody, in
+// Linear, in the chat or from the inbox. It returns how many it closed.
+// NotifyReminder puts a reminder that came due in its owner's inbox, once: a delivery made
+// again after a conductor died is not a second item. It reports whether it put one there.
+func (q *Queries) NotifyReminder(ctx context.Context, arg NotifyReminderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, notifyReminder,
+		arg.Login,
+		arg.ChatID,
+		arg.ReminderID,
+		arg.Detail,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const notifyRoutine = `-- name: NotifyRoutine :exec
 insert into notifications (login, kind, chat_id, actor, detail)
-values ($1, 'routine', $2, $3, $4)
+values ($1, 'routine', $2::text, $3, $4)
 `
 
 type NotifyRoutineParams struct {
@@ -362,7 +397,7 @@ func (q *Queries) NotifyRoutine(ctx context.Context, arg NotifyRoutineParams) er
 
 const notifyShare = `-- name: NotifyShare :exec
 insert into notifications (login, kind, chat_id, actor)
-values ($1, 'share', $2, $3)
+values ($1, 'share', $2::text, $3)
 on conflict (login, chat_id) where kind = 'share' do nothing
 `
 
@@ -383,8 +418,6 @@ update notifications set read_at = now()
    and chat_id in (select id from chats where source_key = $1)
 `
 
-// ResolveQuestions closes every open question in a conversation: it heard from somebody, in
-// Linear, in the chat or from the inbox. It returns how many it closed.
 func (q *Queries) ResolveQuestions(ctx context.Context, sourceKey *string) (int64, error) {
 	result, err := q.db.Exec(ctx, resolveQuestions, sourceKey)
 	if err != nil {

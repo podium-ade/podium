@@ -73,6 +73,9 @@ export const DelegateRoutineFlag = "--routine";
 /** DelegateCreateRoutineFlag matches CreateRoutineFlag in mcp.ts. */
 export const DelegateCreateRoutineFlag = "--create-routine";
 
+/** DelegateRemindersFlag matches RemindersFlag in mcp.ts. */
+export const DelegateRemindersFlag = "--reminders";
+
 /** DelegateNoPlaybooksFlag matches NoPlaybooksFlag in mcp.ts. */
 export const DelegateNoPlaybooksFlag = "--no-playbooks";
 
@@ -209,8 +212,16 @@ export interface Config {
    * drives is somewhere else.
    */
   /** routine adds routine_finish to the delegation server: the turn is in a routine's chat.
-   * createRoutine adds create_routine. noPlaybooks leaves the delegation tools out. */
-  delegation?: { url: string; entry: string; routine?: boolean; createRoutine?: boolean; noPlaybooks?: boolean };
+   * createRoutine adds create_routine, reminders the reminder tools. noPlaybooks leaves the
+   * delegation tools out. */
+  delegation?: {
+    url: string;
+    entry: string;
+    routine?: boolean;
+    createRoutine?: boolean;
+    reminders?: boolean;
+    noPlaybooks?: boolean;
+  };
   /** mcpServers is the playbook's own MCP servers, already resolved by the conductor. */
   mcpServers?: McpServerRef[];
   /**
@@ -443,6 +454,7 @@ export function writeConfig(cfg: Config): string {
         cfg.delegation.url,
         ...(cfg.delegation.routine ? [DelegateRoutineFlag] : []),
         ...(cfg.delegation.createRoutine ? [DelegateCreateRoutineFlag] : []),
+        ...(cfg.delegation.reminders ? [DelegateRemindersFlag] : []),
         ...(cfg.delegation.noPlaybooks ? [DelegateNoPlaybooksFlag] : []),
       ],
     });

@@ -43,6 +43,9 @@ export const RoutineFlag = "--routine";
 /** CreateRoutineFlag says the turn may set up a routine for the person (create_routine). */
 export const CreateRoutineFlag = "--create-routine";
 
+/** RemindersFlag says the turn may set reminders for the person (create_reminder and the rest). */
+export const RemindersFlag = "--reminders";
+
 /** NoPlaybooksFlag says the turn has nothing to delegate to, which leaves the delegation tools
  * out: the token is there for routine_finish or create_routine alone. */
 export const NoPlaybooksFlag = "--no-playbooks";
@@ -296,13 +299,98 @@ export const createRoutineTool: ToolDefinition = {
   },
 };
 
+/** reminderTools set, list, cancel and move the person's reminders. The conductor's chat host
+ * offers the same tools in the same words (internal/agent/conductor/reminder_tools.go). */
+export const reminderTools: ToolDefinition[] = [
+  {
+    name: "create_reminder",
+    description:
+      "Set a reminder for the person you are talking to: something they asked to be told ONCE, " +
+      'later ("remind me tomorrow at 9 to…", "ping me in an hour about…"). At that time it is said in this ' +
+      "conversation and put in their Podium inbox. Give the time as `in` (\"90m\", \"2h\", \"3d\", \"1w\") or as " +
+      "`at` with `timezone`; ask their timezone when the time of day matters and you do not know it. Set " +
+      'follow_up when they want you to DO something then ("check whether CI passed and tell me"): you are ' +
+      "started again in this conversation with the note as your instruction. Something that recurs is a " +
+      "routine, not a reminder. The tool answers with the time it is set for; say it back to them.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        note: {
+          type: "string",
+          description:
+            "What to remind them of, in their words. For a follow-up, the whole instruction for what to do " +
+            "then: you will not have this turn's context.",
+        },
+        in: {
+          type: "string",
+          description: 'How long from now, e.g. "45m", "2h", "1h30m", "3d", "1w". Use this or at.',
+        },
+        at: {
+          type: "string",
+          description:
+            'When, as a local date and time in timezone, "2026-12-22T09:00", or with an offset, ' +
+            '"2026-12-22T09:00:00-05:00". Use this or in.',
+        },
+        timezone: {
+          type: "string",
+          description: 'IANA timezone `at` is read in and the time is said back in, e.g. "America/Toronto". Empty is UTC.',
+        },
+        follow_up: {
+          type: "boolean",
+          description: "Start you again then, to act on the note, instead of only saying it. Not available in a Slack thread.",
+        },
+      },
+      required: ["note"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_reminders",
+    description:
+      "The current time, and the reminders of the person you are talking to: those waiting, and " +
+      "the last few that fired. Use it before cancelling or moving one, to find its id, and when you are not " +
+      "sure what today's date is.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "cancel_reminder",
+    description: "Cancel one of the person's reminders that has not fired yet. Find its id with list_reminders.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "The reminder's id, rmd_…" } },
+      required: ["id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "reschedule_reminder",
+    description:
+      "Move one of the person's reminders to a new time: one still waiting, or one that already " +
+      'fired, which snoozes it ("remind me again in an hour"). Find its id with list_reminders. Give the ' +
+      "time as in create_reminder.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "The reminder's id, rmd_…" },
+        in: { type: "string", description: 'How long from now, e.g. "1h". Use this or at.' },
+        at: { type: "string", description: "When, as in create_reminder. Use this or in." },
+        timezone: { type: "string", description: "IANA timezone for at. Empty keeps the reminder's." },
+      },
+      required: ["id"],
+      additionalProperties: false,
+    },
+  },
+];
+
 /** HandlerOptions is which tools a turn gets beyond nothing: the delegation tools when it has
- * playbooks, routine_finish in a routine's chat, create_routine in a person's web chat. */
+ * playbooks, routine_finish in a routine's chat, create_routine in a person's web chat, and the
+ * reminder tools in a person's conversation. */
 export interface HandlerOptions {
   /** delegate offers the delegation tools (and start_chat). Default true. */
   delegate?: boolean;
   routine?: boolean;
   createRoutine?: boolean;
+  reminders?: boolean;
 }
 
 /** Handler answers one request. It is separated from the transport so the tools can be
@@ -326,6 +414,7 @@ export function newHandler(client: Client, opts: HandlerOptions = {}): Handler {
     ...(opts.delegate === false ? [] : tools),
     ...(opts.routine ? [routineFinishTool] : []),
     ...(opts.createRoutine ? [createRoutineTool] : []),
+    ...(opts.reminders ? reminderTools : []),
   ];
   return async (method, params) => {
     switch (method) {
@@ -426,6 +515,32 @@ async function callTool(client: Client, params: Record<string, unknown>): Promis
         });
         return ok(message ?? "Created.");
       }
+      case "create_reminder": {
+        const { message } = await client.createReminder({
+          note: requireString(args, "note"),
+          at: optionalString(args, "at"),
+          in: optionalString(args, "in"),
+          timezone: optionalString(args, "timezone"),
+          followUp: args.follow_up === true ? true : undefined,
+        });
+        return ok(message ?? "Set.");
+      }
+      case "list_reminders": {
+        const { message } = await client.listReminders();
+        return ok(message ?? "No reminders.");
+      }
+      case "cancel_reminder": {
+        const { message } = await client.cancelReminder(requireString(args, "id"));
+        return ok(message ?? "Cancelled.");
+      }
+      case "reschedule_reminder": {
+        const { message } = await client.rescheduleReminder(requireString(args, "id"), {
+          at: optionalString(args, "at"),
+          in: optionalString(args, "in"),
+          timezone: optionalString(args, "timezone"),
+        });
+        return ok(message ?? "Moved.");
+      }
       case "start_chat": {
         const title = requireString(args, "title");
         const opening = requireString(args, "opening");
@@ -507,6 +622,17 @@ function requireString(args: Record<string, unknown>, key: string): string {
   return value;
 }
 
+function optionalString(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string") {
+    throw new RPCError(InvalidParams, `${key} must be a string`);
+  }
+  return value.trim() === "" ? undefined : value;
+}
+
 /** serve reads newline-delimited JSON-RPC from `input` and writes answers to `write`.
  *
  * Two rules from the specification carry the weight here. A NOTIFICATION — a message with no
@@ -579,6 +705,7 @@ async function main(): Promise<number> {
       delegate: !process.argv.slice(2).includes(NoPlaybooksFlag),
       routine: process.argv.slice(2).includes(RoutineFlag),
       createRoutine: process.argv.slice(2).includes(CreateRoutineFlag),
+      reminders: process.argv.slice(2).includes(RemindersFlag),
     }),
     (message) => process.stderr.write(`podium-mcp: ${message}\n`),
   );

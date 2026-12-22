@@ -383,6 +383,13 @@ describe("decodeBrief", () => {
     expect(brief.delegation?.routines).toBe(true);
   });
 
+  it("accepts an empty menu on a turn that may set reminders, which has a token for the reminder tools", () => {
+    const brief = decodeBrief(
+      encode({ ...minimal, delegation: { url: "http://h", token_env: "T", playbooks: [], reminders: true } }),
+    );
+    expect(brief.delegation?.reminders).toBe(true);
+  });
+
   it("refuses an unknown key inside the delegation block", () => {
     // The token travels in the environment. A brief that could carry one is a brief that
     // must never be logged, and this is what keeps that true.

@@ -71,7 +71,7 @@ describe("Header", () => {
       .getAllByRole("button", { expanded: true })
       .map((button) => button.textContent);
     expect(toggles).toEqual(["Work", "Agents", "Access", "Compute", "Organization"]);
-    expect(groupLinks("Work")).toEqual(["Chat", "Issues", "Routines", "Tasks"]);
+    expect(groupLinks("Work")).toEqual(["Chat", "Issues", "Routines", "Reminders", "Tasks"]);
     // Sessions is hidden for now, though its page still answers at its address.
     expect(screen.queryByRole("link", { name: "Sessions" })).toBeNull();
     expect(groupLinks("Agents")).toEqual(["Assistants", "Playbooks", "Skills", "Memory", "MCP servers"]);
@@ -287,6 +287,7 @@ describe("Header", () => {
     mount({ ...base, agentEnabled: true });
     const pages: [string, NavIconName][] = [
       ["Chat", "chat"],
+      ["Reminders", "reminders"],
       ["Tasks", "tasks"],
       ["Assistants", "assistants"],
       ["Playbooks", "playbooks"],

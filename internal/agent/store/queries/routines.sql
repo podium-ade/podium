@@ -233,8 +233,9 @@ where not enabled and paused_until is not null and paused_until <= @now
 order by paused_until
 limit @page_limit::int;
 
--- PersonSpendSince is what a person's routines spent since a moment: their turns and the
--- tasks those turns delegated, as RoutineSpendSince counts them.
+-- PersonSpendSince is what a person's routines and reminders' follow-ups spent since a moment:
+-- their turns and the tasks those turns delegated, as RoutineSpendSince counts them. Both are
+-- work started with nobody present, and share one daily cap (0060).
 -- name: PersonSpendSince :one
 select (coalesce((select sum(t.cost_usd) from turns t
                     join routine_runs r on r.id = t.routine_run_id
@@ -244,7 +245,13 @@ select (coalesce((select sum(t.cost_usd) from turns t
                     join turns t on t.id = d.turn_id
                     join routine_runs r on r.id = t.routine_run_id
                     join routines o on o.id = r.routine_id
-                   where o.owner_login = @owner_login and d.created_at >= @since), 0))::float8;
+                   where o.owner_login = @owner_login and d.created_at >= @since), 0)
+      + coalesce((select sum(t.cost_usd) from turns t
+                    join reminders m on m.turn_id = t.id
+                   where m.owner_login = @owner_login and t.started_at >= @since), 0)
+      + coalesce((select sum(d.cost_usd) from delegations d
+                    join reminders m on m.turn_id = d.turn_id
+                   where m.owner_login = @owner_login and d.created_at >= @since), 0))::float8;
 
 -- RunningRoutineRunOf is a routine's run still going, if any.
 -- name: RunningRoutineRunOf :one

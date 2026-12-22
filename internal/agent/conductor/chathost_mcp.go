@@ -121,7 +121,8 @@ var chatTitleTools = []chatTool{{
 
 // chatDelegateToolsFor is the podium server's tools for a turn: delegation when it has
 // playbooks to delegate to (start_chat rides with them, as it always has), routine_finish in a
-// routine's chat, and create_routine in a web chat that is not one.
+// routine's chat, create_routine in a web chat that is not one, and the reminder tools for a
+// person in Podium (reminder_tools.go).
 func (c *Conductor) chatDelegateToolsFor(ctx context.Context, token string) []chatTool {
 	var tools []chatTool
 	if g, ok := c.grantFor(ctx, token); ok && len(g.playbooks) > 0 {
@@ -131,6 +132,9 @@ func (c *Conductor) chatDelegateToolsFor(ctx context.Context, token string) []ch
 		tools = append(tools, RoutineFinishTool)
 	} else if _, ok := c.mayCreateRoutine(ctx, token); ok {
 		tools = append(tools, CreateRoutineTool)
+	}
+	if c.offersReminders(ctx, token) {
+		tools = append(tools, ReminderTools...)
 	}
 	return tools
 }
@@ -360,6 +364,12 @@ func (c *Conductor) chatDelegateTool(ctx context.Context, token, name string, ar
 			return "", err
 		}
 		return c.CreateRoutine(ctx, token, req)
+	case CreateReminderTool.Name, ListRemindersTool.Name, CancelReminderTool.Name, RescheduleReminderTool.Name:
+		req, err := ReminderArgs(args)
+		if err != nil {
+			return "", err
+		}
+		return c.CallReminderTool(ctx, token, name, req)
 	case StartChatTool.Name:
 		req, err := StartChatArgs(args)
 		if err != nil {
