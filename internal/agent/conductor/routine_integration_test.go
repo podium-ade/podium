@@ -290,9 +290,10 @@ func TestCreateRoutineSetsOneUpForThePersonWhoAsked(t *testing.T) {
 	_, err = f.cond.CreateRoutine(ctx, token, conductor.CreateRoutineRequest{Name: "Digest", Schedule: "0 9 * * *"})
 	assert.ErrorIs(t, err, conductor.ErrInvalidCreateRoutine, "an instruction is required")
 
-	// With nothing to delegate to, create_routine is all the podium server offers there; the
-	// routine's own chat gets routine_finish instead.
-	assert.Equal(t, []string{"create_routine"}, f.cond.ChatToolNamesForTest(ctx, token))
+	// With nothing to delegate to, create_routine and the person's reminder tools are all the
+	// podium server offers there; the routine's own run gets routine_finish alone.
+	assert.Equal(t, []string{"create_routine", "create_reminder", "list_reminders", "cancel_reminder", "reschedule_reminder"},
+		f.cond.ChatToolNamesForTest(ctx, token))
 	assert.Equal(t, []string{"routine_finish"}, f.cond.ChatToolNamesForTest(ctx, f.token))
 
 	msg, err := f.cond.CreateRoutine(ctx, token, conductor.CreateRoutineRequest{
