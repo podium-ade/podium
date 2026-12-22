@@ -55,6 +55,56 @@ service TurnService {
   // CreateRoutine opens a routine for the person who asked for it in this conversation, with
   // its own chat. Only a turn in a web chat that is not itself a routine may call it.
   rpc CreateRoutine(TurnServiceCreateRoutineRequest) returns (TurnServiceCreateRoutineResponse);
+  // The reminder tools (docs/agent.md, "Reminders"): a reminder is set for the person who
+  // started the turn, in its conversation, and is theirs alone. Only a turn a person in Podium
+  // is behind, in a web chat, a Slack thread or a Linear conversation, may call them. Each
+  // answers with what the turn is told, in the words the chat host's tools use.
+  rpc CreateReminder(TurnServiceCreateReminderRequest) returns (TurnServiceCreateReminderResponse);
+  rpc ListReminders(TurnServiceListRemindersRequest) returns (TurnServiceListRemindersResponse);
+  rpc CancelReminder(TurnServiceCancelReminderRequest) returns (TurnServiceCancelReminderResponse);
+  rpc RescheduleReminder(TurnServiceRescheduleReminderRequest) returns (TurnServiceRescheduleReminderResponse);
+}
+
+message TurnServiceCreateReminderRequest {
+  string note = 1;
+  // at is a local date and time read in timezone ("2026-12-22T09:00"), or one with an offset.
+  string at = 2;
+  // in is a span from now ("90m", "2h", "3d", "1w"). Exactly one of at and in.
+  string in = 3;
+  // timezone is an IANA name; empty is UTC.
+  string timezone = 4;
+  // follow_up starts the assistant again on the note when it comes due.
+  bool follow_up = 5;
+}
+
+message TurnServiceCreateReminderResponse {
+  string message = 1;
+}
+
+message TurnServiceListRemindersRequest {}
+
+message TurnServiceListRemindersResponse {
+  string message = 1;
+}
+
+message TurnServiceCancelReminderRequest {
+  string id = 1;
+}
+
+message TurnServiceCancelReminderResponse {
+  string message = 1;
+}
+
+message TurnServiceRescheduleReminderRequest {
+  string id = 1;
+  string at = 2;
+  string in = 3;
+  // timezone is an IANA name; empty keeps the reminder's.
+  string timezone = 4;
+}
+
+message TurnServiceRescheduleReminderResponse {
+  string message = 1;
 }
 
 message TurnServiceCreateRoutineRequest {

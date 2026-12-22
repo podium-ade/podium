@@ -319,6 +319,11 @@ type BriefDelegation struct {
 	// Routines is set when the turn may set up a routine for the person it answers
 	// (create_routine): a web chat that is not itself a routine's.
 	Routines bool `json:"routines,omitempty"`
+	// Reminders is set when the turn may set reminders for the person it answers
+	// (create_reminder and the rest, reminder_tools.go): a web chat, a Slack thread or a
+	// Linear conversation, outside a routine's run. The conductor still refuses a turn nobody
+	// in Podium is behind.
+	Reminders bool `json:"reminders,omitempty"`
 }
 
 // BriefPreview is one finished delegated task of this conversation that is still up.

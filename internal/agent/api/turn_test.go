@@ -22,12 +22,14 @@ type fakeDelegator struct {
 	chats    []conductor.StartChatRequest
 	finishes []conductor.RoutineFinishRequest
 	routines []conductor.CreateRoutineRequest
-	tokens   []string
-	opts     []conductor.DelegateOptions
-	dlg      store.Delegation
-	list     []store.Delegation
-	prog     string
-	err      error
+	// reminders is each reminder tool call, as "name" and what it asked.
+	reminders []reminderCall
+	tokens    []string
+	opts      []conductor.DelegateOptions
+	dlg       store.Delegation
+	list      []store.Delegation
+	prog      string
+	err       error
 }
 
 func (f *fakeDelegator) Delegate(
@@ -91,6 +93,20 @@ func (f *fakeDelegator) FinishRoutine(_ context.Context, token string, req condu
 		return "", f.err
 	}
 	return "Recorded as idle.", nil
+}
+
+type reminderCall struct {
+	name string
+	req  conductor.ReminderRequest
+}
+
+func (f *fakeDelegator) CallReminderTool(_ context.Context, token, name string, req conductor.ReminderRequest) (string, error) {
+	f.tokens = append(f.tokens, token)
+	f.reminders = append(f.reminders, reminderCall{name, req})
+	if f.err != nil {
+		return "", f.err
+	}
+	return name + " done.", nil
 }
 
 func (f *fakeDelegator) CreateRoutine(_ context.Context, token string, req conductor.CreateRoutineRequest) (string, error) {

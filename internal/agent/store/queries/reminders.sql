@@ -14,6 +14,7 @@ select * from reminders where id = @id;
 select * from reminders
  where owner_login = @owner_login
    and (@include_done::bool or status = 'pending')
+   and (@chat_id::text = '' or chat_id = @chat_id::text)
  order by (status = 'pending') desc,
           case when status = 'pending' then due_at end asc,
           due_at desc
@@ -69,3 +70,12 @@ update reminders
 -- ReleaseReminder gives a claimed reminder back, to be delivered on a later tick.
 -- name: ReleaseReminder :exec
 update reminders set claimed_until = null where id = @id and status = 'pending';
+
+-- LinkReminderTurn records the turn a follow-up started.
+-- name: LinkReminderTurn :exec
+update reminders set turn_id = @turn_id::text where id = @id;
+
+-- CountFollowUpsSince is how many of a person's follow-ups fired since a moment.
+-- name: CountFollowUpsSince :one
+select count(*)::int from reminders
+ where owner_login = @owner_login and mode = 'followup' and status = 'fired' and fired_at >= @since::timestamptz;

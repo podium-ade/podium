@@ -102,6 +102,27 @@ func NewTurnREST(turns *TurnService, gitcred *GitCredentialService, prMCP http.H
 			}
 			serveTurnREST(w, r, http.StatusCreated, in, turns.CreateRoutine)
 		})
+		mux.HandleFunc("POST /v1/reminders", func(w http.ResponseWriter, r *http.Request) {
+			in := &agentv1.TurnServiceCreateReminderRequest{}
+			if !readBody(w, r, in) {
+				return
+			}
+			serveTurnREST(w, r, http.StatusCreated, in, turns.CreateReminder)
+		})
+		mux.HandleFunc("GET /v1/reminders", func(w http.ResponseWriter, r *http.Request) {
+			serveTurnREST(w, r, http.StatusOK, &agentv1.TurnServiceListRemindersRequest{}, turns.ListReminders)
+		})
+		mux.HandleFunc("POST /v1/reminders/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+			serveTurnREST(w, r, http.StatusOK, &agentv1.TurnServiceCancelReminderRequest{Id: r.PathValue("id")}, turns.CancelReminder)
+		})
+		mux.HandleFunc("POST /v1/reminders/{id}/reschedule", func(w http.ResponseWriter, r *http.Request) {
+			in := &agentv1.TurnServiceRescheduleReminderRequest{}
+			if !readBody(w, r, in) {
+				return
+			}
+			in.Id = r.PathValue("id")
+			serveTurnREST(w, r, http.StatusOK, in, turns.RescheduleReminder)
+		})
 	}
 	if gitcred != nil {
 		mux.HandleFunc("POST /v1/git-tokens", func(w http.ResponseWriter, r *http.Request) {

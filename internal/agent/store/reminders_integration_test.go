@@ -191,11 +191,11 @@ func TestAReminderIsCancelledAndSnoozedOnlyByItsOwner(t *testing.T) {
 	_, err = s.RescheduleReminder(ctx, "ana@acme.com", r2.ID, now.Add(2*time.Hour), "", now)
 	assert.ErrorIs(t, err, ErrNotFound)
 
-	pending, err := s.ListReminders(ctx, "ana@acme.com", false, 10)
+	pending, err := s.ListReminders(ctx, "ana@acme.com", ReminderFilter{Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, pending, 1)
 	assert.Equal(t, r.ID, pending[0].ID)
-	all, err := s.ListReminders(ctx, "ana@acme.com", true, 10)
+	all, err := s.ListReminders(ctx, "ana@acme.com", ReminderFilter{IncludeDone: true, Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, all, 2)
 }

@@ -299,6 +299,18 @@ service AgentService {
   // configured by admins and owners, who manage it with the same RPCs.
   rpc ListRoutines(ListRoutinesRequest) returns (ListRoutinesResponse);
   rpc GetRoutine(GetRoutineRequest) returns (GetRoutineResponse);
+  // Reminders (docs/agent.md, "Reminders"): something a person asked to be told once. Every
+  // RPC answers for the caller's own reminders only; nobody else's are visible to anybody.
+  // ListReminders is the caller's reminders: those waiting, soonest first, then those over.
+  rpc ListReminders(ListRemindersRequest) returns (ListRemindersResponse);
+  // CreateReminder sets a reminder with no conversation: it goes to the caller's inbox, and to
+  // a Slack direct message when slack_dm is set. One in a conversation is set by asking the
+  // assistant there.
+  rpc CreateReminder(CreateReminderRequest) returns (CreateReminderResponse);
+  // CancelReminder cancels one that has not fired.
+  rpc CancelReminder(CancelReminderRequest) returns (CancelReminderResponse);
+  // RescheduleReminder moves one to a new time: one waiting, or one that fired, armed again.
+  rpc RescheduleReminder(RescheduleReminderRequest) returns (RescheduleReminderResponse);
   // CreateRoutine opens the routine and its chat.
   rpc CreateRoutine(CreateRoutineRequest) returns (CreateRoutineResponse);
   rpc UpdateRoutine(UpdateRoutineRequest) returns (UpdateRoutineResponse);
@@ -511,6 +523,76 @@ message GetRoutineResponse {
   // subject_title is no longer set: a ticket's events run in the ticket's conversation, which
   // is no routine's chat.
   string subject_title = 2 [deprecated = true];
+}
+
+message Reminder {
+  string id = 1;
+  string note = 2;
+  // mode is "nudge" (it is said) or "followup" (it is said, and the assistant acts on it).
+  string mode = 3;
+  google.protobuf.Timestamp due_at = 4;
+  // timezone is the IANA name the time was given in, and is shown in.
+  string timezone = 5;
+  // chat_id and chat_title are the conversation it was set in; empty for one with none.
+  string chat_id = 6;
+  string chat_title = 7;
+  // source_kind is where that conversation lives: "chat", "slack" or "linear".
+  string source_kind = 8;
+  bool slack_dm = 9;
+  // status is "pending", "fired", "cancelled" or "failed".
+  string status = 10;
+  // failure is why a failed one was given up on.
+  string failure = 11;
+  google.protobuf.Timestamp fired_at = 12;
+  google.protobuf.Timestamp created_at = 13;
+}
+
+message ListRemindersRequest {
+  // include_done adds those that fired, failed or were cancelled, after those waiting.
+  bool include_done = 1;
+  // chat_id keeps only those set in one conversation.
+  string chat_id = 2;
+  int32 limit = 3;
+}
+
+message ListRemindersResponse {
+  repeated Reminder reminders = 1;
+  // slack_dm_available is whether a reminder can be sent as a Slack direct message now: Slack
+  // is connected. It goes to the Slack account with the caller's email.
+  bool slack_dm_available = 2;
+  // max_pending is how many reminders one person may have waiting.
+  int32 max_pending = 3;
+}
+
+message CreateReminderRequest {
+  string note = 1;
+  google.protobuf.Timestamp due_at = 2;
+  // timezone is the IANA name the time is shown in; empty is UTC.
+  string timezone = 3;
+  bool slack_dm = 4;
+}
+
+message CreateReminderResponse {
+  Reminder reminder = 1;
+}
+
+message CancelReminderRequest {
+  string id = 1;
+}
+
+message CancelReminderResponse {
+  Reminder reminder = 1;
+}
+
+message RescheduleReminderRequest {
+  string id = 1;
+  google.protobuf.Timestamp due_at = 2;
+  // timezone is the IANA name the time is shown in; empty keeps the reminder's.
+  string timezone = 3;
+}
+
+message RescheduleReminderResponse {
+  Reminder reminder = 1;
 }
 
 message CreateRoutineRequest {

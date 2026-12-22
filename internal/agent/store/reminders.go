@@ -63,10 +63,12 @@ type Reminder struct {
 	SourceKind string
 	Ref        string
 	// SlackDM sends the reminder as a Slack direct message too.
-	SlackDM   bool
-	Status    string
-	Failure   string
-	FiredAt   *time.Time
+	SlackDM bool
+	Status  string
+	Failure string
+	FiredAt *time.Time
+	// TurnID is the turn a follow-up started.
+	TurnID    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -170,11 +172,20 @@ func (s *Store) GetReminder(ctx context.Context, id string) (Reminder, error) {
 	return reminderFromRow(row), nil
 }
 
+// ReminderFilter narrows ListReminders.
+type ReminderFilter struct {
+	// IncludeDone adds those that fired, failed or were cancelled, after those still to come.
+	IncludeDone bool
+	// ChatID keeps only those set in one conversation; empty is every one.
+	ChatID string
+	Limit  int
+}
+
 // ListReminders is owner's reminders: those still to come, soonest first, then, with
-// includeDone, those that are over, latest first.
-func (s *Store) ListReminders(ctx context.Context, owner string, includeDone bool, limit int) ([]Reminder, error) {
+// IncludeDone, those that are over, latest first.
+func (s *Store) ListReminders(ctx context.Context, owner string, f ReminderFilter) ([]Reminder, error) {
 	rows, err := s.q.ListReminders(ctx, db.ListRemindersParams{
-		OwnerLogin: owner, IncludeDone: includeDone, PageLimit: int32(clampLimit(limit)),
+		OwnerLogin: owner, IncludeDone: f.IncludeDone, ChatID: f.ChatID, PageLimit: int32(clampLimit(f.Limit)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list the reminders of %s: %w", owner, err)
@@ -274,11 +285,28 @@ func (s *Store) NotifyReminder(ctx context.Context, r Reminder) (bool, error) {
 	return n > 0, nil
 }
 
+// LinkReminderTurn records the turn a follow-up started, which its spend is counted by.
+func (s *Store) LinkReminderTurn(ctx context.Context, id, turnID string) error {
+	if err := s.q.LinkReminderTurn(ctx, db.LinkReminderTurnParams{ID: id, TurnID: turnID}); err != nil {
+		return fmt.Errorf("link reminder %s to turn %s: %w", id, turnID, err)
+	}
+	return nil
+}
+
+// CountFollowUpsSince is how many of owner's follow-ups fired since a moment.
+func (s *Store) CountFollowUpsSince(ctx context.Context, owner string, since time.Time) (int, error) {
+	n, err := s.q.CountFollowUpsSince(ctx, db.CountFollowUpsSinceParams{OwnerLogin: owner, Since: since.UTC()})
+	if err != nil {
+		return 0, fmt.Errorf("count the follow-ups of %s: %w", owner, err)
+	}
+	return int(n), nil
+}
+
 func reminderFromRow(r db.Reminder) Reminder {
 	return Reminder{
 		ID: r.ID, OwnerLogin: r.OwnerLogin, Note: r.Note, Mode: r.Mode, DueAt: r.DueAt.UTC(),
 		Timezone: r.Timezone, ChatID: deref(r.ChatID), SourceKind: r.SourceKind, Ref: r.Ref,
-		SlackDM: r.SlackDm, Status: r.Status, Failure: r.Failure, FiredAt: utcPtr(r.FiredAt),
+		SlackDM: r.SlackDm, Status: r.Status, Failure: r.Failure, FiredAt: utcPtr(r.FiredAt), TurnID: deref(r.TurnID),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }

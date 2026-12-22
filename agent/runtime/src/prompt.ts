@@ -49,6 +49,9 @@ export function buildSystemPrompt(brief: TurnBrief, opts: PromptOptions = {}): s
   if (brief.delegation?.routines) {
     sections.push(createRoutineBlock());
   }
+  if (brief.delegation?.reminders) {
+    sections.push(remindersBlock(brief));
+  }
   if (onHost(brief) && brief.source.kind === "slack" && brief.delegation) {
     sections.push(slackPlaybookBlock(brief));
   }
@@ -358,7 +361,28 @@ each hour whether…"), you can set it up with \`podium_create_routine\`. Agree 
 when before you call it, and ask their timezone when the time of day matters. Write its
 instruction as the whole brief for one run: the run starts fresh, without this conversation.
 Tell them when it first runs and link its chat from the tool's answer. Do not offer a routine
-for something they asked once.`;
+for something they asked once: that is a reminder.`;
+}
+
+/**
+ * remindersBlock is how a person's conversation sets a reminder: by asking. A reminder fires
+ * once; a routine recurs.
+ */
+function remindersBlock(brief: TurnBrief): string {
+  const followUp =
+    brief.source.kind === "slack"
+      ? "In a Slack thread a reminder can only be said, not followed up: say so if they ask you to act then."
+      : "Set `follow_up` when they want you to act then (\"check whether CI passed and tell me\"): you are started\nagain here with the note as your whole instruction, so write it to stand alone.";
+  return `# Reminders
+
+When the person asks to be reminded of something once ("remind me tomorrow at 9…", "ping me in
+an hour…"), set it with \`podium_create_reminder\`. Use \`in\` for "in an hour" and \`at\` with their
+timezone for a time of day; ask their timezone when you do not know it, and call
+\`podium_list_reminders\` when you are not sure of today's date. Say back when it is set for. At
+that time it is said here and put in their Podium inbox.
+${followUp}
+"Remind me again in an hour" about one that fired is \`podium_reschedule_reminder\` on it; find
+its id with \`podium_list_reminders\`. Reminders are only ever for the person who asks.`;
 }
 
 /** GitHubReadServer is the conductor's read-only GitHub reader a routine's turn gets. */

@@ -55,6 +55,22 @@ export interface CreateRoutineArgs {
   notes?: string;
 }
 
+/** CreateReminderArgs is what create_reminder asks for (podium.agent.v1.TurnServiceCreateReminderRequest). */
+export interface CreateReminderArgs {
+  note: string;
+  at?: string;
+  in?: string;
+  timezone?: string;
+  followUp?: boolean;
+}
+
+/** RescheduleReminderArgs is when reschedule_reminder moves a reminder to. */
+export interface RescheduleReminderArgs {
+  at?: string;
+  in?: string;
+  timezone?: string;
+}
+
 /** StartedChat is the chat the conductor opened (podium.agent.v1.StartChatResponse). */
 export interface StartedChat {
   chatId?: string;
@@ -142,6 +158,22 @@ export class Client {
 
   createRoutine(args: CreateRoutineArgs): Promise<{ message?: string }> {
     return this.call("POST", "/v1/routines", args);
+  }
+
+  createReminder(args: CreateReminderArgs): Promise<{ message?: string }> {
+    return this.call("POST", "/v1/reminders", args);
+  }
+
+  listReminders(): Promise<{ message?: string }> {
+    return this.call("GET", "/v1/reminders");
+  }
+
+  cancelReminder(id: string): Promise<{ message?: string }> {
+    return this.call("POST", `/v1/reminders/${encodeURIComponent(id)}/cancel`);
+  }
+
+  rescheduleReminder(id: string, args: RescheduleReminderArgs): Promise<{ message?: string }> {
+    return this.call("POST", `/v1/reminders/${encodeURIComponent(id)}/reschedule`, args);
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {

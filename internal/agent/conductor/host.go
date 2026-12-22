@@ -272,7 +272,9 @@ func (c *Conductor) hostBrief(b *Brief, menu []DelegablePlaybook, running []Brie
 	// A routine's turn has a token even with nothing to delegate to: routine_finish rides on
 	// it. So does a web chat's, where the person may ask for a routine (create_routine).
 	routines := b.Routine == nil && b.Source.Kind == SourceChat && c.creator() != nil
-	if c.host.TurnURL != "" && (len(menu) > 0 || b.Routine != nil || routines) {
+	// So does any person's conversation, where they may ask to be reminded of something.
+	reminders := b.Routine == nil && reminderSources[b.Source.Kind] && c.store != nil
+	if c.host.TurnURL != "" && (len(menu) > 0 || b.Routine != nil || routines || reminders) {
 		b.Delegation = &BriefDelegation{
 			URL:       c.host.TurnURL,
 			TokenEnv:  TurnTokenEnv,
@@ -280,6 +282,7 @@ func (c *Conductor) hostBrief(b *Brief, menu []DelegablePlaybook, running []Brie
 			Running:   running,
 			Previews:  previews,
 			Routines:  routines,
+			Reminders: reminders,
 		}
 	}
 	// A pull request's own diff and files, read here rather than in a container. The turn's

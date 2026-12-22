@@ -281,6 +281,7 @@ type Reminder struct {
 	Failure      string
 	ClaimedUntil *time.Time
 	FiredAt      *time.Time
+	TurnID       *string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }

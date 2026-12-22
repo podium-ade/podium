@@ -423,6 +423,24 @@ describe("buildSystemPrompt", () => {
     expect(prompt).not.toContain("as the routine's owner");
   });
 
+  it("tells a conversation that may set reminders how, and that a Slack thread cannot follow up", () => {
+    const brief: TurnBrief = {
+      ...golden(),
+      runs_on: "host",
+      repos: undefined,
+      source: { ...golden().source, kind: "chat" },
+      delegation: { url: "http://h", token_env: "T", playbooks: [], reminders: true },
+    };
+    const prompt = buildSystemPrompt(brief);
+    expect(prompt).toContain("# Reminders");
+    expect(prompt).toContain("podium_create_reminder");
+    expect(prompt).toContain("Set `follow_up`");
+    const slack = buildSystemPrompt({ ...brief, source: { ...brief.source, kind: "slack" } });
+    expect(slack).toContain("can only be said, not followed up");
+    expect(slack).not.toContain("Set `follow_up`");
+    expect(buildSystemPrompt({ ...brief, delegation: undefined })).not.toContain("# Reminders");
+  });
+
   it("tells a web chat that may create routines how, and leaves it out otherwise", () => {
     const brief: TurnBrief = {
       ...golden(),

@@ -13,7 +13,7 @@ import (
 const cancelReminder = `-- name: CancelReminder :one
 update reminders set status = 'cancelled', claimed_until = null, updated_at = now()
  where id = $1 and owner_login = $2 and status = 'pending'
-returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, created_at, updated_at
+returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, turn_id, created_at, updated_at
 `
 
 type CancelReminderParams struct {
@@ -41,6 +41,7 @@ func (q *Queries) CancelReminder(ctx context.Context, arg CancelReminderParams) 
 		&i.Failure,
 		&i.ClaimedUntil,
 		&i.FiredAt,
+		&i.TurnID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -56,7 +57,7 @@ update reminders set claimed_until = $1::timestamptz
     order by r.due_at
     limit $3::int
     for update skip locked)
-returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, created_at, updated_at
+returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, turn_id, created_at, updated_at
 `
 
 type ClaimDueRemindersParams struct {
@@ -92,6 +93,7 @@ func (q *Queries) ClaimDueReminders(ctx context.Context, arg ClaimDueRemindersPa
 			&i.Failure,
 			&i.ClaimedUntil,
 			&i.FiredAt,
+			&i.TurnID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -103,6 +105,24 @@ func (q *Queries) ClaimDueReminders(ctx context.Context, arg ClaimDueRemindersPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const countFollowUpsSince = `-- name: CountFollowUpsSince :one
+select count(*)::int from reminders
+ where owner_login = $1 and mode = 'followup' and status = 'fired' and fired_at >= $2::timestamptz
+`
+
+type CountFollowUpsSinceParams struct {
+	OwnerLogin string
+	Since      time.Time
+}
+
+// CountFollowUpsSince is how many of a person's follow-ups fired since a moment.
+func (q *Queries) CountFollowUpsSince(ctx context.Context, arg CountFollowUpsSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countFollowUpsSince, arg.OwnerLogin, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const countPendingReminders = `-- name: CountPendingReminders :one
@@ -121,7 +141,7 @@ const createReminder = `-- name: CreateReminder :one
 
 insert into reminders (id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, created_at, updated_at
+returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, turn_id, created_at, updated_at
 `
 
 type CreateReminderParams struct {
@@ -167,6 +187,7 @@ func (q *Queries) CreateReminder(ctx context.Context, arg CreateReminderParams) 
 		&i.Failure,
 		&i.ClaimedUntil,
 		&i.FiredAt,
+		&i.TurnID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -204,7 +225,7 @@ func (q *Queries) ForgetReminderNotice(ctx context.Context, reminderID string) e
 }
 
 const getReminder = `-- name: GetReminder :one
-select id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, created_at, updated_at from reminders where id = $1
+select id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, turn_id, created_at, updated_at from reminders where id = $1
 `
 
 func (q *Queries) GetReminder(ctx context.Context, id string) (Reminder, error) {
@@ -225,32 +246,55 @@ func (q *Queries) GetReminder(ctx context.Context, id string) (Reminder, error) 
 		&i.Failure,
 		&i.ClaimedUntil,
 		&i.FiredAt,
+		&i.TurnID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
+const linkReminderTurn = `-- name: LinkReminderTurn :exec
+update reminders set turn_id = $1::text where id = $2
+`
+
+type LinkReminderTurnParams struct {
+	TurnID string
+	ID     string
+}
+
+// LinkReminderTurn records the turn a follow-up started.
+func (q *Queries) LinkReminderTurn(ctx context.Context, arg LinkReminderTurnParams) error {
+	_, err := q.db.Exec(ctx, linkReminderTurn, arg.TurnID, arg.ID)
+	return err
+}
+
 const listReminders = `-- name: ListReminders :many
-select id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, created_at, updated_at from reminders
+select id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, turn_id, created_at, updated_at from reminders
  where owner_login = $1
    and ($2::bool or status = 'pending')
+   and ($3::text = '' or chat_id = $3::text)
  order by (status = 'pending') desc,
           case when status = 'pending' then due_at end asc,
           due_at desc
- limit $3::int
+ limit $4::int
 `
 
 type ListRemindersParams struct {
 	OwnerLogin  string
 	IncludeDone bool
+	ChatID      string
 	PageLimit   int32
 }
 
 // ListReminders is a person's reminders: those still to come, soonest first, then those that
 // fired, failed or were cancelled, latest first.
 func (q *Queries) ListReminders(ctx context.Context, arg ListRemindersParams) ([]Reminder, error) {
-	rows, err := q.db.Query(ctx, listReminders, arg.OwnerLogin, arg.IncludeDone, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listReminders,
+		arg.OwnerLogin,
+		arg.IncludeDone,
+		arg.ChatID,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -273,6 +317,7 @@ func (q *Queries) ListReminders(ctx context.Context, arg ListRemindersParams) ([
 			&i.Failure,
 			&i.ClaimedUntil,
 			&i.FiredAt,
+			&i.TurnID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -301,7 +346,7 @@ update reminders
    set due_at = $1, timezone = $2, status = 'pending', failure = '',
        claimed_until = null, fired_at = null, updated_at = now()
  where id = $3 and owner_login = $4 and status in ('pending', 'fired')
-returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, created_at, updated_at
+returning id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, status, failure, claimed_until, fired_at, turn_id, created_at, updated_at
 `
 
 type RescheduleReminderParams struct {
@@ -337,6 +382,7 @@ func (q *Queries) RescheduleReminder(ctx context.Context, arg RescheduleReminder
 		&i.Failure,
 		&i.ClaimedUntil,
 		&i.FiredAt,
+		&i.TurnID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

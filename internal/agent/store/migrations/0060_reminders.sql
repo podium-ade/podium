@@ -10,7 +10,7 @@ create table if not exists reminders (
   id            text        primary key,
   owner_login   text        not null,
   note          text        not null,
-  -- nudge posts the note; followup (a later phase) starts the assistant on it.
+  -- nudge says the note; followup says it and starts the assistant on it, in its conversation.
   mode          text        not null default 'nudge' check (mode in ('nudge', 'followup')),
   due_at        timestamptz not null,
   -- timezone is the one the owner gave the time in, to say it back to them in.
@@ -27,6 +27,8 @@ create table if not exists reminders (
   -- it passes, and takes it up again if the one making it died.
   claimed_until timestamptz,
   fired_at      timestamptz,
+  -- turn_id is the turn a follow-up started, which its spend is counted by.
+  turn_id       text        references turns (id) on delete set null,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   -- A conversation is a chat with a source and a ref to post through, or nothing at all.
@@ -37,6 +39,8 @@ create table if not exists reminders (
 );
 create index if not exists reminders_due_idx on reminders (due_at) where status = 'pending';
 create index if not exists reminders_owner_idx on reminders (owner_login, due_at desc);
+create index if not exists reminders_chat_idx on reminders (chat_id) where status = 'pending';
+create index if not exists reminders_turn_idx on reminders (turn_id) where turn_id is not null;
 
 -- The inbox learns one more kind, the only one that may have no chat: a reminder set on the
 -- Reminders page. Each reminder is in its owner's inbox once, however often its delivery is
