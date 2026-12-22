@@ -4641,19 +4641,41 @@ everything for the dev token; and `ListMemberRoutines` and `SetRoutineLimits` fo
 ## Reminders
 
 A **reminder** is something a person asked to be told once, at one moment: "remind me Friday
-at 9 to check whether #42's CI went green". A routine recurs and every run is a model turn. A
-reminder fires once, and a **nudge** (the kind there is now) costs nothing: no model is asked
-anything when it fires.
+at 9 to check whether #42's CI went green". A routine recurs and every run is a model turn; a
+reminder fires once. A **nudge** costs nothing: no model is asked anything when it fires. A
+**follow-up** also starts the assistant on it then.
 
 A reminder is always for the person who set it. It belongs to them alone: nobody else can see
-it, move it or cancel it while it is waiting. Once it fires in a shared conversation, everyone in
-that conversation sees it.
+it, move it or cancel it, the dev token included. Once it fires in a shared conversation,
+everyone in that conversation sees it.
 
-**Where it was set is where it is said.** A reminder set in a conversation (a web chat, a Slack
-thread, a Linear issue) remembers that conversation and is said there, as a line of the
-assistant's, through the same path an answer takes. A Slack thread and a Linear issue each hear
-it their own way, and their record in Podium keeps it. A reminder with no conversation goes to
-the inbox alone, and to a Slack direct message when its owner asked for one.
+### Setting one
+
+- **By asking**, in a web chat, a Slack thread or a Linear conversation: "remind me in an hour
+  to look at the canary". The assistant has four tools, on the chat host's `podium` server and
+  the runtime's, and as `/v1/reminders` on the turn surface:
+  - `create_reminder`: the note, and the time as `in` (`"90m"`, `"2h"`, `"1h30m"`, `"3d"`,
+    `"1w"`) or as `at` (`"2026-12-22T09:00"` read in `timezone`, or a time with an offset).
+    `follow_up` makes it a follow-up.
+  - `list_reminders`: the current time, the person's reminders that are waiting, and the last
+    few that fired. A turn unsure of today's date finds it here.
+  - `cancel_reminder`: one that has not fired.
+  - `reschedule_reminder`: a new time for one that is waiting, or for one that fired, which
+    snoozes it ("remind me again in an hour", said in the conversation where it fired).
+
+  The tools are offered to a turn outside a routine's run, and refused for a turn nobody in
+  Podium is behind: a Slack person who has not signed in to Podium is told to use the
+  Reminders page. The reminder is set in the conversation the turn is in, and the brief's
+  `delegation.reminders` adds a Reminders block to the prompt.
+- **On the Reminders page** (Work → Reminders): a note, a date and time in a timezone, and
+  **Also send it to me on Slack**, which needs Slack connected. A reminder set here has no
+  conversation. It goes to the inbox, and to a Slack direct message to the Slack account with
+  the person's email when they asked for one. It is a nudge. The page lists what is coming up,
+  where each will be said, and what became of the earlier ones. A waiting reminder can be moved
+  or cancelled there.
+
+A conversation with a reminder of yours waiting shows it in its header, with how soon it is;
+it opens the Reminders page. Only you see it.
 
 ### When it fires
 
@@ -4664,7 +4686,9 @@ tick ─► due? ─► inbox item (once) ─► Slack DM if asked (once)
                               │
                               yes ─► conversation busy? ── yes ─► wait for the next tick
                                             │                        (a day at most, then failed)
-                                            no ─► said in the conversation ─► fired
+                                            no ─► said in the conversation ─► follow-up? ─► turn
+                                                                                 │
+                                                                                 └─► fired
 ```
 
 - **The leading conductor ticks** every 15 seconds (`WhileLeader("source:reminders")`), as it
@@ -4689,21 +4713,37 @@ In the inbox, a reminder is an alert. One from a conversation opens it; every on
 **Dismiss**, which marks it read in every browser. It is the only kind of inbox item that can
 have no chat.
 
+### Follow-ups
+
+A follow-up is said first, "⏰ Reminder: … Following up on it now.", and then the assistant is
+started in the conversation as the reminder's owner, with the note as its instruction. It is
+started through the conversation's web chat, the way a routine's run in a ticket's conversation
+is: a web chat answers in itself, and a Linear issue's answer is relayed to the issue as the
+app's comment. The note is never written into the record as anybody's message.
+
+**A Slack thread cannot have a follow-up.** A turn started from the web on a Slack thread's
+record answers in Podium only, never in the thread, so `create_reminder` refuses `follow_up`
+there and the prompt says so; a nudge works as anywhere else.
+
+A follow-up's turn is linked to its reminder (`reminders.turn_id`). Its spend, and its tasks',
+count in the owner's routine spend (`PersonRoutineSpendSince`), so the routine limit **Daily spend
+per person** (Settings → Routines) covers follow-ups too. One that would go over it, or
+that would be the owner's 61st in an hour, is said without following up and says why: "(Not
+following up: …)". So is one on a conductor with no host runtime. A follow-up that could not
+start is not tried again; the line was said.
+
 ### Limits
 
 A person may have **50 reminders waiting** at once, each set **at most a year ahead**. A time
 that went by in the last five minutes counts as now. A note is at most 2,000 characters.
 
-### Snoozing
-
-A reminder that fired can be moved to a new time (`RescheduleReminder`), which arms it again.
-Its last firing leaves the inbox, so the next firing is news rather than an item already read.
-
 ### Needs
 
-Nothing beyond the conductor's database: a nudge needs no host runtime, so every conductor has
-the scheduler and only the leader runs it. A Slack message needs Slack connected when the
-reminder fires; without it the reminder is in the inbox alone. Table: `reminders`, and
+A nudge needs nothing beyond the conductor's database, so every conductor has the scheduler and
+only the leader runs it. A follow-up needs the web chat and a host runtime, as a routine does. A
+Slack message needs Slack connected when the reminder fires; without it the reminder is in the
+inbox alone. The RPCs are `ListReminders`, `CreateReminder`, `CancelReminder` and
+`RescheduleReminder`, each answering for the caller's own reminders. Table: `reminders`, and
 `notifications.reminder_id` (`0060`).
 
 ---
