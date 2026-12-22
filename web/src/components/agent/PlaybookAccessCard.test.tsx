@@ -105,6 +105,25 @@ describe("PlaybookAccessCard", () => {
     );
   });
 
+  it("keeps unsaved role edits when the outsiders' part is saved", async () => {
+    setPlaybookOutsiders.mockImplementation(async () => {
+      listPlaybookAccess.mockResolvedValue({
+        access: [{ playbook: "incident-triage", restricted: false, grants: {}, outsiders: "podium", runAs: "" }],
+      });
+      return { access: {} };
+    });
+    mount(admin);
+    await userEvent.click(await screen.findByRole("radio", { name: /Only these roles/ }));
+    await userEvent.click(within(await screen.findByLabelText("Ops access to /incident-triage")).getByRole("radio", { name: "Use" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Yes, as the organization/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save for people outside Podium" }));
+    await waitFor(() => expect(listPlaybookAccess).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save for people outside Podium" })).toBeDisabled());
+    expect(screen.getByRole("radio", { name: /Only these roles/ })).toBeChecked();
+    expect(screen.getByText("Restricted to 1 role")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save access" })).toBeEnabled();
+  });
+
   it("shows a member the rule without letting them change it", async () => {
     listPlaybookAccess.mockResolvedValue({
       access: [{ playbook: "incident-triage", restricted: false, grants: {}, outsiders: "service", runAs: "service:ops-bot" }],

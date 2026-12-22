@@ -54,7 +54,8 @@ export function PlaybookAccessCard({ playbook }: { playbook: string }) {
           <p className="text-sm text-muted">Loading…</p>
         ) : (
           <AccessForm
-            key={JSON.stringify(saved ?? null)}
+            // The roles' part of the rule alone: saving the outsiders' part must not reset unsaved edits here.
+            key={JSON.stringify([saved?.restricted ?? false, sorted(saved?.grants ?? {})])}
             playbook={playbook}
             restricted={saved?.restricted ?? false}
             grants={saved?.grants ?? {}}
