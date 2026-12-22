@@ -326,6 +326,12 @@ function OutsidersForm({
           </label>
         ))}
       </fieldset>
+      {outsiders === "service" && savedOutsiders === "service" && savedRunAs === "" ? (
+        <Alert variant="warn" title="The service account it ran as was deleted">
+          It doesn't run for people outside Podium until {manage ? "you pick" : "an admin picks"} another account or
+          another choice.
+        </Alert>
+      ) : null}
       {outsiders === "service" ? (
         manage && accounts.isSuccess ? (
           list.length === 0 ? (

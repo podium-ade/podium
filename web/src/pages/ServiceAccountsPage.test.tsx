@@ -263,6 +263,7 @@ describe("ServiceAccountsPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Manage ops-bot" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete…" }));
+    expect(within(dialog).getByText(/incident-triage runs as it/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete ops-bot" }));
     await waitFor(() => expect(deleteServiceAccount).toHaveBeenCalledWith({ login: "service:ops-bot" }));
     expect(deleteMcpServer).toHaveBeenCalledWith({ name: "linear", forLogin: "service:ops-bot" });

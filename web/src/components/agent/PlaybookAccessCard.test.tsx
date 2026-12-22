@@ -124,6 +124,14 @@ describe("PlaybookAccessCard", () => {
     expect(screen.getByRole("button", { name: "Save access" })).toBeEnabled();
   });
 
+  it.each([RoleAdmin, RoleMember])("says a deleted service account leaves it refusing outsiders, to a %s", async (role) => {
+    listPlaybookAccess.mockResolvedValue({
+      access: [{ playbook: "incident-triage", restricted: false, grants: {}, outsiders: "service", runAs: "" }],
+    });
+    mount({ ...admin, roles: [role] });
+    expect(await screen.findByText("The service account it ran as was deleted")).toBeInTheDocument();
+  });
+
   it("shows a member the rule without letting them change it", async () => {
     listPlaybookAccess.mockResolvedValue({
       access: [{ playbook: "incident-triage", restricted: false, grants: {}, outsiders: "service", runAs: "service:ops-bot" }],

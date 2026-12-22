@@ -167,7 +167,13 @@ export function ServiceAccountsPage() {
 
       {creating ? <CreateDialog onClose={() => setCreating(false)} onCreated={(login) => setOpen(login)} /> : null}
       {opened ? (
-        <ManageDialog key={opened.login} account={opened} roles={roles} onClose={() => setOpen(undefined)} />
+        <ManageDialog
+          key={opened.login}
+          account={opened}
+          roles={roles}
+          runsFor={runsFor(opened.login)}
+          onClose={() => setOpen(undefined)}
+        />
       ) : null}
     </div>
   );
@@ -329,7 +335,17 @@ function Row({ title, detail, children }: { title: ReactNode; detail?: ReactNode
  * ManageDialog is one service account: its details, its roles, its connected accounts and its
  * secrets, each part editable by whoever the server lets change it.
  */
-function ManageDialog({ account, roles, onClose }: { account: ServiceAccount; roles: Role[]; onClose: () => void }) {
+function ManageDialog({
+  account,
+  roles,
+  runsFor,
+  onClose,
+}: {
+  account: ServiceAccount;
+  roles: Role[];
+  runsFor: string[];
+  onClose: () => void;
+}) {
   const viewer = useViewer();
   const admin = canManageInfra(viewer);
   const owner = canManageUsers(viewer);
@@ -353,7 +369,7 @@ function ManageDialog({ account, roles, onClose }: { account: ServiceAccount; ro
             </>
           ) : null}
           {account.manageable ? <SecretsSection account={account} /> : null}
-          {admin ? <DeleteSection account={account} onDeleted={onClose} /> : null}
+          {admin ? <DeleteSection account={account} runsFor={runsFor} onDeleted={onClose} /> : null}
         </div>
       </DialogContent>
     </Dialog>
@@ -889,7 +905,15 @@ function SecretsSection({ account }: { account: ServiceAccount }) {
  * which takes its roles and secrets with it. A connection that can't be removed stops the
  * delete, so nothing is left behind under a name somebody could later reuse.
  */
-function DeleteSection({ account, onDeleted }: { account: ServiceAccount; onDeleted: () => void }) {
+function DeleteSection({
+  account,
+  runsFor,
+  onDeleted,
+}: {
+  account: ServiceAccount;
+  runsFor: string[];
+  onDeleted: () => void;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
   const viewer = useViewer();
@@ -908,6 +932,7 @@ function DeleteSection({ account, onDeleted }: { account: ServiceAccount; onDele
     onSuccess: async () => {
       toast(`${account.name} deleted.`, "ok");
       await qc.invalidateQueries({ queryKey: accountsKey });
+      await qc.invalidateQueries({ queryKey: playbookAccessKey });
       await qc.invalidateQueries({ queryKey: ["roles"] });
       onDeleted();
     },
@@ -933,6 +958,13 @@ function DeleteSection({ account, onDeleted }: { account: ServiceAccount; onDele
           </Button>
         )
       }
-    />
+    >
+      {confirming && runsFor.length > 0 ? (
+        <Alert variant="warn" title={`${runsFor.join(", ")} ${runsFor.length === 1 ? "runs" : "run"} as it`}>
+          For people outside Podium. {runsFor.length === 1 ? "It" : "They"} will refuse them until you change who can run{" "}
+          {runsFor.length === 1 ? "it" : "them"}.
+        </Alert>
+      ) : null}
+    </Section>
   );
 }
