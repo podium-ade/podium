@@ -23,7 +23,7 @@ func TestCustomRolesAddToMember(t *testing.T) {
 	require.Equal(t, access.DefaultMember(), got.Permissions)
 
 	ops, err := s.CreateRole(ctx, "rosa@acme.com", " Ops ", "Billing and incidents",
-		access.Permissions{access.Compute: access.Edit, access.Connections: access.View})
+		access.Permissions{access.Compute: access.Edit, access.Connections: access.Edit})
 	require.NoError(t, err)
 	require.Equal(t, "Ops", ops.Name)
 	require.Contains(t, ops.ID, "role_")
@@ -40,7 +40,7 @@ func TestCustomRolesAddToMember(t *testing.T) {
 	got, err = s.UserAccess(ctx, "maya@acme.com")
 	require.NoError(t, err)
 	require.Equal(t, access.Edit, got.Permissions[access.Compute], "the role adds")
-	require.Equal(t, access.View, got.Permissions[access.Connections])
+	require.Equal(t, access.Edit, got.Permissions[access.Connections])
 	require.Equal(t, access.Edit, got.Permissions[access.Tasks], "Member's defaults stay")
 
 	// Narrowing Member narrows everybody, but never takes away what a role adds.
@@ -48,7 +48,7 @@ func TestCustomRolesAddToMember(t *testing.T) {
 	require.NoError(t, err)
 	got, err = s.UserAccess(ctx, "maya@acme.com")
 	require.NoError(t, err)
-	require.Equal(t, access.Permissions{access.Chat: access.Edit, access.Compute: access.Edit, access.Connections: access.View}, got.Permissions)
+	require.Equal(t, access.Permissions{access.Chat: access.Edit, access.Compute: access.Edit, access.Connections: access.Edit}, got.Permissions)
 	member, err := s.MemberRole(ctx)
 	require.NoError(t, err)
 	require.Equal(t, "Member", member.Name, "Member keeps its own name")

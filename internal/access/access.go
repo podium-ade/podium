@@ -93,7 +93,9 @@ type Spec struct {
 //
 // Members offers View alone: changing people and roles is the owner's, and no role can
 // grant it. Organization offers Edit alone: everybody signed in reads the organization's
-// name, so there is nothing for View to add.
+// name, so there is nothing for View to add. Connections offers Edit alone too: its screens
+// are for changing GitHub, Slack and Linear and who turns act as, and reading the
+// connections shows credential hints, which are for whoever may change them.
 var Catalog = []Spec{
 	{Chat, []Level{View, Edit}},
 	{Tasks, []Level{View, Edit}},
@@ -110,7 +112,7 @@ var Catalog = []Spec{
 	{Compute, []Level{View, Edit}},
 	{Usage, []Level{View}},
 	{Members, []Level{View}},
-	{Connections, []Level{View, Edit}},
+	{Connections, []Level{Edit}},
 	{Organization, []Level{Edit}},
 }
 

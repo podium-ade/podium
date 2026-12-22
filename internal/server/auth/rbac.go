@@ -229,7 +229,7 @@ var catalog = map[string]rule{
 	agentv1connect.AgentServiceSetSlackChannelDescriptionProcedure: edit(access.Channels),
 
 	// GitHub, Slack and Linear live under Settings → Connections. Hints are still credentials.
-	agentv1connect.AgentServiceGetConnectionsProcedure:        view(access.Connections),
+	agentv1connect.AgentServiceGetConnectionsProcedure:        edit(access.Connections),
 	agentv1connect.AgentServiceSetSlackConnectionProcedure:    edit(access.Connections),
 	agentv1connect.AgentServiceClearSlackConnectionProcedure:  edit(access.Connections),
 	agentv1connect.AgentServiceSetGitHubConnectionProcedure:   edit(access.Connections),

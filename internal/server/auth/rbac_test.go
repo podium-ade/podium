@@ -131,7 +131,7 @@ func TestRestrictRBACMemberCannotReadConnections(t *testing.T) {
 	h := RestrictRBAC(view, true, okHandler())
 	rec := hit(h, agentv1connect.AgentServiceGetConnectionsProcedure, user("bob@acme.com"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
-	require.Contains(t, rec.Body.String(), "view access to connections")
+	require.Contains(t, rec.Body.String(), "edit access to connections")
 
 	admin := claimedView("cara@acme.com", store.RoleAdmin)
 	h = RestrictRBAC(admin, true, okHandler())
@@ -158,11 +158,12 @@ func TestRestrictRBACMemberCanListAndCreateTasks(t *testing.T) {
 func TestRestrictRBACCustomRoleAddsToMember(t *testing.T) {
 	t.Parallel()
 	view := claimedView("ops@acme.com", store.RoleMember)
-	view.custom = map[string]access.Permissions{"ops@acme.com": {access.Compute: access.Edit, access.Connections: access.View}}
+	view.custom = map[string]access.Permissions{"ops@acme.com": {access.Compute: access.Edit, access.Chat: access.View}}
+	view.member = access.Permissions{}
 	h := RestrictRBAC(view, true, okHandler())
 	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.NodeAdminServiceDrainNodeProcedure, user("ops@acme.com")).Code)
-	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceGetConnectionsProcedure, user("ops@acme.com")).Code)
-	require.Equal(t, http.StatusForbidden, hit(h, agentv1connect.AgentServiceSetGitHubConnectionProcedure, user("ops@acme.com")).Code,
+	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceStreamChatProcedure, user("ops@acme.com")).Code)
+	require.Equal(t, http.StatusForbidden, hit(h, agentv1connect.AgentServiceSendChatMessageProcedure, user("ops@acme.com")).Code,
 		"view is not edit")
 	require.Equal(t, http.StatusForbidden, hit(h, agentv1connect.AgentServiceListMemberRoutinesProcedure, user("ops@acme.com")).Code,
 		"what only a built-in admin may do stays theirs, whatever a custom role grants")
