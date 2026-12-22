@@ -537,9 +537,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 		a.conductor.SetRoutineCreator(a.svc)
 	}
 	// Reminders are said in the conversation they were set in, through the conductor, and
-	// sent on Slack to whoever asked for that.
+	// sent on Slack to whoever asked for that. A follow-up is a turn in the conversation's
+	// web chat, which, like a routine's run, needs the web chat and a host runtime.
+	var followUps reminders.FollowUpRunner
+	if a.chat != nil && host != nil {
+		followUps = a.chat
+	}
 	a.reminders, err = reminders.New(reminders.Options{
-		Store: st, Poster: a.conductor, PublicURL: cfg.PublicURL, Logger: logger,
+		Store: st, Poster: a.conductor, FollowUps: followUps, PublicURL: cfg.PublicURL, Logger: logger,
 		Slack: notify.Slack{Current: func() *agentslack.Source {
 			if a.live == nil {
 				return nil

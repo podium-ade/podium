@@ -222,6 +222,10 @@ type InboundEvent struct {
 	// Routine is set on a run the routine scheduler started (routine.go). Its Text is the
 	// routine's instruction, which is not in the chat's record and never will be.
 	Routine *RoutineRef `json:",omitempty"`
+	// ReminderID is set on a reminder's follow-up (chat/followup.go): its Text is the
+	// instruction the reminder's note became, which is not in the chat's record. The turn it
+	// starts is linked to the reminder, whose owner's routine spend it counts in.
+	ReminderID string `json:",omitempty"`
 	// Placed, when set, is told where the message went once the conductor has decided: the
 	// number of turns that run before it (0: it is being answered now — it started a turn,
 	// or went into the turn already answering this person). The web chat sets it so a send

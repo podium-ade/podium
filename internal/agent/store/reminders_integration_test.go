@@ -214,3 +214,69 @@ func TestARemindersChatGoingTakesTheReminder(t *testing.T) {
 	_, err = s.GetReminder(ctx, r.ID)
 	assert.ErrorIs(t, err, ErrNotFound)
 }
+
+// A follow-up's turn is counted with its owner's routines, and in the hour's follow-ups.
+func TestAFollowUpsSpendIsCountedWithItsOwnersRoutines(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	chat, err := s.CreateChat(ctx, "ana@acme.com", "c")
+	require.NoError(t, err)
+	r, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{
+		Note: "check CI", Mode: ReminderFollowUp, DueAt: now, ChatID: chat.ID, SourceKind: "chat", Ref: chat.ID,
+	}, now)
+	require.NoError(t, err)
+	sess, err := s.UpsertSession(ctx, Session{SourceKind: "chat", SourceKey: ChatSourceKey(chat.ID), Profile: "podium"})
+	require.NoError(t, err)
+	turn, err := s.CreateTurnFor(ctx, sess.ID, chat.ID, "ana@acme.com", Backend{})
+	require.NoError(t, err)
+	one := 1
+	cost := 0.75
+	require.NoError(t, s.FinishTurn(ctx, turn.ID, TurnSucceeded, &one, &cost, "done"))
+
+	spent, err := s.PersonRoutineSpendSince(ctx, "ana@acme.com", now.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Zero(t, spent, "not a follow-up's until it is linked")
+	require.NoError(t, s.LinkReminderTurn(ctx, r.ID, turn.ID))
+	spent, err = s.PersonRoutineSpendSince(ctx, "ana@acme.com", now.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.InDelta(t, 0.75, spent, 1e-9)
+	theirs, err := s.PersonRoutineSpendSince(ctx, "bo@acme.com", now.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Zero(t, theirs)
+
+	n, err := s.CountFollowUpsSince(ctx, "ana@acme.com", now.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Zero(t, n, "not fired yet")
+	_, err = s.ClaimDueReminders(ctx, now.Add(time.Second), time.Minute, 10)
+	require.NoError(t, err)
+	require.NoError(t, s.FinishReminder(ctx, r.ID, ReminderFired, ""))
+	n, err = s.CountFollowUpsSince(ctx, "ana@acme.com", now.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	got, err := s.GetReminder(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, turn.ID, got.TurnID)
+}
+
+func TestRemindersAreListedByConversation(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	a, err := s.CreateChat(ctx, "ana@acme.com", "a")
+	require.NoError(t, err)
+	b, err := s.CreateChat(ctx, "ana@acme.com", "b")
+	require.NoError(t, err)
+	for _, c := range []Chat{a, a, b} {
+		_, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{
+			Note: "x", DueAt: now.Add(time.Hour), ChatID: c.ID, SourceKind: "chat", Ref: c.ID,
+		}, now)
+		require.NoError(t, err)
+	}
+	inA, err := s.ListReminders(ctx, "ana@acme.com", ReminderFilter{ChatID: a.ID})
+	require.NoError(t, err)
+	assert.Len(t, inA, 2)
+	all, err := s.ListReminders(ctx, "ana@acme.com", ReminderFilter{})
+	require.NoError(t, err)
+	assert.Len(t, all, 3)
+}
