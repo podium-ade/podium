@@ -51,7 +51,7 @@ func (s *AgentService) CreateReminder(
 	}
 	if req.Msg.GetSlackDm() && s.slackDirectory() == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("Slack is not connected, so a reminder cannot be sent there; set it without Slack"))
+			errors.New("slack is not connected, so a reminder cannot be sent there; set it without Slack"))
 	}
 	var due time.Time
 	if req.Msg.GetDueAt() != nil {

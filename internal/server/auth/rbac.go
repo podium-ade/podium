@@ -174,6 +174,12 @@ var catalog = map[string]string{
 	agentv1connect.AgentServiceListRoutineRevisionsProcedure: store.RoleMember,
 	agentv1connect.AgentServiceCancelRoutineRunProcedure:     store.RoleMember,
 	agentv1connect.AgentServiceGetRoutineLimitsProcedure:     store.RoleMember,
+	// Reminders: any member keeps their own, and the conductor answers only for the caller's;
+	// nobody, admins included, sees another person's.
+	agentv1connect.AgentServiceListRemindersProcedure:      store.RoleMember,
+	agentv1connect.AgentServiceCreateReminderProcedure:     store.RoleMember,
+	agentv1connect.AgentServiceCancelReminderProcedure:     store.RoleMember,
+	agentv1connect.AgentServiceRescheduleReminderProcedure: store.RoleMember,
 	// Every person's routines as metadata, and the per-person limits: admins.
 	agentv1connect.AgentServiceListMemberRoutinesProcedure: store.RoleAdmin,
 	agentv1connect.AgentServiceSetRoutineLimitsProcedure:   store.RoleAdmin,
