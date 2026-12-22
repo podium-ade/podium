@@ -40,6 +40,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // Issues from an issue tracker (Linear today) are conversations of their own, too many for the chat rail.
       { id: "issues", label: "Issues", to: "/agent/issues", icon: "issues", desc: "The issues you're involved in, from your issue trackers, one conversation each.", keys: "issues linear tickets work items board delegated mentions projects", show: sees("issues", true) },
       { id: "routines", label: "Routines", to: "/agent/routines", icon: "routines", desc: "Jobs an assistant does on a schedule.", keys: "schedule cron recurring routine automation timer", show: sees("routines", true) },
+      { id: "reminders", label: "Reminders", to: "/agent/reminders", icon: "reminders", desc: "Things you asked to be told once.", keys: "remind reminder alarm later snooze follow up", show: sees("routines", true) },
       { id: "tasks", label: "Tasks", to: "/tasks", end: true, icon: "tasks", desc: "", keys: "jobs runs work queue", show: sees("tasks") },
       // Hidden from the sidebar for now and maybe removed later. The entry stays so the
       // page, still reachable by URL, keeps its group in the top bar.

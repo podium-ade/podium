@@ -219,8 +219,9 @@ function LimitsFields({ loaded }: { loaded: RoutineLimits }) {
             />
           </div>
           <p className="text-xs text-faint">
-            What one person&rsquo;s routines may spend in 24 hours, together. 0
-            is no cap. Over it, their routines skip runs until the spend rolls
+            What one person&rsquo;s routines and reminder follow-ups may spend in
+            24 hours, together. 0 is no cap. Over it, their routines skip runs and
+            their reminders are said without following up, until the spend rolls
             off.
           </p>
         </div>
