@@ -22,6 +22,411 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type TurnServiceCreateReminderRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Note  string                 `protobuf:"bytes,1,opt,name=note,proto3" json:"note,omitempty"`
+	// at is a local date and time read in timezone ("2026-12-22T09:00"), or one with an offset.
+	At string `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	// in is a span from now ("90m", "2h", "3d", "1w"). Exactly one of at and in.
+	In string `protobuf:"bytes,3,opt,name=in,proto3" json:"in,omitempty"`
+	// timezone is an IANA name; empty is UTC.
+	Timezone string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	// follow_up starts the assistant again on the note when it comes due.
+	FollowUp      bool `protobuf:"varint,5,opt,name=follow_up,json=followUp,proto3" json:"follow_up,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceCreateReminderRequest) Reset() {
+	*x = TurnServiceCreateReminderRequest{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceCreateReminderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceCreateReminderRequest) ProtoMessage() {}
+
+func (x *TurnServiceCreateReminderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceCreateReminderRequest.ProtoReflect.Descriptor instead.
+func (*TurnServiceCreateReminderRequest) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *TurnServiceCreateReminderRequest) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *TurnServiceCreateReminderRequest) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *TurnServiceCreateReminderRequest) GetIn() string {
+	if x != nil {
+		return x.In
+	}
+	return ""
+}
+
+func (x *TurnServiceCreateReminderRequest) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *TurnServiceCreateReminderRequest) GetFollowUp() bool {
+	if x != nil {
+		return x.FollowUp
+	}
+	return false
+}
+
+type TurnServiceCreateReminderResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceCreateReminderResponse) Reset() {
+	*x = TurnServiceCreateReminderResponse{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceCreateReminderResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceCreateReminderResponse) ProtoMessage() {}
+
+func (x *TurnServiceCreateReminderResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceCreateReminderResponse.ProtoReflect.Descriptor instead.
+func (*TurnServiceCreateReminderResponse) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TurnServiceCreateReminderResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type TurnServiceListRemindersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceListRemindersRequest) Reset() {
+	*x = TurnServiceListRemindersRequest{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceListRemindersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceListRemindersRequest) ProtoMessage() {}
+
+func (x *TurnServiceListRemindersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceListRemindersRequest.ProtoReflect.Descriptor instead.
+func (*TurnServiceListRemindersRequest) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{2}
+}
+
+type TurnServiceListRemindersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceListRemindersResponse) Reset() {
+	*x = TurnServiceListRemindersResponse{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceListRemindersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceListRemindersResponse) ProtoMessage() {}
+
+func (x *TurnServiceListRemindersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceListRemindersResponse.ProtoReflect.Descriptor instead.
+func (*TurnServiceListRemindersResponse) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *TurnServiceListRemindersResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type TurnServiceCancelReminderRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceCancelReminderRequest) Reset() {
+	*x = TurnServiceCancelReminderRequest{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceCancelReminderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceCancelReminderRequest) ProtoMessage() {}
+
+func (x *TurnServiceCancelReminderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceCancelReminderRequest.ProtoReflect.Descriptor instead.
+func (*TurnServiceCancelReminderRequest) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *TurnServiceCancelReminderRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type TurnServiceCancelReminderResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceCancelReminderResponse) Reset() {
+	*x = TurnServiceCancelReminderResponse{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceCancelReminderResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceCancelReminderResponse) ProtoMessage() {}
+
+func (x *TurnServiceCancelReminderResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceCancelReminderResponse.ProtoReflect.Descriptor instead.
+func (*TurnServiceCancelReminderResponse) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *TurnServiceCancelReminderResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type TurnServiceRescheduleReminderRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	At    string                 `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	In    string                 `protobuf:"bytes,3,opt,name=in,proto3" json:"in,omitempty"`
+	// timezone is an IANA name; empty keeps the reminder's.
+	Timezone      string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceRescheduleReminderRequest) Reset() {
+	*x = TurnServiceRescheduleReminderRequest{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceRescheduleReminderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceRescheduleReminderRequest) ProtoMessage() {}
+
+func (x *TurnServiceRescheduleReminderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceRescheduleReminderRequest.ProtoReflect.Descriptor instead.
+func (*TurnServiceRescheduleReminderRequest) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *TurnServiceRescheduleReminderRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *TurnServiceRescheduleReminderRequest) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *TurnServiceRescheduleReminderRequest) GetIn() string {
+	if x != nil {
+		return x.In
+	}
+	return ""
+}
+
+func (x *TurnServiceRescheduleReminderRequest) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+type TurnServiceRescheduleReminderResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TurnServiceRescheduleReminderResponse) Reset() {
+	*x = TurnServiceRescheduleReminderResponse{}
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TurnServiceRescheduleReminderResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TurnServiceRescheduleReminderResponse) ProtoMessage() {}
+
+func (x *TurnServiceRescheduleReminderResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TurnServiceRescheduleReminderResponse.ProtoReflect.Descriptor instead.
+func (*TurnServiceRescheduleReminderResponse) Descriptor() ([]byte, []int) {
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *TurnServiceRescheduleReminderResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 type TurnServiceCreateRoutineRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -39,7 +444,7 @@ type TurnServiceCreateRoutineRequest struct {
 
 func (x *TurnServiceCreateRoutineRequest) Reset() {
 	*x = TurnServiceCreateRoutineRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[0]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51,7 +456,7 @@ func (x *TurnServiceCreateRoutineRequest) String() string {
 func (*TurnServiceCreateRoutineRequest) ProtoMessage() {}
 
 func (x *TurnServiceCreateRoutineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[0]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -64,7 +469,7 @@ func (x *TurnServiceCreateRoutineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnServiceCreateRoutineRequest.ProtoReflect.Descriptor instead.
 func (*TurnServiceCreateRoutineRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{0}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *TurnServiceCreateRoutineRequest) GetName() string {
@@ -112,7 +517,7 @@ type TurnServiceCreateRoutineResponse struct {
 
 func (x *TurnServiceCreateRoutineResponse) Reset() {
 	*x = TurnServiceCreateRoutineResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[1]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -124,7 +529,7 @@ func (x *TurnServiceCreateRoutineResponse) String() string {
 func (*TurnServiceCreateRoutineResponse) ProtoMessage() {}
 
 func (x *TurnServiceCreateRoutineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[1]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -137,7 +542,7 @@ func (x *TurnServiceCreateRoutineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnServiceCreateRoutineResponse.ProtoReflect.Descriptor instead.
 func (*TurnServiceCreateRoutineResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{1}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TurnServiceCreateRoutineResponse) GetMessage() string {
@@ -161,7 +566,7 @@ type FinishRoutineRequest struct {
 
 func (x *FinishRoutineRequest) Reset() {
 	*x = FinishRoutineRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[2]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -173,7 +578,7 @@ func (x *FinishRoutineRequest) String() string {
 func (*FinishRoutineRequest) ProtoMessage() {}
 
 func (x *FinishRoutineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[2]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -186,7 +591,7 @@ func (x *FinishRoutineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishRoutineRequest.ProtoReflect.Descriptor instead.
 func (*FinishRoutineRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{2}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *FinishRoutineRequest) GetStatus() string {
@@ -227,7 +632,7 @@ type FinishRoutineResponse struct {
 
 func (x *FinishRoutineResponse) Reset() {
 	*x = FinishRoutineResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[3]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -239,7 +644,7 @@ func (x *FinishRoutineResponse) String() string {
 func (*FinishRoutineResponse) ProtoMessage() {}
 
 func (x *FinishRoutineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[3]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -252,7 +657,7 @@ func (x *FinishRoutineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishRoutineResponse.ProtoReflect.Descriptor instead.
 func (*FinishRoutineResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{3}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *FinishRoutineResponse) GetMessage() string {
@@ -288,7 +693,7 @@ type Delegation struct {
 
 func (x *Delegation) Reset() {
 	*x = Delegation{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[4]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +705,7 @@ func (x *Delegation) String() string {
 func (*Delegation) ProtoMessage() {}
 
 func (x *Delegation) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[4]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +718,7 @@ func (x *Delegation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Delegation.ProtoReflect.Descriptor instead.
 func (*Delegation) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{4}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Delegation) GetId() string {
@@ -392,7 +797,7 @@ type DelegateRequest struct {
 
 func (x *DelegateRequest) Reset() {
 	*x = DelegateRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[5]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -404,7 +809,7 @@ func (x *DelegateRequest) String() string {
 func (*DelegateRequest) ProtoMessage() {}
 
 func (x *DelegateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[5]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -417,7 +822,7 @@ func (x *DelegateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DelegateRequest.ProtoReflect.Descriptor instead.
 func (*DelegateRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{5}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DelegateRequest) GetPlaybook() string {
@@ -450,7 +855,7 @@ type DelegateResponse struct {
 
 func (x *DelegateResponse) Reset() {
 	*x = DelegateResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[6]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -462,7 +867,7 @@ func (x *DelegateResponse) String() string {
 func (*DelegateResponse) ProtoMessage() {}
 
 func (x *DelegateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[6]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -475,7 +880,7 @@ func (x *DelegateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DelegateResponse.ProtoReflect.Descriptor instead.
 func (*DelegateResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{6}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DelegateResponse) GetDelegation() *Delegation {
@@ -494,7 +899,7 @@ type GetDelegationRequest struct {
 
 func (x *GetDelegationRequest) Reset() {
 	*x = GetDelegationRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[7]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -506,7 +911,7 @@ func (x *GetDelegationRequest) String() string {
 func (*GetDelegationRequest) ProtoMessage() {}
 
 func (x *GetDelegationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[7]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -519,7 +924,7 @@ func (x *GetDelegationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDelegationRequest.ProtoReflect.Descriptor instead.
 func (*GetDelegationRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{7}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetDelegationRequest) GetId() string {
@@ -542,7 +947,7 @@ type GetDelegationResponse struct {
 
 func (x *GetDelegationResponse) Reset() {
 	*x = GetDelegationResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[8]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +959,7 @@ func (x *GetDelegationResponse) String() string {
 func (*GetDelegationResponse) ProtoMessage() {}
 
 func (x *GetDelegationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[8]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,7 +972,7 @@ func (x *GetDelegationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDelegationResponse.ProtoReflect.Descriptor instead.
 func (*GetDelegationResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{8}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetDelegationResponse) GetDelegation() *Delegation {
@@ -592,7 +997,7 @@ type ListDelegationsRequest struct {
 
 func (x *ListDelegationsRequest) Reset() {
 	*x = ListDelegationsRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[9]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -604,7 +1009,7 @@ func (x *ListDelegationsRequest) String() string {
 func (*ListDelegationsRequest) ProtoMessage() {}
 
 func (x *ListDelegationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[9]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -617,7 +1022,7 @@ func (x *ListDelegationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDelegationsRequest.ProtoReflect.Descriptor instead.
 func (*ListDelegationsRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{9}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{17}
 }
 
 type ListDelegationsResponse struct {
@@ -629,7 +1034,7 @@ type ListDelegationsResponse struct {
 
 func (x *ListDelegationsResponse) Reset() {
 	*x = ListDelegationsResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[10]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -641,7 +1046,7 @@ func (x *ListDelegationsResponse) String() string {
 func (*ListDelegationsResponse) ProtoMessage() {}
 
 func (x *ListDelegationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[10]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -654,7 +1059,7 @@ func (x *ListDelegationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDelegationsResponse.ProtoReflect.Descriptor instead.
 func (*ListDelegationsResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{10}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListDelegationsResponse) GetDelegations() []*Delegation {
@@ -675,7 +1080,7 @@ type CancelDelegationRequest struct {
 
 func (x *CancelDelegationRequest) Reset() {
 	*x = CancelDelegationRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[11]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -687,7 +1092,7 @@ func (x *CancelDelegationRequest) String() string {
 func (*CancelDelegationRequest) ProtoMessage() {}
 
 func (x *CancelDelegationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[11]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -700,7 +1105,7 @@ func (x *CancelDelegationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelDelegationRequest.ProtoReflect.Descriptor instead.
 func (*CancelDelegationRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{11}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CancelDelegationRequest) GetId() string {
@@ -726,7 +1131,7 @@ type CancelDelegationResponse struct {
 
 func (x *CancelDelegationResponse) Reset() {
 	*x = CancelDelegationResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[12]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -738,7 +1143,7 @@ func (x *CancelDelegationResponse) String() string {
 func (*CancelDelegationResponse) ProtoMessage() {}
 
 func (x *CancelDelegationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[12]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -751,7 +1156,7 @@ func (x *CancelDelegationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelDelegationResponse.ProtoReflect.Descriptor instead.
 func (*CancelDelegationResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{12}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CancelDelegationResponse) GetDelegation() *Delegation {
@@ -772,7 +1177,7 @@ type InjectDelegationRequest struct {
 
 func (x *InjectDelegationRequest) Reset() {
 	*x = InjectDelegationRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[13]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -784,7 +1189,7 @@ func (x *InjectDelegationRequest) String() string {
 func (*InjectDelegationRequest) ProtoMessage() {}
 
 func (x *InjectDelegationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[13]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -797,7 +1202,7 @@ func (x *InjectDelegationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InjectDelegationRequest.ProtoReflect.Descriptor instead.
 func (*InjectDelegationRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{13}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *InjectDelegationRequest) GetId() string {
@@ -823,7 +1228,7 @@ type InjectDelegationResponse struct {
 
 func (x *InjectDelegationResponse) Reset() {
 	*x = InjectDelegationResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[14]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +1240,7 @@ func (x *InjectDelegationResponse) String() string {
 func (*InjectDelegationResponse) ProtoMessage() {}
 
 func (x *InjectDelegationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[14]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +1253,7 @@ func (x *InjectDelegationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InjectDelegationResponse.ProtoReflect.Descriptor instead.
 func (*InjectDelegationResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{14}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *InjectDelegationResponse) GetDelegation() *Delegation {
@@ -868,7 +1273,7 @@ type ReleasePreviewRequest struct {
 
 func (x *ReleasePreviewRequest) Reset() {
 	*x = ReleasePreviewRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[15]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -880,7 +1285,7 @@ func (x *ReleasePreviewRequest) String() string {
 func (*ReleasePreviewRequest) ProtoMessage() {}
 
 func (x *ReleasePreviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[15]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -893,7 +1298,7 @@ func (x *ReleasePreviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleasePreviewRequest.ProtoReflect.Descriptor instead.
 func (*ReleasePreviewRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{15}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ReleasePreviewRequest) GetId() string {
@@ -912,7 +1317,7 @@ type ReleasePreviewResponse struct {
 
 func (x *ReleasePreviewResponse) Reset() {
 	*x = ReleasePreviewResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[16]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -924,7 +1329,7 @@ func (x *ReleasePreviewResponse) String() string {
 func (*ReleasePreviewResponse) ProtoMessage() {}
 
 func (x *ReleasePreviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[16]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -937,7 +1342,7 @@ func (x *ReleasePreviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleasePreviewResponse.ProtoReflect.Descriptor instead.
 func (*ReleasePreviewResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{16}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ReleasePreviewResponse) GetDelegation() *Delegation {
@@ -965,7 +1370,7 @@ type StartChatRequest struct {
 
 func (x *StartChatRequest) Reset() {
 	*x = StartChatRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[17]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -977,7 +1382,7 @@ func (x *StartChatRequest) String() string {
 func (*StartChatRequest) ProtoMessage() {}
 
 func (x *StartChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[17]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -990,7 +1395,7 @@ func (x *StartChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartChatRequest.ProtoReflect.Descriptor instead.
 func (*StartChatRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{17}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *StartChatRequest) GetTitle() string {
@@ -1043,7 +1448,7 @@ type StartChatResponse struct {
 
 func (x *StartChatResponse) Reset() {
 	*x = StartChatResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[18]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1460,7 @@ func (x *StartChatResponse) String() string {
 func (*StartChatResponse) ProtoMessage() {}
 
 func (x *StartChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[18]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1473,7 @@ func (x *StartChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartChatResponse.ProtoReflect.Descriptor instead.
 func (*StartChatResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{18}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *StartChatResponse) GetChatId() string {
@@ -1116,7 +1521,7 @@ type MintTokenRequest struct {
 
 func (x *MintTokenRequest) Reset() {
 	*x = MintTokenRequest{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[19]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1128,7 +1533,7 @@ func (x *MintTokenRequest) String() string {
 func (*MintTokenRequest) ProtoMessage() {}
 
 func (x *MintTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[19]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1141,7 +1546,7 @@ func (x *MintTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MintTokenRequest.ProtoReflect.Descriptor instead.
 func (*MintTokenRequest) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{19}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{27}
 }
 
 type MintTokenResponse struct {
@@ -1167,7 +1572,7 @@ type MintTokenResponse struct {
 
 func (x *MintTokenResponse) Reset() {
 	*x = MintTokenResponse{}
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[20]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1179,7 +1584,7 @@ func (x *MintTokenResponse) String() string {
 func (*MintTokenResponse) ProtoMessage() {}
 
 func (x *MintTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_agent_v1_turn_proto_msgTypes[20]
+	mi := &file_podium_agent_v1_turn_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1192,7 +1597,7 @@ func (x *MintTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MintTokenResponse.ProtoReflect.Descriptor instead.
 func (*MintTokenResponse) Descriptor() ([]byte, []int) {
-	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{20}
+	return file_podium_agent_v1_turn_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *MintTokenResponse) GetToken() string {
@@ -1234,7 +1639,29 @@ var File_podium_agent_v1_turn_proto protoreflect.FileDescriptor
 
 const file_podium_agent_v1_turn_proto_rawDesc = "" +
 	"\n" +
-	"\x1apodium/agent/v1/turn.proto\x12\x0fpodium.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa5\x01\n" +
+	"\x1apodium/agent/v1/turn.proto\x12\x0fpodium.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8f\x01\n" +
+	" TurnServiceCreateReminderRequest\x12\x12\n" +
+	"\x04note\x18\x01 \x01(\tR\x04note\x12\x0e\n" +
+	"\x02at\x18\x02 \x01(\tR\x02at\x12\x0e\n" +
+	"\x02in\x18\x03 \x01(\tR\x02in\x12\x1a\n" +
+	"\btimezone\x18\x04 \x01(\tR\btimezone\x12\x1b\n" +
+	"\tfollow_up\x18\x05 \x01(\bR\bfollowUp\"=\n" +
+	"!TurnServiceCreateReminderResponse\x12\x18\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"!\n" +
+	"\x1fTurnServiceListRemindersRequest\"<\n" +
+	" TurnServiceListRemindersResponse\x12\x18\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"2\n" +
+	" TurnServiceCancelReminderRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"=\n" +
+	"!TurnServiceCancelReminderResponse\x12\x18\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"r\n" +
+	"$TurnServiceRescheduleReminderRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x0e\n" +
+	"\x02at\x18\x02 \x01(\tR\x02at\x12\x0e\n" +
+	"\x02in\x18\x03 \x01(\tR\x02in\x12\x1a\n" +
+	"\btimezone\x18\x04 \x01(\tR\btimezone\"A\n" +
+	"%TurnServiceRescheduleReminderResponse\x12\x18\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"\xa5\x01\n" +
 	"\x1fTurnServiceCreateRoutineRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vinstruction\x18\x02 \x01(\tR\vinstruction\x12\x1a\n" +
@@ -1324,7 +1751,8 @@ const file_podium_agent_v1_turn_proto_rawDesc = "" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x1f\n" +
 	"\vauthor_name\x18\x04 \x01(\tR\n" +
 	"authorName\x12!\n" +
-	"\fauthor_email\x18\x05 \x01(\tR\vauthorEmail2\x83\a\n" +
+	"\fauthor_email\x18\x05 \x01(\tR\vauthorEmail2\xf1\n" +
+	"\n" +
 	"\vTurnService\x12O\n" +
 	"\bDelegate\x12 .podium.agent.v1.DelegateRequest\x1a!.podium.agent.v1.DelegateResponse\x12^\n" +
 	"\rGetDelegation\x12%.podium.agent.v1.GetDelegationRequest\x1a&.podium.agent.v1.GetDelegationResponse\x12d\n" +
@@ -1334,7 +1762,11 @@ const file_podium_agent_v1_turn_proto_rawDesc = "" +
 	"\x0eReleasePreview\x12&.podium.agent.v1.ReleasePreviewRequest\x1a'.podium.agent.v1.ReleasePreviewResponse\x12R\n" +
 	"\tStartChat\x12!.podium.agent.v1.StartChatRequest\x1a\".podium.agent.v1.StartChatResponse\x12^\n" +
 	"\rFinishRoutine\x12%.podium.agent.v1.FinishRoutineRequest\x1a&.podium.agent.v1.FinishRoutineResponse\x12t\n" +
-	"\rCreateRoutine\x120.podium.agent.v1.TurnServiceCreateRoutineRequest\x1a1.podium.agent.v1.TurnServiceCreateRoutineResponse2j\n" +
+	"\rCreateRoutine\x120.podium.agent.v1.TurnServiceCreateRoutineRequest\x1a1.podium.agent.v1.TurnServiceCreateRoutineResponse\x12w\n" +
+	"\x0eCreateReminder\x121.podium.agent.v1.TurnServiceCreateReminderRequest\x1a2.podium.agent.v1.TurnServiceCreateReminderResponse\x12t\n" +
+	"\rListReminders\x120.podium.agent.v1.TurnServiceListRemindersRequest\x1a1.podium.agent.v1.TurnServiceListRemindersResponse\x12w\n" +
+	"\x0eCancelReminder\x121.podium.agent.v1.TurnServiceCancelReminderRequest\x1a2.podium.agent.v1.TurnServiceCancelReminderResponse\x12\x83\x01\n" +
+	"\x12RescheduleReminder\x125.podium.agent.v1.TurnServiceRescheduleReminderRequest\x1a6.podium.agent.v1.TurnServiceRescheduleReminderResponse2j\n" +
 	"\x14GitCredentialService\x12R\n" +
 	"\tMintToken\x12!.podium.agent.v1.MintTokenRequest\x1a\".podium.agent.v1.MintTokenResponseB\xc3\x01\n" +
 	"\x13com.podium.agent.v1B\tTurnProtoP\x01ZCgithub.com/podium-ade/podium/internal/proto/podium/agent/v1;agentv1\xa2\x02\x03PAX\xaa\x02\x0fPodium.Agent.V1\xca\x02\x0fPodium\\Agent\\V1\xe2\x02\x1bPodium\\Agent\\V1\\GPBMetadata\xea\x02\x11Podium::Agent::V1b\x06proto3"
@@ -1351,63 +1783,79 @@ func file_podium_agent_v1_turn_proto_rawDescGZIP() []byte {
 	return file_podium_agent_v1_turn_proto_rawDescData
 }
 
-var file_podium_agent_v1_turn_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_podium_agent_v1_turn_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_podium_agent_v1_turn_proto_goTypes = []any{
-	(*TurnServiceCreateRoutineRequest)(nil),  // 0: podium.agent.v1.TurnServiceCreateRoutineRequest
-	(*TurnServiceCreateRoutineResponse)(nil), // 1: podium.agent.v1.TurnServiceCreateRoutineResponse
-	(*FinishRoutineRequest)(nil),             // 2: podium.agent.v1.FinishRoutineRequest
-	(*FinishRoutineResponse)(nil),            // 3: podium.agent.v1.FinishRoutineResponse
-	(*Delegation)(nil),                       // 4: podium.agent.v1.Delegation
-	(*DelegateRequest)(nil),                  // 5: podium.agent.v1.DelegateRequest
-	(*DelegateResponse)(nil),                 // 6: podium.agent.v1.DelegateResponse
-	(*GetDelegationRequest)(nil),             // 7: podium.agent.v1.GetDelegationRequest
-	(*GetDelegationResponse)(nil),            // 8: podium.agent.v1.GetDelegationResponse
-	(*ListDelegationsRequest)(nil),           // 9: podium.agent.v1.ListDelegationsRequest
-	(*ListDelegationsResponse)(nil),          // 10: podium.agent.v1.ListDelegationsResponse
-	(*CancelDelegationRequest)(nil),          // 11: podium.agent.v1.CancelDelegationRequest
-	(*CancelDelegationResponse)(nil),         // 12: podium.agent.v1.CancelDelegationResponse
-	(*InjectDelegationRequest)(nil),          // 13: podium.agent.v1.InjectDelegationRequest
-	(*InjectDelegationResponse)(nil),         // 14: podium.agent.v1.InjectDelegationResponse
-	(*ReleasePreviewRequest)(nil),            // 15: podium.agent.v1.ReleasePreviewRequest
-	(*ReleasePreviewResponse)(nil),           // 16: podium.agent.v1.ReleasePreviewResponse
-	(*StartChatRequest)(nil),                 // 17: podium.agent.v1.StartChatRequest
-	(*StartChatResponse)(nil),                // 18: podium.agent.v1.StartChatResponse
-	(*MintTokenRequest)(nil),                 // 19: podium.agent.v1.MintTokenRequest
-	(*MintTokenResponse)(nil),                // 20: podium.agent.v1.MintTokenResponse
-	(*timestamppb.Timestamp)(nil),            // 21: google.protobuf.Timestamp
+	(*TurnServiceCreateReminderRequest)(nil),      // 0: podium.agent.v1.TurnServiceCreateReminderRequest
+	(*TurnServiceCreateReminderResponse)(nil),     // 1: podium.agent.v1.TurnServiceCreateReminderResponse
+	(*TurnServiceListRemindersRequest)(nil),       // 2: podium.agent.v1.TurnServiceListRemindersRequest
+	(*TurnServiceListRemindersResponse)(nil),      // 3: podium.agent.v1.TurnServiceListRemindersResponse
+	(*TurnServiceCancelReminderRequest)(nil),      // 4: podium.agent.v1.TurnServiceCancelReminderRequest
+	(*TurnServiceCancelReminderResponse)(nil),     // 5: podium.agent.v1.TurnServiceCancelReminderResponse
+	(*TurnServiceRescheduleReminderRequest)(nil),  // 6: podium.agent.v1.TurnServiceRescheduleReminderRequest
+	(*TurnServiceRescheduleReminderResponse)(nil), // 7: podium.agent.v1.TurnServiceRescheduleReminderResponse
+	(*TurnServiceCreateRoutineRequest)(nil),       // 8: podium.agent.v1.TurnServiceCreateRoutineRequest
+	(*TurnServiceCreateRoutineResponse)(nil),      // 9: podium.agent.v1.TurnServiceCreateRoutineResponse
+	(*FinishRoutineRequest)(nil),                  // 10: podium.agent.v1.FinishRoutineRequest
+	(*FinishRoutineResponse)(nil),                 // 11: podium.agent.v1.FinishRoutineResponse
+	(*Delegation)(nil),                            // 12: podium.agent.v1.Delegation
+	(*DelegateRequest)(nil),                       // 13: podium.agent.v1.DelegateRequest
+	(*DelegateResponse)(nil),                      // 14: podium.agent.v1.DelegateResponse
+	(*GetDelegationRequest)(nil),                  // 15: podium.agent.v1.GetDelegationRequest
+	(*GetDelegationResponse)(nil),                 // 16: podium.agent.v1.GetDelegationResponse
+	(*ListDelegationsRequest)(nil),                // 17: podium.agent.v1.ListDelegationsRequest
+	(*ListDelegationsResponse)(nil),               // 18: podium.agent.v1.ListDelegationsResponse
+	(*CancelDelegationRequest)(nil),               // 19: podium.agent.v1.CancelDelegationRequest
+	(*CancelDelegationResponse)(nil),              // 20: podium.agent.v1.CancelDelegationResponse
+	(*InjectDelegationRequest)(nil),               // 21: podium.agent.v1.InjectDelegationRequest
+	(*InjectDelegationResponse)(nil),              // 22: podium.agent.v1.InjectDelegationResponse
+	(*ReleasePreviewRequest)(nil),                 // 23: podium.agent.v1.ReleasePreviewRequest
+	(*ReleasePreviewResponse)(nil),                // 24: podium.agent.v1.ReleasePreviewResponse
+	(*StartChatRequest)(nil),                      // 25: podium.agent.v1.StartChatRequest
+	(*StartChatResponse)(nil),                     // 26: podium.agent.v1.StartChatResponse
+	(*MintTokenRequest)(nil),                      // 27: podium.agent.v1.MintTokenRequest
+	(*MintTokenResponse)(nil),                     // 28: podium.agent.v1.MintTokenResponse
+	(*timestamppb.Timestamp)(nil),                 // 29: google.protobuf.Timestamp
 }
 var file_podium_agent_v1_turn_proto_depIdxs = []int32{
-	21, // 0: podium.agent.v1.Delegation.created_at:type_name -> google.protobuf.Timestamp
-	21, // 1: podium.agent.v1.Delegation.finished_at:type_name -> google.protobuf.Timestamp
-	4,  // 2: podium.agent.v1.DelegateResponse.delegation:type_name -> podium.agent.v1.Delegation
-	4,  // 3: podium.agent.v1.GetDelegationResponse.delegation:type_name -> podium.agent.v1.Delegation
-	4,  // 4: podium.agent.v1.ListDelegationsResponse.delegations:type_name -> podium.agent.v1.Delegation
-	4,  // 5: podium.agent.v1.CancelDelegationResponse.delegation:type_name -> podium.agent.v1.Delegation
-	4,  // 6: podium.agent.v1.InjectDelegationResponse.delegation:type_name -> podium.agent.v1.Delegation
-	4,  // 7: podium.agent.v1.ReleasePreviewResponse.delegation:type_name -> podium.agent.v1.Delegation
-	21, // 8: podium.agent.v1.MintTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	5,  // 9: podium.agent.v1.TurnService.Delegate:input_type -> podium.agent.v1.DelegateRequest
-	7,  // 10: podium.agent.v1.TurnService.GetDelegation:input_type -> podium.agent.v1.GetDelegationRequest
-	9,  // 11: podium.agent.v1.TurnService.ListDelegations:input_type -> podium.agent.v1.ListDelegationsRequest
-	11, // 12: podium.agent.v1.TurnService.CancelDelegation:input_type -> podium.agent.v1.CancelDelegationRequest
-	13, // 13: podium.agent.v1.TurnService.InjectDelegation:input_type -> podium.agent.v1.InjectDelegationRequest
-	15, // 14: podium.agent.v1.TurnService.ReleasePreview:input_type -> podium.agent.v1.ReleasePreviewRequest
-	17, // 15: podium.agent.v1.TurnService.StartChat:input_type -> podium.agent.v1.StartChatRequest
-	2,  // 16: podium.agent.v1.TurnService.FinishRoutine:input_type -> podium.agent.v1.FinishRoutineRequest
-	0,  // 17: podium.agent.v1.TurnService.CreateRoutine:input_type -> podium.agent.v1.TurnServiceCreateRoutineRequest
-	19, // 18: podium.agent.v1.GitCredentialService.MintToken:input_type -> podium.agent.v1.MintTokenRequest
-	6,  // 19: podium.agent.v1.TurnService.Delegate:output_type -> podium.agent.v1.DelegateResponse
-	8,  // 20: podium.agent.v1.TurnService.GetDelegation:output_type -> podium.agent.v1.GetDelegationResponse
-	10, // 21: podium.agent.v1.TurnService.ListDelegations:output_type -> podium.agent.v1.ListDelegationsResponse
-	12, // 22: podium.agent.v1.TurnService.CancelDelegation:output_type -> podium.agent.v1.CancelDelegationResponse
-	14, // 23: podium.agent.v1.TurnService.InjectDelegation:output_type -> podium.agent.v1.InjectDelegationResponse
-	16, // 24: podium.agent.v1.TurnService.ReleasePreview:output_type -> podium.agent.v1.ReleasePreviewResponse
-	18, // 25: podium.agent.v1.TurnService.StartChat:output_type -> podium.agent.v1.StartChatResponse
-	3,  // 26: podium.agent.v1.TurnService.FinishRoutine:output_type -> podium.agent.v1.FinishRoutineResponse
-	1,  // 27: podium.agent.v1.TurnService.CreateRoutine:output_type -> podium.agent.v1.TurnServiceCreateRoutineResponse
-	20, // 28: podium.agent.v1.GitCredentialService.MintToken:output_type -> podium.agent.v1.MintTokenResponse
-	19, // [19:29] is the sub-list for method output_type
-	9,  // [9:19] is the sub-list for method input_type
+	29, // 0: podium.agent.v1.Delegation.created_at:type_name -> google.protobuf.Timestamp
+	29, // 1: podium.agent.v1.Delegation.finished_at:type_name -> google.protobuf.Timestamp
+	12, // 2: podium.agent.v1.DelegateResponse.delegation:type_name -> podium.agent.v1.Delegation
+	12, // 3: podium.agent.v1.GetDelegationResponse.delegation:type_name -> podium.agent.v1.Delegation
+	12, // 4: podium.agent.v1.ListDelegationsResponse.delegations:type_name -> podium.agent.v1.Delegation
+	12, // 5: podium.agent.v1.CancelDelegationResponse.delegation:type_name -> podium.agent.v1.Delegation
+	12, // 6: podium.agent.v1.InjectDelegationResponse.delegation:type_name -> podium.agent.v1.Delegation
+	12, // 7: podium.agent.v1.ReleasePreviewResponse.delegation:type_name -> podium.agent.v1.Delegation
+	29, // 8: podium.agent.v1.MintTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	13, // 9: podium.agent.v1.TurnService.Delegate:input_type -> podium.agent.v1.DelegateRequest
+	15, // 10: podium.agent.v1.TurnService.GetDelegation:input_type -> podium.agent.v1.GetDelegationRequest
+	17, // 11: podium.agent.v1.TurnService.ListDelegations:input_type -> podium.agent.v1.ListDelegationsRequest
+	19, // 12: podium.agent.v1.TurnService.CancelDelegation:input_type -> podium.agent.v1.CancelDelegationRequest
+	21, // 13: podium.agent.v1.TurnService.InjectDelegation:input_type -> podium.agent.v1.InjectDelegationRequest
+	23, // 14: podium.agent.v1.TurnService.ReleasePreview:input_type -> podium.agent.v1.ReleasePreviewRequest
+	25, // 15: podium.agent.v1.TurnService.StartChat:input_type -> podium.agent.v1.StartChatRequest
+	10, // 16: podium.agent.v1.TurnService.FinishRoutine:input_type -> podium.agent.v1.FinishRoutineRequest
+	8,  // 17: podium.agent.v1.TurnService.CreateRoutine:input_type -> podium.agent.v1.TurnServiceCreateRoutineRequest
+	0,  // 18: podium.agent.v1.TurnService.CreateReminder:input_type -> podium.agent.v1.TurnServiceCreateReminderRequest
+	2,  // 19: podium.agent.v1.TurnService.ListReminders:input_type -> podium.agent.v1.TurnServiceListRemindersRequest
+	4,  // 20: podium.agent.v1.TurnService.CancelReminder:input_type -> podium.agent.v1.TurnServiceCancelReminderRequest
+	6,  // 21: podium.agent.v1.TurnService.RescheduleReminder:input_type -> podium.agent.v1.TurnServiceRescheduleReminderRequest
+	27, // 22: podium.agent.v1.GitCredentialService.MintToken:input_type -> podium.agent.v1.MintTokenRequest
+	14, // 23: podium.agent.v1.TurnService.Delegate:output_type -> podium.agent.v1.DelegateResponse
+	16, // 24: podium.agent.v1.TurnService.GetDelegation:output_type -> podium.agent.v1.GetDelegationResponse
+	18, // 25: podium.agent.v1.TurnService.ListDelegations:output_type -> podium.agent.v1.ListDelegationsResponse
+	20, // 26: podium.agent.v1.TurnService.CancelDelegation:output_type -> podium.agent.v1.CancelDelegationResponse
+	22, // 27: podium.agent.v1.TurnService.InjectDelegation:output_type -> podium.agent.v1.InjectDelegationResponse
+	24, // 28: podium.agent.v1.TurnService.ReleasePreview:output_type -> podium.agent.v1.ReleasePreviewResponse
+	26, // 29: podium.agent.v1.TurnService.StartChat:output_type -> podium.agent.v1.StartChatResponse
+	11, // 30: podium.agent.v1.TurnService.FinishRoutine:output_type -> podium.agent.v1.FinishRoutineResponse
+	9,  // 31: podium.agent.v1.TurnService.CreateRoutine:output_type -> podium.agent.v1.TurnServiceCreateRoutineResponse
+	1,  // 32: podium.agent.v1.TurnService.CreateReminder:output_type -> podium.agent.v1.TurnServiceCreateReminderResponse
+	3,  // 33: podium.agent.v1.TurnService.ListReminders:output_type -> podium.agent.v1.TurnServiceListRemindersResponse
+	5,  // 34: podium.agent.v1.TurnService.CancelReminder:output_type -> podium.agent.v1.TurnServiceCancelReminderResponse
+	7,  // 35: podium.agent.v1.TurnService.RescheduleReminder:output_type -> podium.agent.v1.TurnServiceRescheduleReminderResponse
+	28, // 36: podium.agent.v1.GitCredentialService.MintToken:output_type -> podium.agent.v1.MintTokenResponse
+	23, // [23:37] is the sub-list for method output_type
+	9,  // [9:23] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -1424,7 +1872,7 @@ func file_podium_agent_v1_turn_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_podium_agent_v1_turn_proto_rawDesc), len(file_podium_agent_v1_turn_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

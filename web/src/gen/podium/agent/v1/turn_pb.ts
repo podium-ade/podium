@@ -12,7 +12,184 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file podium/agent/v1/turn.proto.
  */
 export const file_podium_agent_v1_turn: GenFile = /*@__PURE__*/
-  fileDesc("Chpwb2RpdW0vYWdlbnQvdjEvdHVybi5wcm90bxIPcG9kaXVtLmFnZW50LnYxIncKH1R1cm5TZXJ2aWNlQ3JlYXRlUm91dGluZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtpbnN0cnVjdGlvbhgCIAEoCRIQCghzY2hlZHVsZRgDIAEoCRIQCgh0aW1lem9uZRgEIAEoCRINCgVub3RlcxgFIAEoCSIzCiBUdXJuU2VydmljZUNyZWF0ZVJvdXRpbmVSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJImEKFEZpbmlzaFJvdXRpbmVSZXF1ZXN0Eg4KBnN0YXR1cxgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEhIKCnN0YXRlX2pzb24YAyABKAkSFAoMcHJvcG9zZV9ub3RlGAQgASgJIigKFUZpbmlzaFJvdXRpbmVSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJItUBCgpEZWxlZ2F0aW9uEgoKAmlkGAEgASgJEhAKCHBsYXlib29rGAIgASgJEhMKC2luc3RydWN0aW9uGAMgASgJEg8KB3Rhc2tfaWQYBCABKAkSDgoGc3RhdHVzGAUgASgJEhIKCmZpbmFsX3RleHQYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIksKD0RlbGVnYXRlUmVxdWVzdBIQCghwbGF5Ym9vaxgBIAEoCRITCgtpbnN0cnVjdGlvbhgCIAEoCRIRCglyZWFkX29ubHkYAyABKAgiQwoQRGVsZWdhdGVSZXNwb25zZRIvCgpkZWxlZ2F0aW9uGAEgASgLMhsucG9kaXVtLmFnZW50LnYxLkRlbGVnYXRpb24iIgoUR2V0RGVsZWdhdGlvblJlcXVlc3QSCgoCaWQYASABKAkiWgoVR2V0RGVsZWdhdGlvblJlc3BvbnNlEi8KCmRlbGVnYXRpb24YASABKAsyGy5wb2RpdW0uYWdlbnQudjEuRGVsZWdhdGlvbhIQCghwcm9ncmVzcxgCIAEoCSIYChZMaXN0RGVsZWdhdGlvbnNSZXF1ZXN0IksKF0xpc3REZWxlZ2F0aW9uc1Jlc3BvbnNlEjAKC2RlbGVnYXRpb25zGAEgAygLMhsucG9kaXVtLmFnZW50LnYxLkRlbGVnYXRpb24iNQoXQ2FuY2VsRGVsZWdhdGlvblJlcXVlc3QSCgoCaWQYASABKAkSDgoGcmVhc29uGAIgASgJIksKGENhbmNlbERlbGVnYXRpb25SZXNwb25zZRIvCgpkZWxlZ2F0aW9uGAEgASgLMhsucG9kaXVtLmFnZW50LnYxLkRlbGVnYXRpb24iMwoXSW5qZWN0RGVsZWdhdGlvblJlcXVlc3QSCgoCaWQYASABKAkSDAoEdGV4dBgCIAEoCSJLChhJbmplY3REZWxlZ2F0aW9uUmVzcG9uc2USLwoKZGVsZWdhdGlvbhgBIAEoCzIbLnBvZGl1bS5hZ2VudC52MS5EZWxlZ2F0aW9uIiMKFVJlbGVhc2VQcmV2aWV3UmVxdWVzdBIKCgJpZBgBIAEoCSJJChZSZWxlYXNlUHJldmlld1Jlc3BvbnNlEi8KCmRlbGVnYXRpb24YASABKAsyGy5wb2RpdW0uYWdlbnQudjEuRGVsZWdhdGlvbiJkChBTdGFydENoYXRSZXF1ZXN0Eg0KBXRpdGxlGAEgASgJEg8KB29wZW5pbmcYAiABKAkSEgoKc2hhcmVfd2l0aBgDIAMoCRIOCgZhY2Nlc3MYBCABKAkSDAoEcm9sZRgFIAEoCSJlChFTdGFydENoYXRSZXNwb25zZRIPCgdjaGF0X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEgsKA3VybBgDIAEoCRITCgtzaGFyZWRfd2l0aBgEIAMoCRIOCgZhY2Nlc3MYBSABKAkiEgoQTWludFRva2VuUmVxdWVzdCKPAQoRTWludFRva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkSEAoIdXNlcm5hbWUYAiABKAkSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLYXV0aG9yX25hbWUYBCABKAkSFAoMYXV0aG9yX2VtYWlsGAUgASgJMoMHCgtUdXJuU2VydmljZRJPCghEZWxlZ2F0ZRIgLnBvZGl1bS5hZ2VudC52MS5EZWxlZ2F0ZVJlcXVlc3QaIS5wb2RpdW0uYWdlbnQudjEuRGVsZWdhdGVSZXNwb25zZRJeCg1HZXREZWxlZ2F0aW9uEiUucG9kaXVtLmFnZW50LnYxLkdldERlbGVnYXRpb25SZXF1ZXN0GiYucG9kaXVtLmFnZW50LnYxLkdldERlbGVnYXRpb25SZXNwb25zZRJkCg9MaXN0RGVsZWdhdGlvbnMSJy5wb2RpdW0uYWdlbnQudjEuTGlzdERlbGVnYXRpb25zUmVxdWVzdBooLnBvZGl1bS5hZ2VudC52MS5MaXN0RGVsZWdhdGlvbnNSZXNwb25zZRJnChBDYW5jZWxEZWxlZ2F0aW9uEigucG9kaXVtLmFnZW50LnYxLkNhbmNlbERlbGVnYXRpb25SZXF1ZXN0GikucG9kaXVtLmFnZW50LnYxLkNhbmNlbERlbGVnYXRpb25SZXNwb25zZRJnChBJbmplY3REZWxlZ2F0aW9uEigucG9kaXVtLmFnZW50LnYxLkluamVjdERlbGVnYXRpb25SZXF1ZXN0GikucG9kaXVtLmFnZW50LnYxLkluamVjdERlbGVnYXRpb25SZXNwb25zZRJhCg5SZWxlYXNlUHJldmlldxImLnBvZGl1bS5hZ2VudC52MS5SZWxlYXNlUHJldmlld1JlcXVlc3QaJy5wb2RpdW0uYWdlbnQudjEuUmVsZWFzZVByZXZpZXdSZXNwb25zZRJSCglTdGFydENoYXQSIS5wb2RpdW0uYWdlbnQudjEuU3RhcnRDaGF0UmVxdWVzdBoiLnBvZGl1bS5hZ2VudC52MS5TdGFydENoYXRSZXNwb25zZRJeCg1GaW5pc2hSb3V0aW5lEiUucG9kaXVtLmFnZW50LnYxLkZpbmlzaFJvdXRpbmVSZXF1ZXN0GiYucG9kaXVtLmFnZW50LnYxLkZpbmlzaFJvdXRpbmVSZXNwb25zZRJ0Cg1DcmVhdGVSb3V0aW5lEjAucG9kaXVtLmFnZW50LnYxLlR1cm5TZXJ2aWNlQ3JlYXRlUm91dGluZVJlcXVlc3QaMS5wb2RpdW0uYWdlbnQudjEuVHVyblNlcnZpY2VDcmVhdGVSb3V0aW5lUmVzcG9uc2UyagoUR2l0Q3JlZGVudGlhbFNlcnZpY2USUgoJTWludFRva2VuEiEucG9kaXVtLmFnZW50LnYxLk1pbnRUb2tlblJlcXVlc3QaIi5wb2RpdW0uYWdlbnQudjEuTWludFRva2VuUmVzcG9uc2VCwwEKE2NvbS5wb2RpdW0uYWdlbnQudjFCCVR1cm5Qcm90b1ABWkNnaXRodWIuY29tL3BvZGl1bS1hZGUvcG9kaXVtL2ludGVybmFsL3Byb3RvL3BvZGl1bS9hZ2VudC92MTthZ2VudHYxogIDUEFYqgIPUG9kaXVtLkFnZW50LlYxygIPUG9kaXVtXEFnZW50XFYx4gIbUG9kaXVtXEFnZW50XFYxXEdQQk1ldGFkYXRh6gIRUG9kaXVtOjpBZ2VudDo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Chpwb2RpdW0vYWdlbnQvdjEvdHVybi5wcm90bxIPcG9kaXVtLmFnZW50LnYxIm0KIFR1cm5TZXJ2aWNlQ3JlYXRlUmVtaW5kZXJSZXF1ZXN0EgwKBG5vdGUYASABKAkSCgoCYXQYAiABKAkSCgoCaW4YAyABKAkSEAoIdGltZXpvbmUYBCABKAkSEQoJZm9sbG93X3VwGAUgASgIIjQKIVR1cm5TZXJ2aWNlQ3JlYXRlUmVtaW5kZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIiEKH1R1cm5TZXJ2aWNlTGlzdFJlbWluZGVyc1JlcXVlc3QiMwogVHVyblNlcnZpY2VMaXN0UmVtaW5kZXJzUmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCSIuCiBUdXJuU2VydmljZUNhbmNlbFJlbWluZGVyUmVxdWVzdBIKCgJpZBgBIAEoCSI0CiFUdXJuU2VydmljZUNhbmNlbFJlbWluZGVyUmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCSJcCiRUdXJuU2VydmljZVJlc2NoZWR1bGVSZW1pbmRlclJlcXVlc3QSCgoCaWQYASABKAkSCgoCYXQYAiABKAkSCgoCaW4YAyABKAkSEAoIdGltZXpvbmUYBCABKAkiOAolVHVyblNlcnZpY2VSZXNjaGVkdWxlUmVtaW5kZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIncKH1R1cm5TZXJ2aWNlQ3JlYXRlUm91dGluZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtpbnN0cnVjdGlvbhgCIAEoCRIQCghzY2hlZHVsZRgDIAEoCRIQCgh0aW1lem9uZRgEIAEoCRINCgVub3RlcxgFIAEoCSIzCiBUdXJuU2VydmljZUNyZWF0ZVJvdXRpbmVSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJImEKFEZpbmlzaFJvdXRpbmVSZXF1ZXN0Eg4KBnN0YXR1cxgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEhIKCnN0YXRlX2pzb24YAyABKAkSFAoMcHJvcG9zZV9ub3RlGAQgASgJIigKFUZpbmlzaFJvdXRpbmVSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJItUBCgpEZWxlZ2F0aW9uEgoKAmlkGAEgASgJEhAKCHBsYXlib29rGAIgASgJEhMKC2luc3RydWN0aW9uGAMgASgJEg8KB3Rhc2tfaWQYBCABKAkSDgoGc3RhdHVzGAUgASgJEhIKCmZpbmFsX3RleHQYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIksKD0RlbGVnYXRlUmVxdWVzdBIQCghwbGF5Ym9vaxgBIAEoCRITCgtpbnN0cnVjdGlvbhgCIAEoCRIRCglyZWFkX29ubHkYAyABKAgiQwoQRGVsZWdhdGVSZXNwb25zZRIvCgpkZWxlZ2F0aW9uGAEgASgLMhsucG9kaXVtLmFnZW50LnYxLkRlbGVnYXRpb24iIgoUR2V0RGVsZWdhdGlvblJlcXVlc3QSCgoCaWQYASABKAkiWgoVR2V0RGVsZWdhdGlvblJlc3BvbnNlEi8KCmRlbGVnYXRpb24YASABKAsyGy5wb2RpdW0uYWdlbnQudjEuRGVsZWdhdGlvbhIQCghwcm9ncmVzcxgCIAEoCSIYChZMaXN0RGVsZWdhdGlvbnNSZXF1ZXN0IksKF0xpc3REZWxlZ2F0aW9uc1Jlc3BvbnNlEjAKC2RlbGVnYXRpb25zGAEgAygLMhsucG9kaXVtLmFnZW50LnYxLkRlbGVnYXRpb24iNQoXQ2FuY2VsRGVsZWdhdGlvblJlcXVlc3QSCgoCaWQYASABKAkSDgoGcmVhc29uGAIgASgJIksKGENhbmNlbERlbGVnYXRpb25SZXNwb25zZRIvCgpkZWxlZ2F0aW9uGAEgASgLMhsucG9kaXVtLmFnZW50LnYxLkRlbGVnYXRpb24iMwoXSW5qZWN0RGVsZWdhdGlvblJlcXVlc3QSCgoCaWQYASABKAkSDAoEdGV4dBgCIAEoCSJLChhJbmplY3REZWxlZ2F0aW9uUmVzcG9uc2USLwoKZGVsZWdhdGlvbhgBIAEoCzIbLnBvZGl1bS5hZ2VudC52MS5EZWxlZ2F0aW9uIiMKFVJlbGVhc2VQcmV2aWV3UmVxdWVzdBIKCgJpZBgBIAEoCSJJChZSZWxlYXNlUHJldmlld1Jlc3BvbnNlEi8KCmRlbGVnYXRpb24YASABKAsyGy5wb2RpdW0uYWdlbnQudjEuRGVsZWdhdGlvbiJkChBTdGFydENoYXRSZXF1ZXN0Eg0KBXRpdGxlGAEgASgJEg8KB29wZW5pbmcYAiABKAkSEgoKc2hhcmVfd2l0aBgDIAMoCRIOCgZhY2Nlc3MYBCABKAkSDAoEcm9sZRgFIAEoCSJlChFTdGFydENoYXRSZXNwb25zZRIPCgdjaGF0X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEgsKA3VybBgDIAEoCRITCgtzaGFyZWRfd2l0aBgEIAMoCRIOCgZhY2Nlc3MYBSABKAkiEgoQTWludFRva2VuUmVxdWVzdCKPAQoRTWludFRva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkSEAoIdXNlcm5hbWUYAiABKAkSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLYXV0aG9yX25hbWUYBCABKAkSFAoMYXV0aG9yX2VtYWlsGAUgASgJMvEKCgtUdXJuU2VydmljZRJPCghEZWxlZ2F0ZRIgLnBvZGl1bS5hZ2VudC52MS5EZWxlZ2F0ZVJlcXVlc3QaIS5wb2RpdW0uYWdlbnQudjEuRGVsZWdhdGVSZXNwb25zZRJeCg1HZXREZWxlZ2F0aW9uEiUucG9kaXVtLmFnZW50LnYxLkdldERlbGVnYXRpb25SZXF1ZXN0GiYucG9kaXVtLmFnZW50LnYxLkdldERlbGVnYXRpb25SZXNwb25zZRJkCg9MaXN0RGVsZWdhdGlvbnMSJy5wb2RpdW0uYWdlbnQudjEuTGlzdERlbGVnYXRpb25zUmVxdWVzdBooLnBvZGl1bS5hZ2VudC52MS5MaXN0RGVsZWdhdGlvbnNSZXNwb25zZRJnChBDYW5jZWxEZWxlZ2F0aW9uEigucG9kaXVtLmFnZW50LnYxLkNhbmNlbERlbGVnYXRpb25SZXF1ZXN0GikucG9kaXVtLmFnZW50LnYxLkNhbmNlbERlbGVnYXRpb25SZXNwb25zZRJnChBJbmplY3REZWxlZ2F0aW9uEigucG9kaXVtLmFnZW50LnYxLkluamVjdERlbGVnYXRpb25SZXF1ZXN0GikucG9kaXVtLmFnZW50LnYxLkluamVjdERlbGVnYXRpb25SZXNwb25zZRJhCg5SZWxlYXNlUHJldmlldxImLnBvZGl1bS5hZ2VudC52MS5SZWxlYXNlUHJldmlld1JlcXVlc3QaJy5wb2RpdW0uYWdlbnQudjEuUmVsZWFzZVByZXZpZXdSZXNwb25zZRJSCglTdGFydENoYXQSIS5wb2RpdW0uYWdlbnQudjEuU3RhcnRDaGF0UmVxdWVzdBoiLnBvZGl1bS5hZ2VudC52MS5TdGFydENoYXRSZXNwb25zZRJeCg1GaW5pc2hSb3V0aW5lEiUucG9kaXVtLmFnZW50LnYxLkZpbmlzaFJvdXRpbmVSZXF1ZXN0GiYucG9kaXVtLmFnZW50LnYxLkZpbmlzaFJvdXRpbmVSZXNwb25zZRJ0Cg1DcmVhdGVSb3V0aW5lEjAucG9kaXVtLmFnZW50LnYxLlR1cm5TZXJ2aWNlQ3JlYXRlUm91dGluZVJlcXVlc3QaMS5wb2RpdW0uYWdlbnQudjEuVHVyblNlcnZpY2VDcmVhdGVSb3V0aW5lUmVzcG9uc2USdwoOQ3JlYXRlUmVtaW5kZXISMS5wb2RpdW0uYWdlbnQudjEuVHVyblNlcnZpY2VDcmVhdGVSZW1pbmRlclJlcXVlc3QaMi5wb2RpdW0uYWdlbnQudjEuVHVyblNlcnZpY2VDcmVhdGVSZW1pbmRlclJlc3BvbnNlEnQKDUxpc3RSZW1pbmRlcnMSMC5wb2RpdW0uYWdlbnQudjEuVHVyblNlcnZpY2VMaXN0UmVtaW5kZXJzUmVxdWVzdBoxLnBvZGl1bS5hZ2VudC52MS5UdXJuU2VydmljZUxpc3RSZW1pbmRlcnNSZXNwb25zZRJ3Cg5DYW5jZWxSZW1pbmRlchIxLnBvZGl1bS5hZ2VudC52MS5UdXJuU2VydmljZUNhbmNlbFJlbWluZGVyUmVxdWVzdBoyLnBvZGl1bS5hZ2VudC52MS5UdXJuU2VydmljZUNhbmNlbFJlbWluZGVyUmVzcG9uc2USgwEKElJlc2NoZWR1bGVSZW1pbmRlchI1LnBvZGl1bS5hZ2VudC52MS5UdXJuU2VydmljZVJlc2NoZWR1bGVSZW1pbmRlclJlcXVlc3QaNi5wb2RpdW0uYWdlbnQudjEuVHVyblNlcnZpY2VSZXNjaGVkdWxlUmVtaW5kZXJSZXNwb25zZTJqChRHaXRDcmVkZW50aWFsU2VydmljZRJSCglNaW50VG9rZW4SIS5wb2RpdW0uYWdlbnQudjEuTWludFRva2VuUmVxdWVzdBoiLnBvZGl1bS5hZ2VudC52MS5NaW50VG9rZW5SZXNwb25zZULDAQoTY29tLnBvZGl1bS5hZ2VudC52MUIJVHVyblByb3RvUAFaQ2dpdGh1Yi5jb20vcG9kaXVtLWFkZS9wb2RpdW0vaW50ZXJuYWwvcHJvdG8vcG9kaXVtL2FnZW50L3YxO2FnZW50djGiAgNQQViqAg9Qb2RpdW0uQWdlbnQuVjHKAg9Qb2RpdW1cQWdlbnRcVjHiAhtQb2RpdW1cQWdlbnRcVjFcR1BCTWV0YWRhdGHqAhFQb2RpdW06OkFnZW50OjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceCreateReminderRequest
+ */
+export type TurnServiceCreateReminderRequest = Message<"podium.agent.v1.TurnServiceCreateReminderRequest"> & {
+  /**
+   * @generated from field: string note = 1;
+   */
+  note: string;
+
+  /**
+   * at is a local date and time read in timezone ("2026-12-22T09:00"), or one with an offset.
+   *
+   * @generated from field: string at = 2;
+   */
+  at: string;
+
+  /**
+   * in is a span from now ("90m", "2h", "3d", "1w"). Exactly one of at and in.
+   *
+   * @generated from field: string in = 3;
+   */
+  in: string;
+
+  /**
+   * timezone is an IANA name; empty is UTC.
+   *
+   * @generated from field: string timezone = 4;
+   */
+  timezone: string;
+
+  /**
+   * follow_up starts the assistant again on the note when it comes due.
+   *
+   * @generated from field: bool follow_up = 5;
+   */
+  followUp: boolean;
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceCreateReminderRequest.
+ * Use `create(TurnServiceCreateReminderRequestSchema)` to create a new message.
+ */
+export const TurnServiceCreateReminderRequestSchema: GenMessage<TurnServiceCreateReminderRequest> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 0);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceCreateReminderResponse
+ */
+export type TurnServiceCreateReminderResponse = Message<"podium.agent.v1.TurnServiceCreateReminderResponse"> & {
+  /**
+   * @generated from field: string message = 1;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceCreateReminderResponse.
+ * Use `create(TurnServiceCreateReminderResponseSchema)` to create a new message.
+ */
+export const TurnServiceCreateReminderResponseSchema: GenMessage<TurnServiceCreateReminderResponse> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 1);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceListRemindersRequest
+ */
+export type TurnServiceListRemindersRequest = Message<"podium.agent.v1.TurnServiceListRemindersRequest"> & {
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceListRemindersRequest.
+ * Use `create(TurnServiceListRemindersRequestSchema)` to create a new message.
+ */
+export const TurnServiceListRemindersRequestSchema: GenMessage<TurnServiceListRemindersRequest> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 2);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceListRemindersResponse
+ */
+export type TurnServiceListRemindersResponse = Message<"podium.agent.v1.TurnServiceListRemindersResponse"> & {
+  /**
+   * @generated from field: string message = 1;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceListRemindersResponse.
+ * Use `create(TurnServiceListRemindersResponseSchema)` to create a new message.
+ */
+export const TurnServiceListRemindersResponseSchema: GenMessage<TurnServiceListRemindersResponse> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 3);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceCancelReminderRequest
+ */
+export type TurnServiceCancelReminderRequest = Message<"podium.agent.v1.TurnServiceCancelReminderRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceCancelReminderRequest.
+ * Use `create(TurnServiceCancelReminderRequestSchema)` to create a new message.
+ */
+export const TurnServiceCancelReminderRequestSchema: GenMessage<TurnServiceCancelReminderRequest> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 4);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceCancelReminderResponse
+ */
+export type TurnServiceCancelReminderResponse = Message<"podium.agent.v1.TurnServiceCancelReminderResponse"> & {
+  /**
+   * @generated from field: string message = 1;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceCancelReminderResponse.
+ * Use `create(TurnServiceCancelReminderResponseSchema)` to create a new message.
+ */
+export const TurnServiceCancelReminderResponseSchema: GenMessage<TurnServiceCancelReminderResponse> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 5);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceRescheduleReminderRequest
+ */
+export type TurnServiceRescheduleReminderRequest = Message<"podium.agent.v1.TurnServiceRescheduleReminderRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string at = 2;
+   */
+  at: string;
+
+  /**
+   * @generated from field: string in = 3;
+   */
+  in: string;
+
+  /**
+   * timezone is an IANA name; empty keeps the reminder's.
+   *
+   * @generated from field: string timezone = 4;
+   */
+  timezone: string;
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceRescheduleReminderRequest.
+ * Use `create(TurnServiceRescheduleReminderRequestSchema)` to create a new message.
+ */
+export const TurnServiceRescheduleReminderRequestSchema: GenMessage<TurnServiceRescheduleReminderRequest> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 6);
+
+/**
+ * @generated from message podium.agent.v1.TurnServiceRescheduleReminderResponse
+ */
+export type TurnServiceRescheduleReminderResponse = Message<"podium.agent.v1.TurnServiceRescheduleReminderResponse"> & {
+  /**
+   * @generated from field: string message = 1;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message podium.agent.v1.TurnServiceRescheduleReminderResponse.
+ * Use `create(TurnServiceRescheduleReminderResponseSchema)` to create a new message.
+ */
+export const TurnServiceRescheduleReminderResponseSchema: GenMessage<TurnServiceRescheduleReminderResponse> = /*@__PURE__*/
+  messageDesc(file_podium_agent_v1_turn, 7);
 
 /**
  * @generated from message podium.agent.v1.TurnServiceCreateRoutineRequest
@@ -57,7 +234,7 @@ export type TurnServiceCreateRoutineRequest = Message<"podium.agent.v1.TurnServi
  * Use `create(TurnServiceCreateRoutineRequestSchema)` to create a new message.
  */
 export const TurnServiceCreateRoutineRequestSchema: GenMessage<TurnServiceCreateRoutineRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 0);
+  messageDesc(file_podium_agent_v1_turn, 8);
 
 /**
  * @generated from message podium.agent.v1.TurnServiceCreateRoutineResponse
@@ -76,7 +253,7 @@ export type TurnServiceCreateRoutineResponse = Message<"podium.agent.v1.TurnServ
  * Use `create(TurnServiceCreateRoutineResponseSchema)` to create a new message.
  */
 export const TurnServiceCreateRoutineResponseSchema: GenMessage<TurnServiceCreateRoutineResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 1);
+  messageDesc(file_podium_agent_v1_turn, 9);
 
 /**
  * @generated from message podium.agent.v1.FinishRoutineRequest
@@ -112,7 +289,7 @@ export type FinishRoutineRequest = Message<"podium.agent.v1.FinishRoutineRequest
  * Use `create(FinishRoutineRequestSchema)` to create a new message.
  */
 export const FinishRoutineRequestSchema: GenMessage<FinishRoutineRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 2);
+  messageDesc(file_podium_agent_v1_turn, 10);
 
 /**
  * @generated from message podium.agent.v1.FinishRoutineResponse
@@ -131,7 +308,7 @@ export type FinishRoutineResponse = Message<"podium.agent.v1.FinishRoutineRespon
  * Use `create(FinishRoutineResponseSchema)` to create a new message.
  */
 export const FinishRoutineResponseSchema: GenMessage<FinishRoutineResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 3);
+  messageDesc(file_podium_agent_v1_turn, 11);
 
 /**
  * Delegation is one task a turn asked for.
@@ -199,7 +376,7 @@ export type Delegation = Message<"podium.agent.v1.Delegation"> & {
  * Use `create(DelegationSchema)` to create a new message.
  */
 export const DelegationSchema: GenMessage<Delegation> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 4);
+  messageDesc(file_podium_agent_v1_turn, 12);
 
 /**
  * @generated from message podium.agent.v1.DelegateRequest
@@ -238,7 +415,7 @@ export type DelegateRequest = Message<"podium.agent.v1.DelegateRequest"> & {
  * Use `create(DelegateRequestSchema)` to create a new message.
  */
 export const DelegateRequestSchema: GenMessage<DelegateRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 5);
+  messageDesc(file_podium_agent_v1_turn, 13);
 
 /**
  * @generated from message podium.agent.v1.DelegateResponse
@@ -255,7 +432,7 @@ export type DelegateResponse = Message<"podium.agent.v1.DelegateResponse"> & {
  * Use `create(DelegateResponseSchema)` to create a new message.
  */
 export const DelegateResponseSchema: GenMessage<DelegateResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 6);
+  messageDesc(file_podium_agent_v1_turn, 14);
 
 /**
  * @generated from message podium.agent.v1.GetDelegationRequest
@@ -272,7 +449,7 @@ export type GetDelegationRequest = Message<"podium.agent.v1.GetDelegationRequest
  * Use `create(GetDelegationRequestSchema)` to create a new message.
  */
 export const GetDelegationRequestSchema: GenMessage<GetDelegationRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 7);
+  messageDesc(file_podium_agent_v1_turn, 15);
 
 /**
  * @generated from message podium.agent.v1.GetDelegationResponse
@@ -298,7 +475,7 @@ export type GetDelegationResponse = Message<"podium.agent.v1.GetDelegationRespon
  * Use `create(GetDelegationResponseSchema)` to create a new message.
  */
 export const GetDelegationResponseSchema: GenMessage<GetDelegationResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 8);
+  messageDesc(file_podium_agent_v1_turn, 16);
 
 /**
  * @generated from message podium.agent.v1.ListDelegationsRequest
@@ -311,7 +488,7 @@ export type ListDelegationsRequest = Message<"podium.agent.v1.ListDelegationsReq
  * Use `create(ListDelegationsRequestSchema)` to create a new message.
  */
 export const ListDelegationsRequestSchema: GenMessage<ListDelegationsRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 9);
+  messageDesc(file_podium_agent_v1_turn, 17);
 
 /**
  * @generated from message podium.agent.v1.ListDelegationsResponse
@@ -328,7 +505,7 @@ export type ListDelegationsResponse = Message<"podium.agent.v1.ListDelegationsRe
  * Use `create(ListDelegationsResponseSchema)` to create a new message.
  */
 export const ListDelegationsResponseSchema: GenMessage<ListDelegationsResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 10);
+  messageDesc(file_podium_agent_v1_turn, 18);
 
 /**
  * @generated from message podium.agent.v1.CancelDelegationRequest
@@ -352,7 +529,7 @@ export type CancelDelegationRequest = Message<"podium.agent.v1.CancelDelegationR
  * Use `create(CancelDelegationRequestSchema)` to create a new message.
  */
 export const CancelDelegationRequestSchema: GenMessage<CancelDelegationRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 11);
+  messageDesc(file_podium_agent_v1_turn, 19);
 
 /**
  * @generated from message podium.agent.v1.CancelDelegationResponse
@@ -369,7 +546,7 @@ export type CancelDelegationResponse = Message<"podium.agent.v1.CancelDelegation
  * Use `create(CancelDelegationResponseSchema)` to create a new message.
  */
 export const CancelDelegationResponseSchema: GenMessage<CancelDelegationResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 12);
+  messageDesc(file_podium_agent_v1_turn, 20);
 
 /**
  * @generated from message podium.agent.v1.InjectDelegationRequest
@@ -393,7 +570,7 @@ export type InjectDelegationRequest = Message<"podium.agent.v1.InjectDelegationR
  * Use `create(InjectDelegationRequestSchema)` to create a new message.
  */
 export const InjectDelegationRequestSchema: GenMessage<InjectDelegationRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 13);
+  messageDesc(file_podium_agent_v1_turn, 21);
 
 /**
  * @generated from message podium.agent.v1.InjectDelegationResponse
@@ -410,7 +587,7 @@ export type InjectDelegationResponse = Message<"podium.agent.v1.InjectDelegation
  * Use `create(InjectDelegationResponseSchema)` to create a new message.
  */
 export const InjectDelegationResponseSchema: GenMessage<InjectDelegationResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 14);
+  messageDesc(file_podium_agent_v1_turn, 22);
 
 /**
  * @generated from message podium.agent.v1.ReleasePreviewRequest
@@ -429,7 +606,7 @@ export type ReleasePreviewRequest = Message<"podium.agent.v1.ReleasePreviewReque
  * Use `create(ReleasePreviewRequestSchema)` to create a new message.
  */
 export const ReleasePreviewRequestSchema: GenMessage<ReleasePreviewRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 15);
+  messageDesc(file_podium_agent_v1_turn, 23);
 
 /**
  * @generated from message podium.agent.v1.ReleasePreviewResponse
@@ -446,7 +623,7 @@ export type ReleasePreviewResponse = Message<"podium.agent.v1.ReleasePreviewResp
  * Use `create(ReleasePreviewResponseSchema)` to create a new message.
  */
 export const ReleasePreviewResponseSchema: GenMessage<ReleasePreviewResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 16);
+  messageDesc(file_podium_agent_v1_turn, 24);
 
 /**
  * @generated from message podium.agent.v1.StartChatRequest
@@ -493,7 +670,7 @@ export type StartChatRequest = Message<"podium.agent.v1.StartChatRequest"> & {
  * Use `create(StartChatRequestSchema)` to create a new message.
  */
 export const StartChatRequestSchema: GenMessage<StartChatRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 17);
+  messageDesc(file_podium_agent_v1_turn, 25);
 
 /**
  * @generated from message podium.agent.v1.StartChatResponse
@@ -533,7 +710,7 @@ export type StartChatResponse = Message<"podium.agent.v1.StartChatResponse"> & {
  * Use `create(StartChatResponseSchema)` to create a new message.
  */
 export const StartChatResponseSchema: GenMessage<StartChatResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 18);
+  messageDesc(file_podium_agent_v1_turn, 26);
 
 /**
  * MintTokenRequest is deliberately empty. Everything the conductor needs to decide what to
@@ -549,7 +726,7 @@ export type MintTokenRequest = Message<"podium.agent.v1.MintTokenRequest"> & {
  * Use `create(MintTokenRequestSchema)` to create a new message.
  */
 export const MintTokenRequestSchema: GenMessage<MintTokenRequest> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 19);
+  messageDesc(file_podium_agent_v1_turn, 27);
 
 /**
  * @generated from message podium.agent.v1.MintTokenResponse
@@ -600,7 +777,7 @@ export type MintTokenResponse = Message<"podium.agent.v1.MintTokenResponse"> & {
  * Use `create(MintTokenResponseSchema)` to create a new message.
  */
 export const MintTokenResponseSchema: GenMessage<MintTokenResponse> = /*@__PURE__*/
-  messageDesc(file_podium_agent_v1_turn, 20);
+  messageDesc(file_podium_agent_v1_turn, 28);
 
 /**
  * TurnService is what a TURN may ask of the conductor, and it is deliberately a service of
@@ -722,6 +899,43 @@ export const TurnService: GenService<{
     methodKind: "unary";
     input: typeof TurnServiceCreateRoutineRequestSchema;
     output: typeof TurnServiceCreateRoutineResponseSchema;
+  },
+  /**
+   * The reminder tools (docs/agent.md, "Reminders"): a reminder is set for the person who
+   * started the turn, in its conversation, and is theirs alone. Only a turn a person in Podium
+   * is behind, in a web chat, a Slack thread or a Linear conversation, may call them. Each
+   * answers with what the turn is told, in the words the chat host's tools use.
+   *
+   * @generated from rpc podium.agent.v1.TurnService.CreateReminder
+   */
+  createReminder: {
+    methodKind: "unary";
+    input: typeof TurnServiceCreateReminderRequestSchema;
+    output: typeof TurnServiceCreateReminderResponseSchema;
+  },
+  /**
+   * @generated from rpc podium.agent.v1.TurnService.ListReminders
+   */
+  listReminders: {
+    methodKind: "unary";
+    input: typeof TurnServiceListRemindersRequestSchema;
+    output: typeof TurnServiceListRemindersResponseSchema;
+  },
+  /**
+   * @generated from rpc podium.agent.v1.TurnService.CancelReminder
+   */
+  cancelReminder: {
+    methodKind: "unary";
+    input: typeof TurnServiceCancelReminderRequestSchema;
+    output: typeof TurnServiceCancelReminderResponseSchema;
+  },
+  /**
+   * @generated from rpc podium.agent.v1.TurnService.RescheduleReminder
+   */
+  rescheduleReminder: {
+    methodKind: "unary";
+    input: typeof TurnServiceRescheduleReminderRequestSchema;
+    output: typeof TurnServiceRescheduleReminderResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_podium_agent_v1_turn, 0);

@@ -1154,7 +1154,13 @@ select (coalesce((select sum(t.cost_usd) from turns t
                     join turns t on t.id = d.turn_id
                     join routine_runs r on r.id = t.routine_run_id
                     join routines o on o.id = r.routine_id
-                   where o.owner_login = $1 and d.created_at >= $2), 0))::float8
+                   where o.owner_login = $1 and d.created_at >= $2), 0)
+      + coalesce((select sum(t.cost_usd) from turns t
+                    join reminders m on m.turn_id = t.id
+                   where m.owner_login = $1 and t.started_at >= $2), 0)
+      + coalesce((select sum(d.cost_usd) from delegations d
+                    join reminders m on m.turn_id = d.turn_id
+                   where m.owner_login = $1 and d.created_at >= $2), 0))::float8
 `
 
 type PersonSpendSinceParams struct {
@@ -1162,8 +1168,9 @@ type PersonSpendSinceParams struct {
 	Since      time.Time
 }
 
-// PersonSpendSince is what a person's routines spent since a moment: their turns and the
-// tasks those turns delegated, as RoutineSpendSince counts them.
+// PersonSpendSince is what a person's routines and reminders' follow-ups spent since a moment:
+// their turns and the tasks those turns delegated, as RoutineSpendSince counts them. Both are
+// work started with nobody present, and share one daily cap (0060).
 func (q *Queries) PersonSpendSince(ctx context.Context, arg PersonSpendSinceParams) (float64, error) {
 	row := q.db.QueryRow(ctx, personSpendSince, arg.OwnerLogin, arg.Since)
 	var column_1 float64

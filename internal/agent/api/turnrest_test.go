@@ -89,6 +89,24 @@ func TestTheTurnSurfaceAsResources(t *testing.T) {
 	assert.Equal(t, "0 9 * * 1-5", fake.routines[0].Schedule)
 	assert.Equal(t, "America/Toronto", fake.routines[0].Timezone)
 
+	code, out = restCall(t, h, http.MethodPost, "/v1/reminders", "tok",
+		`{"note":"check CI","in":"2h","timezone":"America/Toronto","follow_up":true}`)
+	assert.Equal(t, http.StatusCreated, code)
+	assert.Equal(t, "create_reminder done.", out["message"])
+	code, out = restCall(t, h, http.MethodGet, "/v1/reminders", "tok", "")
+	assert.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "list_reminders done.", out["message"])
+	code, _ = restCall(t, h, http.MethodPost, "/v1/reminders/rmd_1/cancel", "tok", "")
+	assert.Equal(t, http.StatusOK, code)
+	code, _ = restCall(t, h, http.MethodPost, "/v1/reminders/rmd_1/reschedule", "tok", `{"at":"2026-12-22T09:00"}`)
+	assert.Equal(t, http.StatusOK, code)
+	require.Len(t, fake.reminders, 4)
+	assert.Equal(t, reminderCall{"create_reminder", conductor.ReminderRequest{
+		Note: "check CI", In: "2h", Timezone: "America/Toronto", FollowUp: true}}, fake.reminders[0])
+	assert.Equal(t, "list_reminders", fake.reminders[1].name)
+	assert.Equal(t, reminderCall{"cancel_reminder", conductor.ReminderRequest{ID: "rmd_1"}}, fake.reminders[2])
+	assert.Equal(t, reminderCall{"reschedule_reminder", conductor.ReminderRequest{ID: "rmd_1", At: "2026-12-22T09:00"}}, fake.reminders[3])
+
 	for _, tok := range fake.tokens {
 		assert.Equal(t, "tok", tok)
 	}

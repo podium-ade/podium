@@ -34,6 +34,10 @@ function stubClient(overrides: Partial<Record<keyof Client, unknown>> = {}): Cli
     })),
     finishRoutine: vi.fn(async () => ({ message: "Recorded as idle." })),
     createRoutine: vi.fn(async () => ({ message: 'Created the routine "Digest".' })),
+    createReminder: vi.fn(async () => ({ message: "Set reminder rmd_1." })),
+    listReminders: vi.fn(async () => ({ message: "It is now Mon 21 Dec 2026 21:30 UTC." })),
+    cancelReminder: vi.fn(async (id: string) => ({ message: `Cancelled reminder ${id}.` })),
+    rescheduleReminder: vi.fn(async (id: string) => ({ message: `Moved reminder ${id}.` })),
   };
   return { ...base, ...overrides } as unknown as Client;
 }
@@ -292,6 +296,53 @@ describe("create_routine", () => {
       notes: undefined,
     });
     expect(text(res)).toBe('Created the routine "Digest".');
+  });
+});
+
+describe("reminder tools", () => {
+  it("are listed only for a turn that may set reminders, and alone when there is nothing to delegate to", async () => {
+    const names = async (opts: Parameters<typeof newHandler>[1]) =>
+      ((await newHandler(stubClient(), opts)("tools/list", {})) as { tools: { name: string }[] }).tools.map((t) => t.name);
+    expect(await names({})).not.toContain("create_reminder");
+    expect(await names({ reminders: true, delegate: false })).toEqual([
+      "create_reminder",
+      "list_reminders",
+      "cancel_reminder",
+      "reschedule_reminder",
+    ]);
+  });
+
+  it("hand the conductor what was asked and answer with what it said", async () => {
+    const client = stubClient();
+    const h = newHandler(client, { reminders: true });
+    const set = await h("tools/call", {
+      name: "create_reminder",
+      arguments: { note: "check CI", in: "2h", timezone: " ", follow_up: true },
+    });
+    expect(client.createReminder).toHaveBeenCalledWith({
+      note: "check CI",
+      at: undefined,
+      in: "2h",
+      timezone: undefined,
+      followUp: true,
+    });
+    expect(text(set)).toBe("Set reminder rmd_1.");
+    expect(text(await h("tools/call", { name: "list_reminders", arguments: {} }))).toContain("It is now");
+    expect(text(await h("tools/call", { name: "cancel_reminder", arguments: { id: "rmd_1" } }))).toBe(
+      "Cancelled reminder rmd_1.",
+    );
+    await h("tools/call", { name: "reschedule_reminder", arguments: { id: "rmd_1", at: "2026-12-22T09:00" } });
+    expect(client.rescheduleReminder).toHaveBeenCalledWith("rmd_1", {
+      at: "2026-12-22T09:00",
+      in: undefined,
+      timezone: undefined,
+    });
+  });
+
+  it("refuse a reminder with no note", async () => {
+    await expect(
+      newHandler(stubClient(), { reminders: true })("tools/call", { name: "create_reminder", arguments: { in: "1h" } }),
+    ).rejects.toThrow("note is required");
   });
 });
 

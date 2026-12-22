@@ -327,6 +327,7 @@ async function main(): Promise<number> {
             entry: mcpEntrypoint(),
             routine: brief.routine !== undefined,
             createRoutine: brief.delegation.routines === true,
+            reminders: brief.delegation.reminders === true,
             noPlaybooks: brief.delegation.playbooks.length === 0,
           }
         : undefined,

@@ -60,6 +60,18 @@ const (
 	// TurnServiceCreateRoutineProcedure is the fully-qualified name of the TurnService's CreateRoutine
 	// RPC.
 	TurnServiceCreateRoutineProcedure = "/podium.agent.v1.TurnService/CreateRoutine"
+	// TurnServiceCreateReminderProcedure is the fully-qualified name of the TurnService's
+	// CreateReminder RPC.
+	TurnServiceCreateReminderProcedure = "/podium.agent.v1.TurnService/CreateReminder"
+	// TurnServiceListRemindersProcedure is the fully-qualified name of the TurnService's ListReminders
+	// RPC.
+	TurnServiceListRemindersProcedure = "/podium.agent.v1.TurnService/ListReminders"
+	// TurnServiceCancelReminderProcedure is the fully-qualified name of the TurnService's
+	// CancelReminder RPC.
+	TurnServiceCancelReminderProcedure = "/podium.agent.v1.TurnService/CancelReminder"
+	// TurnServiceRescheduleReminderProcedure is the fully-qualified name of the TurnService's
+	// RescheduleReminder RPC.
+	TurnServiceRescheduleReminderProcedure = "/podium.agent.v1.TurnService/RescheduleReminder"
 	// GitCredentialServiceMintTokenProcedure is the fully-qualified name of the GitCredentialService's
 	// MintToken RPC.
 	GitCredentialServiceMintTokenProcedure = "/podium.agent.v1.GitCredentialService/MintToken"
@@ -98,6 +110,14 @@ type TurnServiceClient interface {
 	// CreateRoutine opens a routine for the person who asked for it in this conversation, with
 	// its own chat. Only a turn in a web chat that is not itself a routine may call it.
 	CreateRoutine(context.Context, *connect.Request[v1.TurnServiceCreateRoutineRequest]) (*connect.Response[v1.TurnServiceCreateRoutineResponse], error)
+	// The reminder tools (docs/agent.md, "Reminders"): a reminder is set for the person who
+	// started the turn, in its conversation, and is theirs alone. Only a turn a person in Podium
+	// is behind, in a web chat, a Slack thread or a Linear conversation, may call them. Each
+	// answers with what the turn is told, in the words the chat host's tools use.
+	CreateReminder(context.Context, *connect.Request[v1.TurnServiceCreateReminderRequest]) (*connect.Response[v1.TurnServiceCreateReminderResponse], error)
+	ListReminders(context.Context, *connect.Request[v1.TurnServiceListRemindersRequest]) (*connect.Response[v1.TurnServiceListRemindersResponse], error)
+	CancelReminder(context.Context, *connect.Request[v1.TurnServiceCancelReminderRequest]) (*connect.Response[v1.TurnServiceCancelReminderResponse], error)
+	RescheduleReminder(context.Context, *connect.Request[v1.TurnServiceRescheduleReminderRequest]) (*connect.Response[v1.TurnServiceRescheduleReminderResponse], error)
 }
 
 // NewTurnServiceClient constructs a client for the podium.agent.v1.TurnService service. By default,
@@ -165,20 +185,48 @@ func NewTurnServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(turnServiceMethods.ByName("CreateRoutine")),
 			connect.WithClientOptions(opts...),
 		),
+		createReminder: connect.NewClient[v1.TurnServiceCreateReminderRequest, v1.TurnServiceCreateReminderResponse](
+			httpClient,
+			baseURL+TurnServiceCreateReminderProcedure,
+			connect.WithSchema(turnServiceMethods.ByName("CreateReminder")),
+			connect.WithClientOptions(opts...),
+		),
+		listReminders: connect.NewClient[v1.TurnServiceListRemindersRequest, v1.TurnServiceListRemindersResponse](
+			httpClient,
+			baseURL+TurnServiceListRemindersProcedure,
+			connect.WithSchema(turnServiceMethods.ByName("ListReminders")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelReminder: connect.NewClient[v1.TurnServiceCancelReminderRequest, v1.TurnServiceCancelReminderResponse](
+			httpClient,
+			baseURL+TurnServiceCancelReminderProcedure,
+			connect.WithSchema(turnServiceMethods.ByName("CancelReminder")),
+			connect.WithClientOptions(opts...),
+		),
+		rescheduleReminder: connect.NewClient[v1.TurnServiceRescheduleReminderRequest, v1.TurnServiceRescheduleReminderResponse](
+			httpClient,
+			baseURL+TurnServiceRescheduleReminderProcedure,
+			connect.WithSchema(turnServiceMethods.ByName("RescheduleReminder")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // turnServiceClient implements TurnServiceClient.
 type turnServiceClient struct {
-	delegate         *connect.Client[v1.DelegateRequest, v1.DelegateResponse]
-	getDelegation    *connect.Client[v1.GetDelegationRequest, v1.GetDelegationResponse]
-	listDelegations  *connect.Client[v1.ListDelegationsRequest, v1.ListDelegationsResponse]
-	cancelDelegation *connect.Client[v1.CancelDelegationRequest, v1.CancelDelegationResponse]
-	injectDelegation *connect.Client[v1.InjectDelegationRequest, v1.InjectDelegationResponse]
-	releasePreview   *connect.Client[v1.ReleasePreviewRequest, v1.ReleasePreviewResponse]
-	startChat        *connect.Client[v1.StartChatRequest, v1.StartChatResponse]
-	finishRoutine    *connect.Client[v1.FinishRoutineRequest, v1.FinishRoutineResponse]
-	createRoutine    *connect.Client[v1.TurnServiceCreateRoutineRequest, v1.TurnServiceCreateRoutineResponse]
+	delegate           *connect.Client[v1.DelegateRequest, v1.DelegateResponse]
+	getDelegation      *connect.Client[v1.GetDelegationRequest, v1.GetDelegationResponse]
+	listDelegations    *connect.Client[v1.ListDelegationsRequest, v1.ListDelegationsResponse]
+	cancelDelegation   *connect.Client[v1.CancelDelegationRequest, v1.CancelDelegationResponse]
+	injectDelegation   *connect.Client[v1.InjectDelegationRequest, v1.InjectDelegationResponse]
+	releasePreview     *connect.Client[v1.ReleasePreviewRequest, v1.ReleasePreviewResponse]
+	startChat          *connect.Client[v1.StartChatRequest, v1.StartChatResponse]
+	finishRoutine      *connect.Client[v1.FinishRoutineRequest, v1.FinishRoutineResponse]
+	createRoutine      *connect.Client[v1.TurnServiceCreateRoutineRequest, v1.TurnServiceCreateRoutineResponse]
+	createReminder     *connect.Client[v1.TurnServiceCreateReminderRequest, v1.TurnServiceCreateReminderResponse]
+	listReminders      *connect.Client[v1.TurnServiceListRemindersRequest, v1.TurnServiceListRemindersResponse]
+	cancelReminder     *connect.Client[v1.TurnServiceCancelReminderRequest, v1.TurnServiceCancelReminderResponse]
+	rescheduleReminder *connect.Client[v1.TurnServiceRescheduleReminderRequest, v1.TurnServiceRescheduleReminderResponse]
 }
 
 // Delegate calls podium.agent.v1.TurnService.Delegate.
@@ -226,6 +274,26 @@ func (c *turnServiceClient) CreateRoutine(ctx context.Context, req *connect.Requ
 	return c.createRoutine.CallUnary(ctx, req)
 }
 
+// CreateReminder calls podium.agent.v1.TurnService.CreateReminder.
+func (c *turnServiceClient) CreateReminder(ctx context.Context, req *connect.Request[v1.TurnServiceCreateReminderRequest]) (*connect.Response[v1.TurnServiceCreateReminderResponse], error) {
+	return c.createReminder.CallUnary(ctx, req)
+}
+
+// ListReminders calls podium.agent.v1.TurnService.ListReminders.
+func (c *turnServiceClient) ListReminders(ctx context.Context, req *connect.Request[v1.TurnServiceListRemindersRequest]) (*connect.Response[v1.TurnServiceListRemindersResponse], error) {
+	return c.listReminders.CallUnary(ctx, req)
+}
+
+// CancelReminder calls podium.agent.v1.TurnService.CancelReminder.
+func (c *turnServiceClient) CancelReminder(ctx context.Context, req *connect.Request[v1.TurnServiceCancelReminderRequest]) (*connect.Response[v1.TurnServiceCancelReminderResponse], error) {
+	return c.cancelReminder.CallUnary(ctx, req)
+}
+
+// RescheduleReminder calls podium.agent.v1.TurnService.RescheduleReminder.
+func (c *turnServiceClient) RescheduleReminder(ctx context.Context, req *connect.Request[v1.TurnServiceRescheduleReminderRequest]) (*connect.Response[v1.TurnServiceRescheduleReminderResponse], error) {
+	return c.rescheduleReminder.CallUnary(ctx, req)
+}
+
 // TurnServiceHandler is an implementation of the podium.agent.v1.TurnService service.
 type TurnServiceHandler interface {
 	// Delegate starts a Podium task for this turn's conversation and returns immediately. A
@@ -259,6 +327,14 @@ type TurnServiceHandler interface {
 	// CreateRoutine opens a routine for the person who asked for it in this conversation, with
 	// its own chat. Only a turn in a web chat that is not itself a routine may call it.
 	CreateRoutine(context.Context, *connect.Request[v1.TurnServiceCreateRoutineRequest]) (*connect.Response[v1.TurnServiceCreateRoutineResponse], error)
+	// The reminder tools (docs/agent.md, "Reminders"): a reminder is set for the person who
+	// started the turn, in its conversation, and is theirs alone. Only a turn a person in Podium
+	// is behind, in a web chat, a Slack thread or a Linear conversation, may call them. Each
+	// answers with what the turn is told, in the words the chat host's tools use.
+	CreateReminder(context.Context, *connect.Request[v1.TurnServiceCreateReminderRequest]) (*connect.Response[v1.TurnServiceCreateReminderResponse], error)
+	ListReminders(context.Context, *connect.Request[v1.TurnServiceListRemindersRequest]) (*connect.Response[v1.TurnServiceListRemindersResponse], error)
+	CancelReminder(context.Context, *connect.Request[v1.TurnServiceCancelReminderRequest]) (*connect.Response[v1.TurnServiceCancelReminderResponse], error)
+	RescheduleReminder(context.Context, *connect.Request[v1.TurnServiceRescheduleReminderRequest]) (*connect.Response[v1.TurnServiceRescheduleReminderResponse], error)
 }
 
 // NewTurnServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -322,6 +398,30 @@ func NewTurnServiceHandler(svc TurnServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(turnServiceMethods.ByName("CreateRoutine")),
 		connect.WithHandlerOptions(opts...),
 	)
+	turnServiceCreateReminderHandler := connect.NewUnaryHandler(
+		TurnServiceCreateReminderProcedure,
+		svc.CreateReminder,
+		connect.WithSchema(turnServiceMethods.ByName("CreateReminder")),
+		connect.WithHandlerOptions(opts...),
+	)
+	turnServiceListRemindersHandler := connect.NewUnaryHandler(
+		TurnServiceListRemindersProcedure,
+		svc.ListReminders,
+		connect.WithSchema(turnServiceMethods.ByName("ListReminders")),
+		connect.WithHandlerOptions(opts...),
+	)
+	turnServiceCancelReminderHandler := connect.NewUnaryHandler(
+		TurnServiceCancelReminderProcedure,
+		svc.CancelReminder,
+		connect.WithSchema(turnServiceMethods.ByName("CancelReminder")),
+		connect.WithHandlerOptions(opts...),
+	)
+	turnServiceRescheduleReminderHandler := connect.NewUnaryHandler(
+		TurnServiceRescheduleReminderProcedure,
+		svc.RescheduleReminder,
+		connect.WithSchema(turnServiceMethods.ByName("RescheduleReminder")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/podium.agent.v1.TurnService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TurnServiceDelegateProcedure:
@@ -342,6 +442,14 @@ func NewTurnServiceHandler(svc TurnServiceHandler, opts ...connect.HandlerOption
 			turnServiceFinishRoutineHandler.ServeHTTP(w, r)
 		case TurnServiceCreateRoutineProcedure:
 			turnServiceCreateRoutineHandler.ServeHTTP(w, r)
+		case TurnServiceCreateReminderProcedure:
+			turnServiceCreateReminderHandler.ServeHTTP(w, r)
+		case TurnServiceListRemindersProcedure:
+			turnServiceListRemindersHandler.ServeHTTP(w, r)
+		case TurnServiceCancelReminderProcedure:
+			turnServiceCancelReminderHandler.ServeHTTP(w, r)
+		case TurnServiceRescheduleReminderProcedure:
+			turnServiceRescheduleReminderHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -385,6 +493,22 @@ func (UnimplementedTurnServiceHandler) FinishRoutine(context.Context, *connect.R
 
 func (UnimplementedTurnServiceHandler) CreateRoutine(context.Context, *connect.Request[v1.TurnServiceCreateRoutineRequest]) (*connect.Response[v1.TurnServiceCreateRoutineResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.TurnService.CreateRoutine is not implemented"))
+}
+
+func (UnimplementedTurnServiceHandler) CreateReminder(context.Context, *connect.Request[v1.TurnServiceCreateReminderRequest]) (*connect.Response[v1.TurnServiceCreateReminderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.TurnService.CreateReminder is not implemented"))
+}
+
+func (UnimplementedTurnServiceHandler) ListReminders(context.Context, *connect.Request[v1.TurnServiceListRemindersRequest]) (*connect.Response[v1.TurnServiceListRemindersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.TurnService.ListReminders is not implemented"))
+}
+
+func (UnimplementedTurnServiceHandler) CancelReminder(context.Context, *connect.Request[v1.TurnServiceCancelReminderRequest]) (*connect.Response[v1.TurnServiceCancelReminderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.TurnService.CancelReminder is not implemented"))
+}
+
+func (UnimplementedTurnServiceHandler) RescheduleReminder(context.Context, *connect.Request[v1.TurnServiceRescheduleReminderRequest]) (*connect.Response[v1.TurnServiceRescheduleReminderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.TurnService.RescheduleReminder is not implemented"))
 }
 
 // GitCredentialServiceClient is a client for the podium.agent.v1.GitCredentialService service.
