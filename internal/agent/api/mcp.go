@@ -36,18 +36,21 @@ import (
 
 // ListMcpServers reports every registered server.
 func (s *AgentService) ListMcpServers(
-	ctx context.Context, _ *connect.Request[agentv1.ListMcpServersRequest],
+	ctx context.Context, req *connect.Request[agentv1.ListMcpServersRequest],
 ) (*connect.Response[agentv1.ListMcpServersResponse], error) {
 	if s.store == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
 			errors.New("this conductor has no database"))
+	}
+	mine, err := s.connectionOwner(ctx, req.Msg.GetForLogin(), mcpPersonalOwner(Login(ctx)))
+	if err != nil {
+		return nil, err
 	}
 	rows, err := s.store.ListMcpServers(ctx)
 	if err != nil {
 		return nil, storeError(err)
 	}
 	users := s.playbooksByMcpServer()
-	mine := mcpPersonalOwner(Login(ctx))
 	out := make([]*agentv1.McpServer, 0, len(rows))
 	for _, row := range rows {
 		if row.Owner != "" && row.Owner != mine {
@@ -78,7 +81,7 @@ func (s *AgentService) CreateMcpServer(
 	if err := s.requireMcpStore(); err != nil {
 		return nil, err
 	}
-	owner, err := mcpWriteOwner(ctx, req.Msg.GetForBot())
+	owner, err := s.mcpOwner(ctx, req.Msg.GetForBot(), req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +129,7 @@ func (s *AgentService) UpdateMcpServer(
 	if err := s.requireMcpStore(); err != nil {
 		return nil, err
 	}
-	owner, err := mcpWriteOwner(ctx, req.Msg.GetForBot())
+	owner, err := s.mcpOwner(ctx, req.Msg.GetForBot(), req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +174,7 @@ func (s *AgentService) DeleteMcpServer(
 	if err := s.requireMcpStore(); err != nil {
 		return nil, err
 	}
-	owner, err := mcpWriteOwner(ctx, req.Msg.GetForBot())
+	owner, err := s.mcpOwner(ctx, req.Msg.GetForBot(), req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +221,7 @@ func (s *AgentService) SetMcpServerToken(
 		return nil, connect.NewError(connect.CodeInvalidArgument,
 			errors.New("the token is empty; use ClearMcpServerToken to remove one"))
 	}
-	owner, err := mcpWriteOwner(ctx, req.Msg.GetForBot())
+	owner, err := s.mcpOwner(ctx, req.Msg.GetForBot(), req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +261,7 @@ func (s *AgentService) ClearMcpServerToken(
 	if err := s.requireMcpStore(); err != nil {
 		return nil, err
 	}
-	owner, err := mcpWriteOwner(ctx, req.Msg.GetForBot())
+	owner, err := s.mcpOwner(ctx, req.Msg.GetForBot(), req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +304,7 @@ func (s *AgentService) StartMcpOAuth(
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	owner, err := mcpWriteOwner(ctx, req.Msg.GetForBot())
+	owner, err := s.mcpOwner(ctx, req.Msg.GetForBot(), req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -791,6 +794,19 @@ func mcpPersonalOwner(login string) string {
 	default:
 		return login
 	}
+}
+
+// mcpOwner is mcpWriteOwner, or the service account forLogin names when the caller may
+// manage it. A service account's servers are its own, like a person's: never the global list.
+func (s *AgentService) mcpOwner(ctx context.Context, forBot bool, forLogin string) (string, error) {
+	if strings.TrimSpace(forLogin) == "" {
+		return mcpWriteOwner(ctx, forBot)
+	}
+	if forBot {
+		return "", connect.NewError(connect.CodeInvalidArgument,
+			errors.New("a request is for the global MCP servers or for a service account's, not both"))
+	}
+	return s.connectionOwner(ctx, forLogin, "")
 }
 
 // mcpWriteOwner is which registry a mutation touches. A signed-in person writes their own

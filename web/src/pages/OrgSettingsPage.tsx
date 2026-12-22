@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Building2, Fingerprint, Plug, Repeat2, ShieldCheck, Users } from "lucide-react";
+import { Bot, Building2, Fingerprint, Plug, Repeat2, ShieldCheck, Users } from "lucide-react";
 import { Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,6 +26,7 @@ import { useViewer, type Viewer } from "../lib/identity";
 import { can, canManageInfra } from "../lib/rbac";
 import { relative } from "../lib/format";
 import { RolesPage } from "./RolesPage";
+import { ServiceAccountsPage } from "./ServiceAccountsPage";
 import { UsersPage } from "./UsersPage";
 
 /** The caps podium-server enforces (store/organization.go). */
@@ -83,6 +84,15 @@ const SECTIONS: Section[] = [
     show: (v) => can(v, "members", "view"),
     flush: true,
     render: () => <RolesPage />,
+  },
+  {
+    id: "service-accounts",
+    icon: Bot,
+    title: "Service accounts",
+    lead: "Identities that aren't people. Each holds roles, connected accounts and secrets of its own, and can't sign in.",
+    show: (v) => can(v, "members", "view"),
+    flush: true,
+    render: () => <ServiceAccountsPage />,
   },
   {
     id: "connections",

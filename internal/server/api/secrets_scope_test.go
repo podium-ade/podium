@@ -61,3 +61,55 @@ func TestTheConductorStoresAPersonalMCPCredentialForThatPerson(t *testing.T) {
 	_, _, err = s.listOwner(person, "bob@acme.com")
 	require.Error(t, err)
 }
+
+// serviceUsers is a userLookup with one service account, owned by maya, and one admin, rosa.
+type serviceUsers struct{}
+
+func (serviceUsers) UserAccess(_ context.Context, login string) (store.Access, error) {
+	if login == "rosa@acme.com" {
+		return store.Access{Builtin: store.RoleAdmin}, nil
+	}
+	return store.Access{Builtin: store.RoleMember}, nil
+}
+
+func (serviceUsers) GetServiceAccount(_ context.Context, login string) (store.ServiceAccount, error) {
+	if login == "service:ops-bot" {
+		return store.ServiceAccount{Login: login, Name: "ops-bot", Owner: "maya@acme.com"}, nil
+	}
+	return store.ServiceAccount{}, store.ErrNotFound
+}
+
+func TestAServiceAccountsSecretsAreItsManagers(t *testing.T) {
+	s := NewSecretService(nil, serviceUsers{}, nil)
+	as := func(kind transport.IdentityKind, login string) context.Context {
+		return transport.NewContext(context.Background(), transport.Identity{Kind: kind, Login: login})
+	}
+	personal := podiumv1.SecretScope_SECRET_SCOPE_PERSONAL
+
+	for _, who := range []context.Context{
+		as(transport.KindUser, "maya@acme.com"), // its owner
+		as(transport.KindUser, "rosa@acme.com"), // an admin
+		as(transport.KindLocalToken, "local"),   // the dev token
+	} {
+		scope, owner, err := s.authorizeWrite(who, personal, "LINEAR_API_KEY", "service:ops-bot")
+		require.NoError(t, err)
+		assert.Equal(t, store.SecretScopePersonal, scope)
+		assert.Equal(t, "service:ops-bot", owner)
+		listed, mcpOnly, err := s.listOwner(who, "service:ops-bot")
+		require.NoError(t, err)
+		assert.Equal(t, "service:ops-bot", listed)
+		assert.False(t, mcpOnly)
+	}
+
+	bob := as(transport.KindUser, "bob@acme.com")
+	_, _, err := s.authorizeWrite(bob, personal, "LINEAR_API_KEY", "service:ops-bot")
+	require.Error(t, err, "a member who does not own it")
+	_, _, err = s.listOwner(bob, "service:ops-bot")
+	require.Error(t, err)
+	_, _, err = s.authorizeWrite(as(transport.KindUser, "rosa@acme.com"), personal, "LINEAR_API_KEY", "maya@acme.com")
+	require.Error(t, err, "an admin still cannot write a person's own secrets")
+	_, _, err = s.authorizeWrite(as(transport.KindUser, "rosa@acme.com"), personal, "LINEAR_API_KEY", "service:gone")
+	require.Error(t, err, "nor one of a service account that does not exist")
+	_, _, err = s.authorizeWrite(as(transport.KindLocalToken, "local"), personal, "LINEAR_API_KEY", "maya@acme.com")
+	require.Error(t, err)
+}

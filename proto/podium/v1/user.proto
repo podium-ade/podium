@@ -38,6 +38,17 @@ service UserService {
   // GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
   // decides what a turn may run on every surface, Slack and Linear included.
   rpc GetPlaybookScope(GetPlaybookScopeRequest) returns (GetPlaybookScopeResponse);
+
+  // Service accounts: identities that are not people. They hold custom roles (through
+  // SetUserCustomRoles), connected accounts and personal secrets of their own, and cannot
+  // sign in. Anyone who can see Members lists them; admins create, change and delete them.
+  rpc ListServiceAccounts(ListServiceAccountsRequest) returns (ListServiceAccountsResponse);
+  rpc CreateServiceAccount(CreateServiceAccountRequest) returns (CreateServiceAccountResponse);
+  rpc UpdateServiceAccount(UpdateServiceAccountRequest) returns (UpdateServiceAccountResponse);
+  rpc DeleteServiceAccount(DeleteServiceAccountRequest) returns (DeleteServiceAccountResponse);
+  // GetServiceAccount is the conductor's, to decide whether a caller may manage one's
+  // connections: admins and owners, and the person who owns it.
+  rpc GetServiceAccount(GetServiceAccountRequest) returns (GetServiceAccountResponse);
 }
 
 // User is a person Tailscale's WhoIs or a Google Workspace session has named. There is no
@@ -178,4 +189,59 @@ message GetPlaybookScopeRequest {
 
 message GetPlaybookScopeResponse {
   PlaybookScope scope = 1;
+}
+
+// ServiceAccount is an identity that is not a person. login is service:<name>, and is what its
+// role grants, secrets and connected accounts are kept under.
+message ServiceAccount {
+  string login = 1;
+  string name = 2;
+  string description = 3;
+  // owner is the login of the person answerable for it.
+  string owner = 4;
+  repeated string custom_role_ids = 5;
+  string created_by = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // manageable is whether the caller may manage its connections and secrets.
+  bool manageable = 8;
+}
+
+message ListServiceAccountsRequest {}
+
+message ListServiceAccountsResponse {
+  repeated ServiceAccount accounts = 1;
+}
+
+message CreateServiceAccountRequest {
+  string name = 1;
+  string description = 2;
+  string owner = 3;
+}
+
+message CreateServiceAccountResponse {
+  ServiceAccount account = 1;
+}
+
+message UpdateServiceAccountRequest {
+  string login = 1;
+  string description = 2;
+  string owner = 3;
+}
+
+message UpdateServiceAccountResponse {
+  ServiceAccount account = 1;
+}
+
+message DeleteServiceAccountRequest {
+  string login = 1;
+}
+
+message DeleteServiceAccountResponse {}
+
+message GetServiceAccountRequest {
+  string login = 1;
+}
+
+message GetServiceAccountResponse {
+  ServiceAccount account = 1;
 }

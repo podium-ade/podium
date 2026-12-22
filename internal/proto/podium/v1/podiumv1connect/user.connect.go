@@ -57,6 +57,21 @@ const (
 	// UserServiceGetPlaybookScopeProcedure is the fully-qualified name of the UserService's
 	// GetPlaybookScope RPC.
 	UserServiceGetPlaybookScopeProcedure = "/podium.v1.UserService/GetPlaybookScope"
+	// UserServiceListServiceAccountsProcedure is the fully-qualified name of the UserService's
+	// ListServiceAccounts RPC.
+	UserServiceListServiceAccountsProcedure = "/podium.v1.UserService/ListServiceAccounts"
+	// UserServiceCreateServiceAccountProcedure is the fully-qualified name of the UserService's
+	// CreateServiceAccount RPC.
+	UserServiceCreateServiceAccountProcedure = "/podium.v1.UserService/CreateServiceAccount"
+	// UserServiceUpdateServiceAccountProcedure is the fully-qualified name of the UserService's
+	// UpdateServiceAccount RPC.
+	UserServiceUpdateServiceAccountProcedure = "/podium.v1.UserService/UpdateServiceAccount"
+	// UserServiceDeleteServiceAccountProcedure is the fully-qualified name of the UserService's
+	// DeleteServiceAccount RPC.
+	UserServiceDeleteServiceAccountProcedure = "/podium.v1.UserService/DeleteServiceAccount"
+	// UserServiceGetServiceAccountProcedure is the fully-qualified name of the UserService's
+	// GetServiceAccount RPC.
+	UserServiceGetServiceAccountProcedure = "/podium.v1.UserService/GetServiceAccount"
 )
 
 // UserServiceClient is a client for the podium.v1.UserService service.
@@ -86,6 +101,16 @@ type UserServiceClient interface {
 	// GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
 	// decides what a turn may run on every surface, Slack and Linear included.
 	GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error)
+	// Service accounts: identities that are not people. They hold custom roles (through
+	// SetUserCustomRoles), connected accounts and personal secrets of their own, and cannot
+	// sign in. Anyone who can see Members lists them; admins create, change and delete them.
+	ListServiceAccounts(context.Context, *connect.Request[v1.ListServiceAccountsRequest]) (*connect.Response[v1.ListServiceAccountsResponse], error)
+	CreateServiceAccount(context.Context, *connect.Request[v1.CreateServiceAccountRequest]) (*connect.Response[v1.CreateServiceAccountResponse], error)
+	UpdateServiceAccount(context.Context, *connect.Request[v1.UpdateServiceAccountRequest]) (*connect.Response[v1.UpdateServiceAccountResponse], error)
+	DeleteServiceAccount(context.Context, *connect.Request[v1.DeleteServiceAccountRequest]) (*connect.Response[v1.DeleteServiceAccountResponse], error)
+	// GetServiceAccount is the conductor's, to decide whether a caller may manage one's
+	// connections: admins and owners, and the person who owns it.
+	GetServiceAccount(context.Context, *connect.Request[v1.GetServiceAccountRequest]) (*connect.Response[v1.GetServiceAccountResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the podium.v1.UserService service. By default, it
@@ -159,21 +184,56 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("GetPlaybookScope")),
 			connect.WithClientOptions(opts...),
 		),
+		listServiceAccounts: connect.NewClient[v1.ListServiceAccountsRequest, v1.ListServiceAccountsResponse](
+			httpClient,
+			baseURL+UserServiceListServiceAccountsProcedure,
+			connect.WithSchema(userServiceMethods.ByName("ListServiceAccounts")),
+			connect.WithClientOptions(opts...),
+		),
+		createServiceAccount: connect.NewClient[v1.CreateServiceAccountRequest, v1.CreateServiceAccountResponse](
+			httpClient,
+			baseURL+UserServiceCreateServiceAccountProcedure,
+			connect.WithSchema(userServiceMethods.ByName("CreateServiceAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		updateServiceAccount: connect.NewClient[v1.UpdateServiceAccountRequest, v1.UpdateServiceAccountResponse](
+			httpClient,
+			baseURL+UserServiceUpdateServiceAccountProcedure,
+			connect.WithSchema(userServiceMethods.ByName("UpdateServiceAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteServiceAccount: connect.NewClient[v1.DeleteServiceAccountRequest, v1.DeleteServiceAccountResponse](
+			httpClient,
+			baseURL+UserServiceDeleteServiceAccountProcedure,
+			connect.WithSchema(userServiceMethods.ByName("DeleteServiceAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		getServiceAccount: connect.NewClient[v1.GetServiceAccountRequest, v1.GetServiceAccountResponse](
+			httpClient,
+			baseURL+UserServiceGetServiceAccountProcedure,
+			connect.WithSchema(userServiceMethods.ByName("GetServiceAccount")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
-	listUsers          *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
-	setUserRole        *connect.Client[v1.SetUserRoleRequest, v1.SetUserRoleResponse]
-	listRoles          *connect.Client[v1.ListRolesRequest, v1.ListRolesResponse]
-	createRole         *connect.Client[v1.CreateRoleRequest, v1.CreateRoleResponse]
-	updateRole         *connect.Client[v1.UpdateRoleRequest, v1.UpdateRoleResponse]
-	deleteRole         *connect.Client[v1.DeleteRoleRequest, v1.DeleteRoleResponse]
-	setUserCustomRoles *connect.Client[v1.SetUserCustomRolesRequest, v1.SetUserCustomRolesResponse]
-	listPlaybookAccess *connect.Client[v1.ListPlaybookAccessRequest, v1.ListPlaybookAccessResponse]
-	setPlaybookAccess  *connect.Client[v1.SetPlaybookAccessRequest, v1.SetPlaybookAccessResponse]
-	getPlaybookScope   *connect.Client[v1.GetPlaybookScopeRequest, v1.GetPlaybookScopeResponse]
+	listUsers            *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
+	setUserRole          *connect.Client[v1.SetUserRoleRequest, v1.SetUserRoleResponse]
+	listRoles            *connect.Client[v1.ListRolesRequest, v1.ListRolesResponse]
+	createRole           *connect.Client[v1.CreateRoleRequest, v1.CreateRoleResponse]
+	updateRole           *connect.Client[v1.UpdateRoleRequest, v1.UpdateRoleResponse]
+	deleteRole           *connect.Client[v1.DeleteRoleRequest, v1.DeleteRoleResponse]
+	setUserCustomRoles   *connect.Client[v1.SetUserCustomRolesRequest, v1.SetUserCustomRolesResponse]
+	listPlaybookAccess   *connect.Client[v1.ListPlaybookAccessRequest, v1.ListPlaybookAccessResponse]
+	setPlaybookAccess    *connect.Client[v1.SetPlaybookAccessRequest, v1.SetPlaybookAccessResponse]
+	getPlaybookScope     *connect.Client[v1.GetPlaybookScopeRequest, v1.GetPlaybookScopeResponse]
+	listServiceAccounts  *connect.Client[v1.ListServiceAccountsRequest, v1.ListServiceAccountsResponse]
+	createServiceAccount *connect.Client[v1.CreateServiceAccountRequest, v1.CreateServiceAccountResponse]
+	updateServiceAccount *connect.Client[v1.UpdateServiceAccountRequest, v1.UpdateServiceAccountResponse]
+	deleteServiceAccount *connect.Client[v1.DeleteServiceAccountRequest, v1.DeleteServiceAccountResponse]
+	getServiceAccount    *connect.Client[v1.GetServiceAccountRequest, v1.GetServiceAccountResponse]
 }
 
 // ListUsers calls podium.v1.UserService.ListUsers.
@@ -226,6 +286,31 @@ func (c *userServiceClient) GetPlaybookScope(ctx context.Context, req *connect.R
 	return c.getPlaybookScope.CallUnary(ctx, req)
 }
 
+// ListServiceAccounts calls podium.v1.UserService.ListServiceAccounts.
+func (c *userServiceClient) ListServiceAccounts(ctx context.Context, req *connect.Request[v1.ListServiceAccountsRequest]) (*connect.Response[v1.ListServiceAccountsResponse], error) {
+	return c.listServiceAccounts.CallUnary(ctx, req)
+}
+
+// CreateServiceAccount calls podium.v1.UserService.CreateServiceAccount.
+func (c *userServiceClient) CreateServiceAccount(ctx context.Context, req *connect.Request[v1.CreateServiceAccountRequest]) (*connect.Response[v1.CreateServiceAccountResponse], error) {
+	return c.createServiceAccount.CallUnary(ctx, req)
+}
+
+// UpdateServiceAccount calls podium.v1.UserService.UpdateServiceAccount.
+func (c *userServiceClient) UpdateServiceAccount(ctx context.Context, req *connect.Request[v1.UpdateServiceAccountRequest]) (*connect.Response[v1.UpdateServiceAccountResponse], error) {
+	return c.updateServiceAccount.CallUnary(ctx, req)
+}
+
+// DeleteServiceAccount calls podium.v1.UserService.DeleteServiceAccount.
+func (c *userServiceClient) DeleteServiceAccount(ctx context.Context, req *connect.Request[v1.DeleteServiceAccountRequest]) (*connect.Response[v1.DeleteServiceAccountResponse], error) {
+	return c.deleteServiceAccount.CallUnary(ctx, req)
+}
+
+// GetServiceAccount calls podium.v1.UserService.GetServiceAccount.
+func (c *userServiceClient) GetServiceAccount(ctx context.Context, req *connect.Request[v1.GetServiceAccountRequest]) (*connect.Response[v1.GetServiceAccountResponse], error) {
+	return c.getServiceAccount.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the podium.v1.UserService service.
 type UserServiceHandler interface {
 	// ListUsers returns every login the control plane has seen, most recently seen first.
@@ -253,6 +338,16 @@ type UserServiceHandler interface {
 	// GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
 	// decides what a turn may run on every surface, Slack and Linear included.
 	GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error)
+	// Service accounts: identities that are not people. They hold custom roles (through
+	// SetUserCustomRoles), connected accounts and personal secrets of their own, and cannot
+	// sign in. Anyone who can see Members lists them; admins create, change and delete them.
+	ListServiceAccounts(context.Context, *connect.Request[v1.ListServiceAccountsRequest]) (*connect.Response[v1.ListServiceAccountsResponse], error)
+	CreateServiceAccount(context.Context, *connect.Request[v1.CreateServiceAccountRequest]) (*connect.Response[v1.CreateServiceAccountResponse], error)
+	UpdateServiceAccount(context.Context, *connect.Request[v1.UpdateServiceAccountRequest]) (*connect.Response[v1.UpdateServiceAccountResponse], error)
+	DeleteServiceAccount(context.Context, *connect.Request[v1.DeleteServiceAccountRequest]) (*connect.Response[v1.DeleteServiceAccountResponse], error)
+	// GetServiceAccount is the conductor's, to decide whether a caller may manage one's
+	// connections: admins and owners, and the person who owns it.
+	GetServiceAccount(context.Context, *connect.Request[v1.GetServiceAccountRequest]) (*connect.Response[v1.GetServiceAccountResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -322,6 +417,36 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("GetPlaybookScope")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceListServiceAccountsHandler := connect.NewUnaryHandler(
+		UserServiceListServiceAccountsProcedure,
+		svc.ListServiceAccounts,
+		connect.WithSchema(userServiceMethods.ByName("ListServiceAccounts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceCreateServiceAccountHandler := connect.NewUnaryHandler(
+		UserServiceCreateServiceAccountProcedure,
+		svc.CreateServiceAccount,
+		connect.WithSchema(userServiceMethods.ByName("CreateServiceAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceUpdateServiceAccountHandler := connect.NewUnaryHandler(
+		UserServiceUpdateServiceAccountProcedure,
+		svc.UpdateServiceAccount,
+		connect.WithSchema(userServiceMethods.ByName("UpdateServiceAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceDeleteServiceAccountHandler := connect.NewUnaryHandler(
+		UserServiceDeleteServiceAccountProcedure,
+		svc.DeleteServiceAccount,
+		connect.WithSchema(userServiceMethods.ByName("DeleteServiceAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceGetServiceAccountHandler := connect.NewUnaryHandler(
+		UserServiceGetServiceAccountProcedure,
+		svc.GetServiceAccount,
+		connect.WithSchema(userServiceMethods.ByName("GetServiceAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/podium.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceListUsersProcedure:
@@ -344,6 +469,16 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceSetPlaybookAccessHandler.ServeHTTP(w, r)
 		case UserServiceGetPlaybookScopeProcedure:
 			userServiceGetPlaybookScopeHandler.ServeHTTP(w, r)
+		case UserServiceListServiceAccountsProcedure:
+			userServiceListServiceAccountsHandler.ServeHTTP(w, r)
+		case UserServiceCreateServiceAccountProcedure:
+			userServiceCreateServiceAccountHandler.ServeHTTP(w, r)
+		case UserServiceUpdateServiceAccountProcedure:
+			userServiceUpdateServiceAccountHandler.ServeHTTP(w, r)
+		case UserServiceDeleteServiceAccountProcedure:
+			userServiceDeleteServiceAccountHandler.ServeHTTP(w, r)
+		case UserServiceGetServiceAccountProcedure:
+			userServiceGetServiceAccountHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -391,4 +526,24 @@ func (UnimplementedUserServiceHandler) SetPlaybookAccess(context.Context, *conne
 
 func (UnimplementedUserServiceHandler) GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.GetPlaybookScope is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) ListServiceAccounts(context.Context, *connect.Request[v1.ListServiceAccountsRequest]) (*connect.Response[v1.ListServiceAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.ListServiceAccounts is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) CreateServiceAccount(context.Context, *connect.Request[v1.CreateServiceAccountRequest]) (*connect.Response[v1.CreateServiceAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.CreateServiceAccount is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) UpdateServiceAccount(context.Context, *connect.Request[v1.UpdateServiceAccountRequest]) (*connect.Response[v1.UpdateServiceAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.UpdateServiceAccount is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) DeleteServiceAccount(context.Context, *connect.Request[v1.DeleteServiceAccountRequest]) (*connect.Response[v1.DeleteServiceAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.DeleteServiceAccount is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) GetServiceAccount(context.Context, *connect.Request[v1.GetServiceAccountRequest]) (*connect.Response[v1.GetServiceAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.GetServiceAccount is not implemented"))
 }

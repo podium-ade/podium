@@ -22,6 +22,9 @@ func (s *Store) CreateSession(ctx context.Context, login string, ttl time.Durati
 	if login == "" {
 		return "", fmt.Errorf("create session: login is required")
 	}
+	if IsServiceAccountLogin(login) {
+		return "", fmt.Errorf("%w: a service account cannot sign in", ErrInvalidArgument)
+	}
 	if ttl <= 0 {
 		ttl = DefaultSessionTTL
 	}

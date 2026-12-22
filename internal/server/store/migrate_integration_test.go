@@ -42,6 +42,8 @@ var expectedTables = []string{
 	"roles", "user_roles",
 	// playbook_access and role_playbooks arrive with 0023_playbook_access.sql.
 	"playbook_access", "role_playbooks",
+	// service_accounts arrives with 0024_service_accounts.sql.
+	"service_accounts",
 }
 
 // migrationFiles is every migration this build carries, in the order Migrate applies them.
@@ -63,6 +65,7 @@ var migrationFiles = []string{
 	"0021_organization.sql",
 	"0022_custom_roles.sql",
 	"0023_playbook_access.sql",
+	"0024_service_accounts.sql",
 }
 
 func tableExists(t *testing.T, s *Store, name string) bool {

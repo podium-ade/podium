@@ -53,9 +53,12 @@ func (q *Queries) ListOwnerLoginsForUpdate(ctx context.Context) ([]string, error
 }
 
 const listUsers = `-- name: ListUsers :many
-select login, display_name, roles, first_seen_at, hosted_domain, picture_url, last_seen_at from users order by last_seen_at desc, login
+select login, display_name, roles, first_seen_at, hosted_domain, picture_url, last_seen_at from users u
+ where not exists (select 1 from service_accounts sa where sa.login = u.login)
+ order by u.last_seen_at desc, u.login
 `
 
+// People only: a service account is listed by ListServiceAccounts.
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 	rows, err := q.db.Query(ctx, listUsers)
 	if err != nil {
