@@ -39,6 +39,7 @@ import { AREA_GROUPS, levelRank, playbookAccessKey, union } from "../lib/permiss
 import { grantedPlaybooks, roleSummary } from "../lib/serviceAccounts";
 import { errorMessage, users } from "../lib/client";
 import { absolute, relative } from "../lib/format";
+import { useLeaveWarning } from "../lib/unsaved";
 import { useViewer } from "../lib/identity";
 import {
   RoleAdmin,
@@ -364,6 +365,7 @@ function CustomRolesDialog({ user, roles, onClose }: { user: User; roles: Role[]
   const access = accessQuery.data?.access ?? [];
   const saved = user.customRoleIds ?? [];
   const dirty = picked.length !== saved.length || picked.some((id) => !saved.includes(id));
+  useLeaveWarning(dirty);
   const builtin = canonicalRole(user.roles);
   const name = user.displayName || user.login;
 

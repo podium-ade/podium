@@ -178,6 +178,29 @@ describe("RolesPage", () => {
     expect(screen.getByText("Everything is saved.")).toBeInTheDocument();
   });
 
+  it("asks before switching roles drops unsaved changes", async () => {
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: /^Ops/ }));
+    await userEvent.clear(screen.getByLabelText("Role name"));
+    await userEvent.type(screen.getByLabelText("Role name"), "Ops team");
+    await userEvent.click(screen.getByRole("button", { name: /^Member/ }));
+    const ask = await screen.findByRole("dialog", { name: "Discard your changes?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByDisplayValue("Ops team")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Member/ }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole("button", {
+        name: "Discard changes",
+      }),
+    );
+    expect(await screen.findByRole("heading", { name: "Member", level: 2 })).toBeInTheDocument();
+    // Nothing unsaved now, so the next switch goes straight through.
+    await userEvent.click(screen.getByRole("button", { name: /^Ops/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByDisplayValue("Ops")).toBeInTheDocument();
+    expect(updateRole).not.toHaveBeenCalled();
+  });
+
   it("duplicates a role with its access and playbooks, and nobody in it", async () => {
     listPlaybookAccess.mockResolvedValue({
       access: [{ playbook: "billing", restricted: true, grants: { role_ops: "edit" } }],

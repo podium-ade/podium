@@ -12,6 +12,7 @@ import { useBrand } from "../../lib/brand";
 import { useToast } from "../Toast";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { useLeaveWarning } from "../../lib/unsaved";
 import { ConductorDown } from "./ConductorDown";
 
 const policyKey = identityPolicyKey;
@@ -151,6 +152,7 @@ function PolicyForm({ loaded }: { loaded: Values }) {
   // loaded before somebody else's save does not put their settings back. The answer is the
   // whole policy as it now stands, which the form then shows.
   const changed = (Object.keys(loaded) as Field["key"][]).filter((k) => loaded[k] !== values[k]);
+  useLeaveWarning(changed.length > 0);
   // A second click before the first save's state reaches the button would send it twice.
   const sending = useRef(false);
   const save = useMutation({

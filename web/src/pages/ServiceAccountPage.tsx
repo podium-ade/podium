@@ -47,6 +47,7 @@ import {
   type Need,
   type Readiness,
 } from "../lib/serviceAccounts";
+import { useLeaveWarning } from "../lib/unsaved";
 import { cn } from "../lib/utils";
 
 const SERVICE_ACCOUNT_TABS = ["overview", "roles", "connections", "secrets"] as const;
@@ -643,6 +644,7 @@ function RolesTab({ account, roles, access }: { account: ServiceAccount; roles: 
   const [picked, setPicked] = useState<string[]>(account.customRoleIds);
   const dirty =
     picked.length !== account.customRoleIds.length || picked.some((id) => !account.customRoleIds.includes(id));
+  useLeaveWarning(dirty);
   const save = useMutation({
     mutationFn: () => users.setUserCustomRoles({ login: account.login, roleIds: picked }),
     onSuccess: async () => {
@@ -988,6 +990,14 @@ function SecretsTab({ account, readiness }: { account: ServiceAccount; readiness
   const needed = [...readiness.neededSecrets.entries()].sort(([a], [b]) => a.localeCompare(b));
   const others = rows.filter((s) => !readiness.neededSecrets.has(s.name)).sort((a, b) => a.name.localeCompare(b.name));
   const missing = needed.filter(([n]) => !held.has(n)).length;
+  // A name asked for in the address that has no row (a link from before a playbook stopped
+  // needing it) opens on its own, once both lists are in, rather than not at all.
+  const orphan =
+    Boolean(form?.fixed) &&
+    query.isSuccess &&
+    !readiness.loading &&
+    !readiness.neededSecrets.has(form?.name ?? "") &&
+    !held.has(form?.name ?? "");
 
   const close = () => {
     setForm(undefined);
@@ -1063,7 +1073,9 @@ function SecretsTab({ account, readiness }: { account: ServiceAccount; readiness
         </Button>
       }
     >
-      {form && !form.fixed ? <SecretEditor account={account} form={form} replacing={false} onClose={close} taken={[...held.keys()]} /> : null}
+      {form && (!form.fixed || orphan) ? (
+        <SecretEditor account={account} form={form} replacing={false} onClose={close} taken={[...held.keys()]} />
+      ) : null}
       {query.error ? (
         <Row>
           <Alert variant="destructive" title="Could not list its secrets" className="w-full">

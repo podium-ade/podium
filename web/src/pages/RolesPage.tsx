@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Copy, History, Plus, User, Users, X } from "lucide-react";
@@ -35,6 +35,7 @@ import {
 } from "../lib/permissions";
 import { canManageInfra, canManageUsers, RoleAdmin, RoleMember, RoleOwner } from "../lib/rbac";
 import { serviceAccountsKey } from "../lib/serviceAccounts";
+import { useLeaveWarning } from "../lib/unsaved";
 import { cn } from "../lib/utils";
 
 const rolesKey = ["roles"];
@@ -58,6 +59,31 @@ export function RolesPage() {
   const accountsQuery = useQuery({ queryKey: serviceAccountsKey, queryFn: () => users.listServiceAccounts({}) });
   const accessQuery = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}) });
   const [open, setOpen] = useState<Open>({ id: RoleMember });
+  // The open role's form has edits not saved yet: switching asks first rather than drop them.
+  const [unsaved, setUnsaved] = useState(false);
+  const [pending, setPending] = useState<Open>();
+  const listRef = useRef<HTMLElement>(null);
+  const editorRef = useRef<HTMLElement>(null);
+  const picked = useRef(false);
+  // On a narrow screen the editor sits under the list, so a tapped role would open out of
+  // sight: bring it into view. Not on first load, and not where the two sit side by side.
+  useEffect(() => {
+    if (!picked.current) return;
+    picked.current = false;
+    const list = listRef.current?.getBoundingClientRect();
+    const editor = editorRef.current;
+    if (list && editor && editor.getBoundingClientRect().top >= list.bottom - 1) {
+      editor.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    }
+  }, [open]);
+  const show = (next: Open) => {
+    picked.current = true;
+    setOpen(next);
+  };
+  const go = (next: Open) => {
+    if (unsaved && (next.id !== open.id || next.id === NEW)) setPending(next);
+    else show(next);
+  };
 
   const roles = useMemo(() => rolesQuery.data?.roles ?? [], [rolesQuery.data]);
   const offered = useMemo(() => {
@@ -85,22 +111,22 @@ export function RolesPage() {
 
   return (
     <div className="flex flex-wrap items-start gap-6 p-4 sm:p-6">
-      <aside className="flex min-w-0 flex-[1_1_240px] flex-col gap-2" aria-label="Roles">
-        <RoleList title="Built in" roles={builtin} selected={selected} onSelect={(id) => setOpen({ id })} />
+      <aside ref={listRef} className="flex min-w-0 flex-[1_1_240px] flex-col gap-2" aria-label="Roles">
+        <RoleList title="Built in" roles={builtin} selected={selected} onSelect={(id) => go({ id })} />
         <RoleList
           title="Custom"
           roles={custom}
           selected={selected}
-          onSelect={(id) => setOpen({ id })}
+          onSelect={(id) => go({ id })}
           empty="No custom roles yet. Add one to give a group of people more than Member."
         />
         {owner ? (
-          <Button variant="outline" className="mt-2" onClick={() => setOpen({ id: NEW })}>
+          <Button variant="outline" className="mt-2" onClick={() => go({ id: NEW })}>
             <Plus /> Add a role
           </Button>
         ) : null}
       </aside>
-      <section className="min-w-0 flex-[999_1_600px] rounded-md border border-border bg-panel">
+      <section ref={editorRef} className="min-w-0 flex-[999_1_600px] scroll-mt-4 rounded-md border border-border bg-panel">
         <RoleEditor
           // Keyed so switching roles starts the form from what is stored.
           key={open.id === NEW ? `${NEW}:${open.from?.id ?? ""}` : (role?.id ?? "")}
@@ -116,9 +142,36 @@ export function RolesPage() {
           takenNames={roles.map((r) => r.name.toLowerCase())}
           onCreated={(id) => setOpen({ id })}
           onDeleted={() => setOpen({ id: RoleMember })}
-          onDuplicate={(from) => setOpen({ id: NEW, from })}
+          onDuplicate={(from) => go({ id: NEW, from })}
+          onUnsaved={setUnsaved}
         />
       </section>
+      <Dialog open={pending !== undefined} onOpenChange={(o) => !o && setPending(undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard your changes?</DialogTitle>
+            <DialogDescription>
+              {role ? `What you changed in ${role.name}` : "The role you were adding"} isn&rsquo;t saved. Leaving it
+              drops those changes.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPending(undefined)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (pending) show(pending);
+                setPending(undefined);
+                setUnsaved(false);
+              }}
+            >
+              Discard changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -233,6 +286,7 @@ function RoleEditor({
   onCreated,
   onDeleted,
   onDuplicate,
+  onUnsaved,
 }: {
   role?: Role;
   template?: Role;
@@ -247,6 +301,7 @@ function RoleEditor({
   onCreated: (id: string) => void;
   onDeleted: () => void;
   onDuplicate: (from: Role) => void;
+  onUnsaved: (unsaved: boolean) => void;
 }) {
   const viewer = useViewer();
   const owner = canManageUsers(viewer);
@@ -314,6 +369,21 @@ function RoleEditor({
     description.trim() !== savedFields.description ||
     JSON.stringify(normalized(permissions)) !== JSON.stringify(normalized(savedFields.permissions));
   const dirty = creating || fieldsDirty || changedGrants.length > 0 || edits.added.length > 0 || edits.removed.length > 0;
+  // A new role counts as unsaved once anything was typed or picked; an untouched one doesn't.
+  const unsaved = creating
+    ? Boolean(
+        edits.name?.trim() ||
+          edits.description?.trim() ||
+          edits.permissions ||
+          Object.keys(edits.grants).length ||
+          edits.added.length,
+      )
+    : dirty;
+  useLeaveWarning(unsaved);
+  useEffect(() => {
+    onUnsaved(unsaved);
+  }, [unsaved, onUnsaved]);
+  useEffect(() => () => onUnsaved(false), [onUnsaved]);
   const nameTaken = name.trim() !== "" && name.trim().toLowerCase() !== savedFields.name.toLowerCase() && takenNames.includes(name.trim().toLowerCase());
   const nameProblem = !isMember && !fixed && name.trim() === "" ? "Give it a name." : nameTaken ? "Another role has this name." : undefined;
 
