@@ -108,8 +108,8 @@ type UserServiceClient interface {
 	CreateServiceAccount(context.Context, *connect.Request[v1.CreateServiceAccountRequest]) (*connect.Response[v1.CreateServiceAccountResponse], error)
 	UpdateServiceAccount(context.Context, *connect.Request[v1.UpdateServiceAccountRequest]) (*connect.Response[v1.UpdateServiceAccountResponse], error)
 	DeleteServiceAccount(context.Context, *connect.Request[v1.DeleteServiceAccountRequest]) (*connect.Response[v1.DeleteServiceAccountResponse], error)
-	// GetServiceAccount is the conductor's, to decide whether a caller may manage one's
-	// connections: admins and owners, and the person who owns it.
+	// GetServiceAccount is the conductor's, to check that a login names a service account
+	// before an admin or owner manages its connections.
 	GetServiceAccount(context.Context, *connect.Request[v1.GetServiceAccountRequest]) (*connect.Response[v1.GetServiceAccountResponse], error)
 }
 
@@ -345,8 +345,8 @@ type UserServiceHandler interface {
 	CreateServiceAccount(context.Context, *connect.Request[v1.CreateServiceAccountRequest]) (*connect.Response[v1.CreateServiceAccountResponse], error)
 	UpdateServiceAccount(context.Context, *connect.Request[v1.UpdateServiceAccountRequest]) (*connect.Response[v1.UpdateServiceAccountResponse], error)
 	DeleteServiceAccount(context.Context, *connect.Request[v1.DeleteServiceAccountRequest]) (*connect.Response[v1.DeleteServiceAccountResponse], error)
-	// GetServiceAccount is the conductor's, to decide whether a caller may manage one's
-	// connections: admins and owners, and the person who owns it.
+	// GetServiceAccount is the conductor's, to check that a login names a service account
+	// before an admin or owner manages its connections.
 	GetServiceAccount(context.Context, *connect.Request[v1.GetServiceAccountRequest]) (*connect.Response[v1.GetServiceAccountResponse], error)
 }
 

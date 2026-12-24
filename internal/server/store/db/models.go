@@ -185,7 +185,6 @@ type ServiceAccount struct {
 	Login       string
 	Name        string
 	Description string
-	Owner       string
 	CreatedBy   string
 	CreatedAt   time.Time
 	UpdatedBy   string

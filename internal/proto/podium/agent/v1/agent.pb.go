@@ -6514,7 +6514,7 @@ func (x *GitHubAccount) GetNeedsReconnect() bool {
 type GetGitHubAccountRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// for_login is a service account whose own GitHub account this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,1,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6607,7 +6607,7 @@ type StartGitHubOAuthRequest struct {
 	// /agent/github/callback, and the App must list it as a callback URL.
 	RedirectUri string `protobuf:"bytes,1,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
 	// for_login is a service account whose own GitHub account this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,2,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6833,7 +6833,7 @@ func (x *CompleteGitHubOAuthResponse) GetAccount() *GitHubAccount {
 type DisconnectGitHubAccountRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// for_login is a service account whose own GitHub account this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,1,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -16234,7 +16234,7 @@ func (x *McpServer) GetFallback() bool {
 type ListMcpServersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// for_login is a service account whose own MCP servers to list, along with the global ones, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,1,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -16348,7 +16348,7 @@ type CreateMcpServerRequest struct {
 	// token may set it. A signed-in person who leaves it unset registers a server of their own.
 	ForBot bool `protobuf:"varint,3,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
 	// for_login is a service account whose own connection this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,4,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -16464,7 +16464,7 @@ type UpdateMcpServerRequest struct {
 	// for_bot edits the global list. A member who sets it is refused.
 	ForBot bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
 	// for_login is a service account whose own connection this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,3,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -16571,7 +16571,7 @@ type DeleteMcpServerRequest struct {
 	// for_bot deletes from the global list. A member who sets it is refused.
 	ForBot bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
 	// for_login is a service account whose own connection this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,3,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -16673,7 +16673,7 @@ type SetMcpServerTokenRequest struct {
 	// for_bot stores the token on the global server. A member who sets it is refused.
 	ForBot bool `protobuf:"varint,3,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
 	// for_login is a service account whose own connection this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,4,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -16787,7 +16787,7 @@ type ClearMcpServerTokenRequest struct {
 	// for_bot clears the global server's token. A member who sets it is refused.
 	ForBot bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
 	// for_login is a service account whose own connection this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,3,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -16907,7 +16907,7 @@ type StartMcpOAuthRequest struct {
 	// for_bot starts sign-in for the global server. A member who sets it is refused.
 	ForBot bool `protobuf:"varint,4,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
 	// for_login is a service account whose own connection this is, instead of the caller's.
-	// Admins, owners and the service account's owner may name one; anybody else is refused.
+	// Admins and owners may name one; anybody else is refused.
 	ForLogin      string `protobuf:"bytes,5,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

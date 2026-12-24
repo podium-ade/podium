@@ -3438,7 +3438,7 @@ export const GitHubAccountSchema: GenMessage<GitHubAccount> = /*@__PURE__*/
 export type GetGitHubAccountRequest = Message<"podium.agent.v1.GetGitHubAccountRequest"> & {
   /**
    * for_login is a service account whose own GitHub account this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 1;
    */
@@ -3483,7 +3483,7 @@ export type StartGitHubOAuthRequest = Message<"podium.agent.v1.StartGitHubOAuthR
 
   /**
    * for_login is a service account whose own GitHub account this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 2;
    */
@@ -3581,7 +3581,7 @@ export const CompleteGitHubOAuthResponseSchema: GenMessage<CompleteGitHubOAuthRe
 export type DisconnectGitHubAccountRequest = Message<"podium.agent.v1.DisconnectGitHubAccountRequest"> & {
   /**
    * for_login is a service account whose own GitHub account this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 1;
    */
@@ -8609,7 +8609,7 @@ export const McpServerSchema: GenMessage<McpServer> = /*@__PURE__*/
 export type ListMcpServersRequest = Message<"podium.agent.v1.ListMcpServersRequest"> & {
   /**
    * for_login is a service account whose own MCP servers to list, along with the global ones, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 1;
    */
@@ -8684,7 +8684,7 @@ export type CreateMcpServerRequest = Message<"podium.agent.v1.CreateMcpServerReq
 
   /**
    * for_login is a service account whose own connection this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 4;
    */
@@ -8736,7 +8736,7 @@ export type UpdateMcpServerRequest = Message<"podium.agent.v1.UpdateMcpServerReq
 
   /**
    * for_login is a service account whose own connection this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 3;
    */
@@ -8785,7 +8785,7 @@ export type DeleteMcpServerRequest = Message<"podium.agent.v1.DeleteMcpServerReq
 
   /**
    * for_login is a service account whose own connection this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 3;
    */
@@ -8838,7 +8838,7 @@ export type SetMcpServerTokenRequest = Message<"podium.agent.v1.SetMcpServerToke
 
   /**
    * for_login is a service account whose own connection this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 4;
    */
@@ -8887,7 +8887,7 @@ export type ClearMcpServerTokenRequest = Message<"podium.agent.v1.ClearMcpServer
 
   /**
    * for_login is a service account whose own connection this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 3;
    */
@@ -8959,7 +8959,7 @@ export type StartMcpOAuthRequest = Message<"podium.agent.v1.StartMcpOAuthRequest
 
   /**
    * for_login is a service account whose own connection this is, instead of the caller's.
-   * Admins, owners and the service account's owner may name one; anybody else is refused.
+   * Admins and owners may name one; anybody else is refused.
    *
    * @generated from field: string for_login = 5;
    */

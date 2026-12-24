@@ -180,10 +180,10 @@ func TestConnectingGitHubNeedsAPersonAndAClient(t *testing.T) {
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 }
 
-func TestAServiceAccountsGitHubAccountIsConnectedByItsManager(t *testing.T) {
+func TestAServiceAccountsGitHubAccountIsConnectedByAnAdmin(t *testing.T) {
 	f := newGitHubAccountFixture(t, false)
 	f.svc.SetServiceAccounts(oneServiceAccount{})
-	maya := loginCtx("maya@acme.com")
+	maya := context.WithValue(loginCtx("maya@acme.com"), infraKey{}, true) // an admin
 
 	res, err := f.svc.StartGitHubOAuth(maya, connect.NewRequest(&agentv1.StartGitHubOAuthRequest{
 		RedirectUri: githubRedirect, ForLogin: "service:ops-bot",
@@ -191,7 +191,7 @@ func TestAServiceAccountsGitHubAccountIsConnectedByItsManager(t *testing.T) {
 	require.NoError(t, err)
 	start := res.Msg
 
-	// Only the person who started it completes it, even an admin who could have.
+	// Only whoever started it completes it, even another admin who could have.
 	admin := context.WithValue(loginCtx("rosa@acme.com"), infraKey{}, true)
 	_, err = f.svc.CompleteGitHubOAuth(admin, connect.NewRequest(&agentv1.CompleteGitHubOAuthRequest{
 		FlowId: start.GetFlowId(), State: start.GetState(), Code: "good-code",

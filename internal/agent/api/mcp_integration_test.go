@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -104,7 +105,7 @@ func TestAPersonalServerStoresItsTokenOnThatPersonsSecrets(t *testing.T) {
 func TestAServiceAccountsServerIsItsOwn(t *testing.T) {
 	f := newMcpFixture(t)
 	f.svc.SetServiceAccounts(oneServiceAccount{})
-	maya := loginCtx("maya@acme.com")
+	maya := context.WithValue(loginCtx("maya@acme.com"), infraKey{}, true) // an admin
 	req := linearReq(nil)
 	req.Msg.Token = "lin_api_bot_0123"
 	req.Msg.ForLogin = "service:ops-bot"

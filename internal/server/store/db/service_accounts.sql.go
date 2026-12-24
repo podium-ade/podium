@@ -46,7 +46,7 @@ func (q *Queries) DeleteSessionsOf(ctx context.Context, login string) error {
 }
 
 const getServiceAccount = `-- name: GetServiceAccount :one
-select login, name, description, owner, created_by, created_at, updated_by, updated_at from service_accounts where login = $1
+select login, name, description, created_by, created_at, updated_by, updated_at from service_accounts where login = $1
 `
 
 func (q *Queries) GetServiceAccount(ctx context.Context, login string) (ServiceAccount, error) {
@@ -56,7 +56,6 @@ func (q *Queries) GetServiceAccount(ctx context.Context, login string) (ServiceA
 		&i.Login,
 		&i.Name,
 		&i.Description,
-		&i.Owner,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedBy,
@@ -66,16 +65,15 @@ func (q *Queries) GetServiceAccount(ctx context.Context, login string) (ServiceA
 }
 
 const insertServiceAccount = `-- name: InsertServiceAccount :one
-insert into service_accounts (login, name, description, owner, created_by, updated_by)
-values ($1, $2, $3, $4, $5, $5)
-returning login, name, description, owner, created_by, created_at, updated_by, updated_at
+insert into service_accounts (login, name, description, created_by, updated_by)
+values ($1, $2, $3, $4, $4)
+returning login, name, description, created_by, created_at, updated_by, updated_at
 `
 
 type InsertServiceAccountParams struct {
 	Login       string
 	Name        string
 	Description string
-	Owner       string
 	CreatedBy   string
 }
 
@@ -84,7 +82,6 @@ func (q *Queries) InsertServiceAccount(ctx context.Context, arg InsertServiceAcc
 		arg.Login,
 		arg.Name,
 		arg.Description,
-		arg.Owner,
 		arg.CreatedBy,
 	)
 	var i ServiceAccount
@@ -92,7 +89,6 @@ func (q *Queries) InsertServiceAccount(ctx context.Context, arg InsertServiceAcc
 		&i.Login,
 		&i.Name,
 		&i.Description,
-		&i.Owner,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedBy,
@@ -128,7 +124,7 @@ func (q *Queries) IsServiceAccount(ctx context.Context, login string) (bool, err
 }
 
 const listServiceAccounts = `-- name: ListServiceAccounts :many
-select login, name, description, owner, created_by, created_at, updated_by, updated_at from service_accounts order by name
+select login, name, description, created_by, created_at, updated_by, updated_at from service_accounts order by name
 `
 
 func (q *Queries) ListServiceAccounts(ctx context.Context) ([]ServiceAccount, error) {
@@ -144,7 +140,6 @@ func (q *Queries) ListServiceAccounts(ctx context.Context) ([]ServiceAccount, er
 			&i.Login,
 			&i.Name,
 			&i.Description,
-			&i.Owner,
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedBy,
@@ -162,31 +157,24 @@ func (q *Queries) ListServiceAccounts(ctx context.Context) ([]ServiceAccount, er
 
 const updateServiceAccount = `-- name: UpdateServiceAccount :one
 update service_accounts
-   set description = $1, owner = $2, updated_by = $3, updated_at = now()
- where login = $4
-returning login, name, description, owner, created_by, created_at, updated_by, updated_at
+   set description = $1, updated_by = $2, updated_at = now()
+ where login = $3
+returning login, name, description, created_by, created_at, updated_by, updated_at
 `
 
 type UpdateServiceAccountParams struct {
 	Description string
-	Owner       string
 	UpdatedBy   string
 	Login       string
 }
 
 func (q *Queries) UpdateServiceAccount(ctx context.Context, arg UpdateServiceAccountParams) (ServiceAccount, error) {
-	row := q.db.QueryRow(ctx, updateServiceAccount,
-		arg.Description,
-		arg.Owner,
-		arg.UpdatedBy,
-		arg.Login,
-	)
+	row := q.db.QueryRow(ctx, updateServiceAccount, arg.Description, arg.UpdatedBy, arg.Login)
 	var i ServiceAccount
 	err := row.Scan(
 		&i.Login,
 		&i.Name,
 		&i.Description,
-		&i.Owner,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedBy,

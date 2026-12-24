@@ -1286,9 +1286,9 @@ Everything below is a real hole, not a hypothetical:
   for one, record a sign-in under one, or give one a built-in role. It is not a member: it has
   only what its custom roles give, which is how a restricted playbook is kept from it. Its
   connected accounts (a GitHub user, its own MCP tokens) and personal secrets are kept under its
-  login like a person's, and the people who may write them are built-in admins and owners and
-  the person it names as owner; anybody else naming it is refused. An admin can therefore put
-  credentials on one that no single person holds, and whoever owns it can replace them. Its
+  login like a person's. It belongs to the organization, not to a person: only built-in admins
+  and owners may write them, and anybody else naming it is refused. An admin can therefore put
+  credentials on one that no single person holds. Its
   GitHub user gets no identity row, so nothing that user writes on GitHub is read as a Podium
   person asking. Deleting one deletes its roles and secrets at podium-server; the web removes
   its connections at the conductor first, and a delete through the API alone leaves those rows

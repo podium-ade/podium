@@ -1218,7 +1218,7 @@ message GitHubAccount {
 
 message GetGitHubAccountRequest {
   // for_login is a service account whose own GitHub account this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 1;
 }
 
@@ -1231,7 +1231,7 @@ message StartGitHubOAuthRequest {
   // /agent/github/callback, and the App must list it as a callback URL.
   string redirect_uri = 1;
   // for_login is a service account whose own GitHub account this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 2;
 }
 
@@ -1255,7 +1255,7 @@ message CompleteGitHubOAuthResponse {
 
 message DisconnectGitHubAccountRequest {
   // for_login is a service account whose own GitHub account this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 1;
 }
 
@@ -2811,7 +2811,7 @@ message McpServer {
 
 message ListMcpServersRequest {
   // for_login is a service account whose own MCP servers to list, along with the global ones, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 1;
 }
 
@@ -2838,7 +2838,7 @@ message CreateMcpServerRequest {
   // token may set it. A signed-in person who leaves it unset registers a server of their own.
   bool for_bot = 3;
   // for_login is a service account whose own connection this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 4;
 }
 
@@ -2853,7 +2853,7 @@ message UpdateMcpServerRequest {
   // for_bot edits the global list. A member who sets it is refused.
   bool for_bot = 2;
   // for_login is a service account whose own connection this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 3;
 }
 
@@ -2866,7 +2866,7 @@ message DeleteMcpServerRequest {
   // for_bot deletes from the global list. A member who sets it is refused.
   bool for_bot = 2;
   // for_login is a service account whose own connection this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 3;
 }
 
@@ -2880,7 +2880,7 @@ message SetMcpServerTokenRequest {
   // for_bot stores the token on the global server. A member who sets it is refused.
   bool for_bot = 3;
   // for_login is a service account whose own connection this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 4;
 }
 
@@ -2893,7 +2893,7 @@ message ClearMcpServerTokenRequest {
   // for_bot clears the global server's token. A member who sets it is refused.
   bool for_bot = 2;
   // for_login is a service account whose own connection this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 3;
 }
 
@@ -2919,7 +2919,7 @@ message StartMcpOAuthRequest {
   // for_bot starts sign-in for the global server. A member who sets it is refused.
   bool for_bot = 4;
   // for_login is a service account whose own connection this is, instead of the caller's.
-  // Admins, owners and the service account's owner may name one; anybody else is refused.
+  // Admins and owners may name one; anybody else is refused.
   string for_login = 5;
 }
 

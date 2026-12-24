@@ -25,13 +25,13 @@ var ErrServiceAccountNameTaken = errors.New("store: a service account with that 
 var serviceAccountName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
 
 // ServiceAccount is an identity that is not a person: a playbook can run as one, it holds
-// custom roles, connected accounts and secrets of its own, and it cannot sign in. Owner is the
-// person answerable for it, who may manage its connections and secrets along with admins.
+// custom roles, connected accounts and secrets of its own, and it cannot sign in. It belongs
+// to the organization: admins and owners manage it, and no person's standing changes what it
+// may do.
 type ServiceAccount struct {
 	Login       string
 	Name        string
 	Description string
-	Owner       string
 	CreatedBy   string
 	CreatedAt   time.Time
 	UpdatedBy   string
@@ -77,8 +77,8 @@ func (s *Store) GetServiceAccount(ctx context.Context, login string) (ServiceAcc
 }
 
 // CreateServiceAccount adds one. name is its permanent handle, lowercase letters, digits and
-// dashes; owner must be a person Podium knows.
-func (s *Store) CreateServiceAccount(ctx context.Context, actor, name, description, owner string) (ServiceAccount, error) {
+// dashes.
+func (s *Store) CreateServiceAccount(ctx context.Context, actor, name, description string) (ServiceAccount, error) {
 	name = strings.TrimSpace(name)
 	if !serviceAccountName.MatchString(name) {
 		return ServiceAccount{}, fmt.Errorf("%w: a service account's name is 2 to 40 lowercase letters, digits and dashes, starting with a letter", ErrInvalidArgument)
@@ -90,9 +90,6 @@ func (s *Store) CreateServiceAccount(ctx context.Context, actor, name, descripti
 	login := ServiceAccountLogin(name)
 	var out ServiceAccount
 	err = s.inTx(ctx, func(q *db.Queries) error {
-		if err := requirePerson(ctx, q, owner); err != nil {
-			return err
-		}
 		if err := q.InsertServiceAccountUser(ctx, db.InsertServiceAccountUserParams{Login: login, DisplayName: &name}); err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("create service account %q: %w", name, ErrServiceAccountNameTaken)
@@ -100,7 +97,7 @@ func (s *Store) CreateServiceAccount(ctx context.Context, actor, name, descripti
 			return fmt.Errorf("create service account %q: %w", name, err)
 		}
 		row, err := q.InsertServiceAccount(ctx, db.InsertServiceAccountParams{
-			Login: login, Name: name, Description: description, Owner: owner, CreatedBy: actor,
+			Login: login, Name: name, Description: description, CreatedBy: actor,
 		})
 		if err != nil {
 			return fmt.Errorf("create service account %q: %w", name, err)
@@ -111,31 +108,23 @@ func (s *Store) CreateServiceAccount(ctx context.Context, actor, name, descripti
 	return out, err
 }
 
-// UpdateServiceAccount changes a service account's description and owner. Its name is its
-// login and does not change.
-func (s *Store) UpdateServiceAccount(ctx context.Context, actor, login, description, owner string) (ServiceAccount, error) {
+// UpdateServiceAccount changes a service account's description. Its name is its login and
+// does not change.
+func (s *Store) UpdateServiceAccount(ctx context.Context, actor, login, description string) (ServiceAccount, error) {
 	description, err := cleanServiceDescription(description)
 	if err != nil {
 		return ServiceAccount{}, err
 	}
-	var out ServiceAccount
-	err = s.inTx(ctx, func(q *db.Queries) error {
-		if err := requirePerson(ctx, q, owner); err != nil {
-			return err
-		}
-		row, err := q.UpdateServiceAccount(ctx, db.UpdateServiceAccountParams{
-			Login: login, Description: description, Owner: owner, UpdatedBy: actor,
-		})
-		if noRows(err) {
-			return fmt.Errorf("service account %s: %w", login, ErrNotFound)
-		}
-		if err != nil {
-			return fmt.Errorf("update service account %s: %w", login, err)
-		}
-		out = serviceAccountFromRow(row)
-		return nil
+	row, err := s.q.UpdateServiceAccount(ctx, db.UpdateServiceAccountParams{
+		Login: login, Description: description, UpdatedBy: actor,
 	})
-	return out, err
+	if noRows(err) {
+		return ServiceAccount{}, fmt.Errorf("service account %s: %w", login, ErrNotFound)
+	}
+	if err != nil {
+		return ServiceAccount{}, fmt.Errorf("update service account %s: %w", login, err)
+	}
+	return serviceAccountFromRow(row), nil
 }
 
 // DeleteServiceAccount removes a service account with its role grants and its personal
@@ -163,24 +152,6 @@ func (s *Store) DeleteServiceAccount(ctx context.Context, login string) error {
 	})
 }
 
-// requirePerson refuses an owner that is not a person Podium knows: nobody, an unknown login,
-// or another service account.
-func requirePerson(ctx context.Context, q *db.Queries, login string) error {
-	if strings.TrimSpace(login) == "" {
-		return fmt.Errorf("%w: a service account needs an owner", ErrInvalidArgument)
-	}
-	if IsServiceAccountLogin(login) {
-		return fmt.Errorf("%w: a service account's owner is a person", ErrInvalidArgument)
-	}
-	if _, err := q.GetUser(ctx, login); err != nil {
-		if noRows(err) {
-			return fmt.Errorf("%w: %s is not a member of this organization", ErrInvalidArgument, login)
-		}
-		return fmt.Errorf("select user %s: %w", login, err)
-	}
-	return nil
-}
-
 func cleanServiceDescription(description string) (string, error) {
 	description = strings.TrimSpace(description)
 	if len([]rune(description)) > 200 {
@@ -191,7 +162,7 @@ func cleanServiceDescription(description string) (string, error) {
 
 func serviceAccountFromRow(row db.ServiceAccount) ServiceAccount {
 	return ServiceAccount{
-		Login: row.Login, Name: row.Name, Description: row.Description, Owner: row.Owner,
+		Login: row.Login, Name: row.Name, Description: row.Description,
 		CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt,
 	}
 }

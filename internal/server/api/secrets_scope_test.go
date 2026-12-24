@@ -62,7 +62,7 @@ func TestTheConductorStoresAPersonalMCPCredentialForThatPerson(t *testing.T) {
 	require.Error(t, err)
 }
 
-// serviceUsers is a userLookup with one service account, owned by maya, and one admin, rosa.
+// serviceUsers is a userLookup with one service account and one admin, rosa.
 type serviceUsers struct{}
 
 func (serviceUsers) UserAccess(_ context.Context, login string) (store.Access, error) {
@@ -74,7 +74,7 @@ func (serviceUsers) UserAccess(_ context.Context, login string) (store.Access, e
 
 func (serviceUsers) GetServiceAccount(_ context.Context, login string) (store.ServiceAccount, error) {
 	if login == "service:ops-bot" {
-		return store.ServiceAccount{Login: login, Name: "ops-bot", Owner: "maya@acme.com"}, nil
+		return store.ServiceAccount{Login: login, Name: "ops-bot"}, nil
 	}
 	return store.ServiceAccount{}, store.ErrNotFound
 }
@@ -87,7 +87,6 @@ func TestAServiceAccountsSecretsAreItsManagers(t *testing.T) {
 	personal := podiumv1.SecretScope_SECRET_SCOPE_PERSONAL
 
 	for _, who := range []context.Context{
-		as(transport.KindUser, "maya@acme.com"), // its owner
 		as(transport.KindUser, "rosa@acme.com"), // an admin
 		as(transport.KindLocalToken, "local"),   // the dev token
 	} {
@@ -103,7 +102,7 @@ func TestAServiceAccountsSecretsAreItsManagers(t *testing.T) {
 
 	bob := as(transport.KindUser, "bob@acme.com")
 	_, _, err := s.authorizeWrite(bob, personal, "LINEAR_API_KEY", "service:ops-bot")
-	require.Error(t, err, "a member who does not own it")
+	require.Error(t, err, "a member")
 	_, _, err = s.listOwner(bob, "service:ops-bot")
 	require.Error(t, err)
 	_, _, err = s.authorizeWrite(as(transport.KindUser, "rosa@acme.com"), personal, "LINEAR_API_KEY", "maya@acme.com")

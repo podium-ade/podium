@@ -17,23 +17,17 @@ func TestServiceAccountIsAnIdentityThatIsNotAPerson(t *testing.T) {
 	_, err := s.UpsertUser(ctx, "maya@acme.com", "Maya")
 	require.NoError(t, err)
 
-	_, err = s.CreateServiceAccount(ctx, "rosa@acme.com", "Ops Bot", "", "maya@acme.com")
+	_, err = s.CreateServiceAccount(ctx, "rosa@acme.com", "Ops Bot", "")
 	require.ErrorIs(t, err, ErrInvalidArgument, "a name is a lowercase handle")
-	_, err = s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", "", "nobody@acme.com")
-	require.ErrorIs(t, err, ErrInvalidArgument, "its owner is somebody Podium knows")
-	_, err = s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", "", "")
-	require.ErrorIs(t, err, ErrInvalidArgument, "it has an owner")
 
-	bot, err := s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", " Incident triage ", "maya@acme.com")
+	bot, err := s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", " Incident triage ")
 	require.NoError(t, err)
 	require.Equal(t, "service:ops-bot", bot.Login)
 	require.Equal(t, "Incident triage", bot.Description)
-	require.Equal(t, "maya@acme.com", bot.Owner)
+	require.Equal(t, "rosa@acme.com", bot.CreatedBy)
 
-	_, err = s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", "", "maya@acme.com")
+	_, err = s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", "")
 	require.ErrorIs(t, err, ErrServiceAccountNameTaken)
-	_, err = s.CreateServiceAccount(ctx, "rosa@acme.com", "eng-bot", "", bot.Login)
-	require.ErrorIs(t, err, ErrInvalidArgument, "a service account does not own another")
 
 	// It is not a person: Members does not list it, and it cannot sign in or be made an admin.
 	people, err := s.ListUsers(ctx)
@@ -73,14 +67,12 @@ func TestServiceAccountIsAnIdentityThatIsNotAPerson(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, scope.MayUse("incident-triage"))
 
-	_, err = s.UpdateServiceAccount(ctx, "rosa@acme.com", bot.Login, "Pages ops", "rosa@acme.com")
-	require.ErrorIs(t, err, ErrInvalidArgument, "rosa has never signed in, so cannot own it")
-	_, err = s.UpsertUser(ctx, "rosa@acme.com", "Rosa")
+	moved, err := s.UpdateServiceAccount(ctx, "lena@acme.com", bot.Login, "Pages ops")
 	require.NoError(t, err)
-	moved, err := s.UpdateServiceAccount(ctx, "rosa@acme.com", bot.Login, "Pages ops", "rosa@acme.com")
-	require.NoError(t, err)
-	require.Equal(t, "rosa@acme.com", moved.Owner)
 	require.Equal(t, "Pages ops", moved.Description)
+	require.Equal(t, "lena@acme.com", moved.UpdatedBy)
+	_, err = s.UpdateServiceAccount(ctx, "lena@acme.com", "service:gone", "")
+	require.ErrorIs(t, err, ErrNotFound)
 	require.Equal(t, "ops-bot", moved.Name, "the name is the login and stays")
 
 	// Deleting it takes its grants and its personal secrets with it, and nobody else's.

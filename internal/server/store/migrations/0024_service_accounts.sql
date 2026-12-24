@@ -10,11 +10,8 @@ create table if not exists service_accounts (
                           check (login = 'service:' || name),
   name        text        not null unique check (name ~ '^[a-z][a-z0-9-]{1,39}$'),
   description text        not null default '' check (char_length(description) <= 200),
-  owner       text        not null references users (login),
   created_by  text        not null default '',
   created_at  timestamptz not null default now(),
   updated_by  text        not null default '',
   updated_at  timestamptz not null default now()
 );
-
-create index if not exists service_accounts_owner_idx on service_accounts (owner);

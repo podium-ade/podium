@@ -175,8 +175,8 @@ func (s *SecretService) authorizeWrite(ctx context.Context, requested podiumv1.S
 }
 
 // mayManage refuses a person naming another login's personal secrets, unless that login is a
-// service account they may manage: as an admin or owner, or as the person who owns it. Any
-// other login reads as a person's, and is refused the way it always was.
+// service account and they are an admin or owner. Any other login reads as a person's, and is
+// refused the way it always was.
 func (s *SecretService) mayManage(ctx context.Context, owner string) error {
 	refused := fmt.Errorf("%w: a personal secret belongs to the caller", secrets.ErrForbidden)
 	if s.users == nil || !store.IsServiceAccountLogin(owner) {
@@ -186,8 +186,8 @@ func (s *SecretService) mayManage(ctx context.Context, owner string) error {
 	if err != nil {
 		return refused
 	}
-	if !mayManageServiceAccount(ctx, s.users, acct) {
-		return fmt.Errorf("%w: only admins, owners and %s can manage %s's secrets", secrets.ErrForbidden, acct.Owner, acct.Name)
+	if !mayManageServiceAccounts(ctx, s.users) {
+		return fmt.Errorf("%w: only admins and owners can manage %s's secrets", secrets.ErrForbidden, acct.Name)
 	}
 	return nil
 }

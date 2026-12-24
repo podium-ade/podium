@@ -9,13 +9,13 @@ insert into users (login, display_name, roles, last_seen_at)
 values (@login, @display_name, '{}', now());
 
 -- name: InsertServiceAccount :one
-insert into service_accounts (login, name, description, owner, created_by, updated_by)
-values (@login, @name, @description, @owner, @created_by, @created_by)
+insert into service_accounts (login, name, description, created_by, updated_by)
+values (@login, @name, @description, @created_by, @created_by)
 returning *;
 
 -- name: UpdateServiceAccount :one
 update service_accounts
-   set description = @description, owner = @owner, updated_by = @updated_by, updated_at = now()
+   set description = @description, updated_by = @updated_by, updated_at = now()
  where login = @login
 returning *;
 

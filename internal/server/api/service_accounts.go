@@ -12,10 +12,11 @@ import (
 	"github.com/podium-ade/podium/internal/transport"
 )
 
-// mayManageServiceAccount is whether the caller may manage a service account's connections
-// and secrets: the dev token, a built-in admin or owner, or the person who owns it. The
-// conductor applies the same rule to what the proxy tells it (internal/agent/api).
-func mayManageServiceAccount(ctx context.Context, users userLookup, acct store.ServiceAccount) bool {
+// mayManageServiceAccounts is whether the caller may manage service accounts' connections
+// and secrets: the dev token, or a built-in admin or owner. A service account is the
+// organization's, so no other person's standing reaches it. The conductor applies the same
+// rule to what the proxy tells it (internal/agent/api).
+func mayManageServiceAccounts(ctx context.Context, users userLookup) bool {
 	id, ok := transport.From(ctx)
 	if !ok {
 		return false
@@ -24,13 +25,7 @@ func mayManageServiceAccount(ctx context.Context, users userLookup, acct store.S
 	case transport.KindLocalToken:
 		return true
 	case transport.KindUser:
-		if id.Login == "" {
-			return false
-		}
-		if id.Login == acct.Owner {
-			return true
-		}
-		if users == nil {
+		if id.Login == "" || users == nil {
 			return false
 		}
 		caller, err := users.UserAccess(ctx, id.Login)
@@ -66,15 +61,15 @@ func (s *UserService) CreateServiceAccount(
 	ctx context.Context,
 	req *connect.Request[podiumv1.CreateServiceAccountRequest],
 ) (*connect.Response[podiumv1.CreateServiceAccountResponse], error) {
-	a, err := s.store.CreateServiceAccount(ctx, login(ctx), req.Msg.GetName(), req.Msg.GetDescription(), req.Msg.GetOwner())
+	a, err := s.store.CreateServiceAccount(ctx, login(ctx), req.Msg.GetName(), req.Msg.GetDescription())
 	if err != nil {
 		return nil, storeError(err)
 	}
-	s.audit(ctx, store.ActionServiceAccountCreate, a.Login, map[string]any{"owner": a.Owner, "description": a.Description})
+	s.audit(ctx, store.ActionServiceAccountCreate, a.Login, map[string]any{"description": a.Description})
 	return connect.NewResponse(&podiumv1.CreateServiceAccountResponse{Account: s.serviceAccountToProto(ctx, a, nil)}), nil
 }
 
-// UpdateServiceAccount changes a service account's description and owner.
+// UpdateServiceAccount changes a service account's description.
 func (s *UserService) UpdateServiceAccount(
 	ctx context.Context,
 	req *connect.Request[podiumv1.UpdateServiceAccountRequest],
@@ -84,12 +79,12 @@ func (s *UserService) UpdateServiceAccount(
 	if err != nil {
 		return nil, storeError(err)
 	}
-	a, err := s.store.UpdateServiceAccount(ctx, login(ctx), target, req.Msg.GetDescription(), req.Msg.GetOwner())
+	a, err := s.store.UpdateServiceAccount(ctx, login(ctx), target, req.Msg.GetDescription())
 	if err != nil {
 		return nil, storeError(err)
 	}
 	s.audit(ctx, store.ActionServiceAccountUpdate, a.Login, map[string]any{
-		"owner": a.Owner, "was_owner": before.Owner, "description": a.Description,
+		"description": a.Description, "was": before.Description,
 	})
 	roles, err := s.store.UserCustomRoleIDs(ctx, a.Login)
 	if err != nil {
@@ -112,12 +107,12 @@ func (s *UserService) DeleteServiceAccount(
 	if err := s.store.DeleteServiceAccount(ctx, target); err != nil {
 		return nil, storeError(err)
 	}
-	s.audit(ctx, store.ActionServiceAccountDelete, target, map[string]any{"owner": before.Owner})
+	s.audit(ctx, store.ActionServiceAccountDelete, target, map[string]any{"description": before.Description})
 	return connect.NewResponse(&podiumv1.DeleteServiceAccountResponse{}), nil
 }
 
-// GetServiceAccount answers the conductor only: it decides from the owner whether a caller
-// may manage the account's connections.
+// GetServiceAccount answers the conductor only: it checks that a for_login names a service
+// account before an admin manages its connections.
 func (s *UserService) GetServiceAccount(
 	ctx context.Context,
 	req *connect.Request[podiumv1.GetServiceAccountRequest],
@@ -144,10 +139,9 @@ func (s *UserService) serviceAccountToProto(ctx context.Context, a store.Service
 		Login:         a.Login,
 		Name:          a.Name,
 		Description:   a.Description,
-		Owner:         a.Owner,
 		CustomRoleIds: roles,
 		CreatedBy:     a.CreatedBy,
 		CreatedAt:     timestamppb.New(a.CreatedAt),
-		Manageable:    mayManageServiceAccount(ctx, s.store, a),
+		Manageable:    mayManageServiceAccounts(ctx, s.store),
 	}
 }

@@ -46,8 +46,8 @@ service UserService {
   rpc CreateServiceAccount(CreateServiceAccountRequest) returns (CreateServiceAccountResponse);
   rpc UpdateServiceAccount(UpdateServiceAccountRequest) returns (UpdateServiceAccountResponse);
   rpc DeleteServiceAccount(DeleteServiceAccountRequest) returns (DeleteServiceAccountResponse);
-  // GetServiceAccount is the conductor's, to decide whether a caller may manage one's
-  // connections: admins and owners, and the person who owns it.
+  // GetServiceAccount is the conductor's, to check that a login names a service account
+  // before an admin or owner manages its connections.
   rpc GetServiceAccount(GetServiceAccountRequest) returns (GetServiceAccountResponse);
 }
 
@@ -197,12 +197,13 @@ message ServiceAccount {
   string login = 1;
   string name = 2;
   string description = 3;
-  // owner is the login of the person answerable for it.
-  string owner = 4;
+  // 4 was an owning person, dropped before release: a service account is the organization's.
+  reserved 4;
+  reserved "owner";
   repeated string custom_role_ids = 5;
   string created_by = 6;
   google.protobuf.Timestamp created_at = 7;
-  // manageable is whether the caller may manage its connections and secrets.
+  // manageable is whether the caller may manage its connections and secrets: an admin or owner.
   bool manageable = 8;
 }
 
@@ -215,7 +216,8 @@ message ListServiceAccountsResponse {
 message CreateServiceAccountRequest {
   string name = 1;
   string description = 2;
-  string owner = 3;
+  reserved 3;
+  reserved "owner";
 }
 
 message CreateServiceAccountResponse {
@@ -225,7 +227,8 @@ message CreateServiceAccountResponse {
 message UpdateServiceAccountRequest {
   string login = 1;
   string description = 2;
-  string owner = 3;
+  reserved 3;
+  reserved "owner";
 }
 
 message UpdateServiceAccountResponse {

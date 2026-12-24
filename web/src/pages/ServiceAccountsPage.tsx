@@ -19,13 +19,6 @@ import {
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -36,14 +29,16 @@ import {
 import { Textarea } from "../components/ui/textarea";
 import type { McpServer } from "../gen/podium/agent/v1/agent_pb";
 import { SecretScope } from "../gen/podium/v1/secret_pb";
-import type { Role, ServiceAccount, User } from "../gen/podium/v1/user_pb";
+import type { Role, ServiceAccount } from "../gen/podium/v1/user_pb";
 import { agent, errorMessage, secrets, users } from "../lib/client";
 import { githubCallbackURL, rememberGitHubPending } from "../lib/github";
 import { useViewer } from "../lib/identity";
+import { callbackURL, rememberPending } from "../lib/mcp";
 import { canManageInfra, canManageUsers } from "../lib/rbac";
 
 const accountsKey = ["service-accounts"];
 const NAME_RE = /^[a-z][a-z0-9-]{1,39}$/;
+const MCP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const RETURN_TO = "/org/settings/service-accounts";
 
 const headCell =
@@ -57,8 +52,8 @@ function connectionSecret(name: string): boolean {
 /**
  * ServiceAccountsPage is Organization settings → Service accounts: identities that are not
  * people. Each holds custom roles, connected accounts and secrets of its own, and cannot sign
- * in. Admins add and remove them; the person who owns one manages its connections and secrets
- * along with admins; only owners change which roles it holds, as for a person.
+ * in. It is the organization's: admins and owners manage it, and only owners change which
+ * roles it holds, as for a person.
  */
 export function ServiceAccountsPage() {
   const viewer = useViewer();
@@ -67,13 +62,10 @@ export function ServiceAccountsPage() {
   const [open, setOpen] = useState<string>();
 
   const query = useQuery({ queryKey: accountsKey, queryFn: () => users.listServiceAccounts({}) });
-  const people = useQuery({ queryKey: ["users"], queryFn: () => users.listUsers({}) });
   const rolesQuery = useQuery({ queryKey: ["roles"], queryFn: () => users.listRoles({}) });
 
   const accounts = useMemo(() => query.data?.accounts ?? [], [query.data]);
-  const persons = useMemo(() => people.data?.users ?? [], [people.data]);
   const roles = useMemo(() => (rolesQuery.data?.roles ?? []).filter((r) => !r.builtin), [rolesQuery.data]);
-  const nameOf = (login: string) => persons.find((p) => p.login === login)?.displayName || login;
   const opened = accounts.find((a) => a.login === open);
 
   return (
@@ -125,7 +117,6 @@ export function ServiceAccountsPage() {
               <TableRow key={a.login}>
                 <TableCell className="px-4 py-4">
                   <strong className="block text-sm">{a.name}</strong>
-                  <span className="block text-xs text-muted">Owned by {nameOf(a.owner)}</span>
                   {a.description ? <span className="mt-1 block text-xs text-soft">{a.description}</span> : null}
                 </TableCell>
                 <TableCell data-label="Roles" className="px-4 py-4">
@@ -135,11 +126,11 @@ export function ServiceAccountsPage() {
                   {a.manageable && viewer?.agentEnabled ? (
                     <ConnectedSummary login={a.login} />
                   ) : (
-                    <span className="text-muted">Shown to its owner and admins</span>
+                    <span className="text-muted">Shown to admins</span>
                   )}
                 </TableCell>
                 <TableCell className="px-4 py-4 text-right">
-                  {a.manageable || canManageUsers(viewer) ? (
+                  {a.manageable ? (
                     <Button size="sm" variant="outline" onClick={() => setOpen(a.login)} aria-label={`Manage ${a.name}`}>
                       Manage
                     </Button>
@@ -155,17 +146,9 @@ export function ServiceAccountsPage() {
         A service account cannot sign in. Every change to one is in the audit log.
       </p>
 
-      {creating ? (
-        <CreateDialog persons={persons} onClose={() => setCreating(false)} onCreated={(login) => setOpen(login)} />
-      ) : null}
+      {creating ? <CreateDialog onClose={() => setCreating(false)} onCreated={(login) => setOpen(login)} /> : null}
       {opened ? (
-        <ManageDialog
-          key={opened.login}
-          account={opened}
-          persons={persons}
-          roles={roles}
-          onClose={() => setOpen(undefined)}
-        />
+        <ManageDialog key={opened.login} account={opened} roles={roles} onClose={() => setOpen(undefined)} />
       ) : null}
     </div>
   );
@@ -206,25 +189,15 @@ function ConnectedSummary({ login }: { login: string }) {
   );
 }
 
-function CreateDialog({
-  persons,
-  onClose,
-  onCreated,
-}: {
-  persons: User[];
-  onClose: () => void;
-  onCreated: (login: string) => void;
-}) {
+function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (login: string) => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const viewer = useViewer();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [owner, setOwner] = useState(viewer?.login ?? "");
   const validName = NAME_RE.test(name);
 
   const create = useMutation({
-    mutationFn: () => users.createServiceAccount({ name, description, owner }),
+    mutationFn: () => users.createServiceAccount({ name, description }),
     onSuccess: async (res) => {
       toast(`${res.account?.name} added.`, "ok");
       await qc.invalidateQueries({ queryKey: accountsKey });
@@ -244,8 +217,7 @@ function CreateDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sa-name">Name</Label>
+          <Field id="sa-name" label="Name" hint="Lowercase letters, digits and dashes. It is how the audit log names it, and it can't change.">
             <Input
               id="sa-name"
               value={name}
@@ -253,26 +225,21 @@ function CreateDialog({
               placeholder="ops-bot"
               aria-invalid={name !== "" && !validName}
             />
-            <span className="text-xs text-muted">
-              Lowercase letters, digits and dashes. It is how the audit log names it, and it can't change.
-            </span>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sa-description">What it is for</Label>
+          </Field>
+          <Field id="sa-description" label="What it is for">
             <Textarea
               id="sa-description"
               value={description}
               maxLength={200}
               onChange={(e) => setDescription(e.target.value)}
             />
-          </div>
-          <OwnerSelect id="sa-owner" persons={persons} value={owner} onChange={setOwner} />
+          </Field>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => create.mutate()} disabled={!validName || owner === "" || create.isPending}>
+          <Button onClick={() => create.mutate()} disabled={!validName || create.isPending}>
             Add service account
           </Button>
         </DialogFooter>
@@ -281,50 +248,61 @@ function CreateDialog({
   );
 }
 
-function OwnerSelect({
-  id,
-  persons,
-  value,
-  onChange,
-  disabled,
-}: {
-  id: string;
-  persons: User[];
-  value: string;
-  onChange: (login: string) => void;
-  disabled?: boolean;
-}) {
+function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>Owner</Label>
-      <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger id={id} aria-label="Owner">
-          <SelectValue placeholder="Pick a person" />
-        </SelectTrigger>
-        <SelectContent>
-          {persons.map((p) => (
-            <SelectItem key={p.login} value={p.login}>
-              {p.displayName ? `${p.displayName} (${p.login})` : p.login}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <span className="text-xs text-muted">
-        The person answerable for it. They can manage its connected accounts and secrets.
-      </span>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {hint ? <span className="text-xs text-muted">{hint}</span> : null}
     </div>
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+/**
+ * Section is one part of the manage dialog: its title and what it is for on the left, its one
+ * section-wide action on the right, and its body below. Every button in the dialog sits on the
+ * section's right edge, so they line up down the whole dialog.
+ */
+function Section({
+  title,
+  hint,
+  action,
+  children,
+}: {
+  title: string;
+  hint?: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <section className="flex flex-col gap-3 border-t border-hairline pt-4 first:border-t-0 first:pt-0">
-      <div>
-        <h3 className="text-sm font-bold text-fg">{title}</h3>
-        {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+    <section className="flex flex-col gap-3 border-t border-hairline pt-5 first:border-t-0 first:pt-0">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-fg">{title}</h3>
+          {hint ? <p className="mt-0.5 text-xs text-muted">{hint}</p> : null}
+        </div>
+        {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>
       {children}
     </section>
+  );
+}
+
+/** Actions is a row of buttons on the right edge. */
+function Actions({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>;
+}
+
+/** Row is a list item: what it is on the left, what can be done with it on the right. */
+function Row({ title, detail, children }: { title: ReactNode; detail?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold text-fg">{title}</div>
+        {detail ? <div className="truncate text-xs text-muted">{detail}</div> : null}
+      </div>
+      {children ? <div className="flex shrink-0 items-center gap-2">{children}</div> : null}
+    </li>
   );
 }
 
@@ -332,25 +310,14 @@ function Section({ title, hint, children }: { title: string; hint?: ReactNode; c
  * ManageDialog is one service account: its details, its roles, its connected accounts and its
  * secrets, each part editable by whoever the server lets change it.
  */
-function ManageDialog({
-  account,
-  persons,
-  roles,
-  onClose,
-}: {
-  account: ServiceAccount;
-  persons: User[];
-  roles: Role[];
-  onClose: () => void;
-}) {
+function ManageDialog({ account, roles, onClose }: { account: ServiceAccount; roles: Role[]; onClose: () => void }) {
   const viewer = useViewer();
   const admin = canManageInfra(viewer);
   const owner = canManageUsers(viewer);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{account.name}</DialogTitle>
           <DialogDescription>
@@ -358,7 +325,7 @@ function ManageDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-5">
-          <DetailsSection account={account} persons={persons} editable={admin} />
+          <DetailsSection account={account} editable={admin} />
           <RolesSection account={account} roles={roles} editable={owner} />
           {account.manageable && viewer?.agentEnabled ? (
             <>
@@ -367,41 +334,19 @@ function ManageDialog({
             </>
           ) : null}
           {account.manageable ? <SecretsSection account={account} /> : null}
-          {admin ? (
-            <Section title="Delete">
-              {confirmDelete ? (
-                <DeleteConfirm account={account} onCancel={() => setConfirmDelete(false)} onDeleted={onClose} />
-              ) : (
-                <div>
-                  <Button variant="outline" className="text-err" onClick={() => setConfirmDelete(true)}>
-                    Delete {account.name}
-                  </Button>
-                </div>
-              )}
-            </Section>
-          ) : null}
+          {admin ? <DeleteSection account={account} onDeleted={onClose} /> : null}
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-function DetailsSection({
-  account,
-  persons,
-  editable,
-}: {
-  account: ServiceAccount;
-  persons: User[];
-  editable: boolean;
-}) {
+function DetailsSection({ account, editable }: { account: ServiceAccount; editable: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [description, setDescription] = useState(account.description);
-  const [owner, setOwner] = useState(account.owner);
-  const dirty = description !== account.description || owner !== account.owner;
   const save = useMutation({
-    mutationFn: () => users.updateServiceAccount({ login: account.login, description, owner }),
+    mutationFn: () => users.updateServiceAccount({ login: account.login, description }),
     onSuccess: async () => {
       toast(`${account.name} saved.`, "ok");
       await qc.invalidateQueries({ queryKey: accountsKey });
@@ -410,8 +355,7 @@ function DetailsSection({
   });
   return (
     <Section title="Details" hint={editable ? undefined : "Admins and owners change these."}>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="sa-edit-description">What it is for</Label>
+      <Field id="sa-edit-description" label="What it is for">
         <Textarea
           id="sa-edit-description"
           value={description}
@@ -419,14 +363,13 @@ function DetailsSection({
           disabled={!editable}
           onChange={(e) => setDescription(e.target.value)}
         />
-      </div>
-      <OwnerSelect id="sa-edit-owner" persons={persons} value={owner} onChange={setOwner} disabled={!editable} />
+      </Field>
       {editable ? (
-        <div>
-          <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
+        <Actions>
+          <Button size="sm" onClick={() => save.mutate()} disabled={description === account.description || save.isPending}>
             Save details
           </Button>
-        </div>
+        </Actions>
       ) : null}
     </Section>
   );
@@ -460,30 +403,32 @@ function RolesSection({ account, roles, editable }: { account: ServiceAccount; r
       {roles.length === 0 ? (
         <p className="text-sm text-muted">There are no custom roles yet. Add one on Roles.</p>
       ) : (
-        <ul className="flex flex-col">
-          {roles.map((r) => {
-            const id = `sa-role-${r.id}`;
-            return (
-              <li key={r.id} className="flex items-start gap-3 border-b border-hairline py-2 last:border-b-0">
-                <Checkbox
-                  id={id}
-                  checked={picked.includes(r.id)}
-                  onCheckedChange={(on) => setPicked(on ? [...picked, r.id] : picked.filter((x) => x !== r.id))}
-                />
-                <label htmlFor={id} className="min-w-0 text-sm">
-                  <span className="block font-semibold text-fg">{r.name}</span>
-                  {r.description ? <span className="block text-xs text-muted">{r.description}</span> : null}
-                </label>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <ul className="divide-y divide-hairline rounded-md border border-border px-3">
+            {roles.map((r) => {
+              const id = `sa-role-${r.id}`;
+              return (
+                <li key={r.id} className="flex items-start gap-3 py-2.5">
+                  <Checkbox
+                    id={id}
+                    checked={picked.includes(r.id)}
+                    onCheckedChange={(on) => setPicked(on ? [...picked, r.id] : picked.filter((x) => x !== r.id))}
+                  />
+                  <label htmlFor={id} className="min-w-0 text-sm">
+                    <span className="block font-semibold text-fg">{r.name}</span>
+                    {r.description ? <span className="block text-xs text-muted">{r.description}</span> : null}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <Actions>
+            <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
+              Save roles
+            </Button>
+          </Actions>
+        </>
       )}
-      <div>
-        <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
-          Save roles
-        </Button>
-      </div>
     </Section>
   );
 }
@@ -509,123 +454,224 @@ function GitHubSection({ account }: { account: ServiceAccount }) {
     onError: (err) => toast(errorMessage(err)),
   });
   const gh = query.data?.account;
+  const action = gh?.connected ? (
+    <Button size="sm" variant="outline" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>
+      Disconnect
+    </Button>
+  ) : gh?.available ? (
+    <Button size="sm" onClick={() => connect.mutate()} disabled={connect.isPending}>
+      Connect GitHub
+    </Button>
+  ) : null;
   return (
     <Section
       title="GitHub"
-      hint="Sign in to GitHub as the account's own GitHub user before you connect: whoever GitHub has signed in is who it connects."
+      hint="Sign in to GitHub as the account's own GitHub user first: whoever GitHub has signed in is who it connects."
+      action={action}
     >
       {query.error ? (
         <Alert variant="destructive" title="Could not read its GitHub account">
           {errorMessage(query.error)}
         </Alert>
       ) : gh?.connected ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span>
-            Connected as <strong>@{gh.githubLogin}</strong>
-            {gh.needsReconnect ? " (needs reconnecting)" : ""}
-          </span>
-          <Button size="sm" variant="outline" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>
-            Disconnect
-          </Button>
-        </div>
+        <p className="text-sm text-soft">
+          Connected as <strong className="text-fg">@{gh.githubLogin}</strong>
+          {gh.needsReconnect ? " (needs reconnecting)" : ""}.
+        </p>
       ) : gh && !gh.available ? (
         <p className="text-sm text-muted">The GitHub App has no client id and secret, so accounts can't be connected.</p>
       ) : (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-soft">Not connected, so its pushes use the GitHub App.</span>
-          <Button size="sm" onClick={() => connect.mutate()} disabled={connect.isPending || !gh}>
-            Connect GitHub
-          </Button>
-        </div>
+        <p className="text-sm text-soft">Not connected, so its pushes use the GitHub App.</p>
       )}
     </Section>
   );
 }
 
+type McpDraft = { name: string; url: string; description: string; config: string };
+
 /**
- * McpSection is the account's own connection to each MCP server the organization has: a token
- * it holds for that server, kept like a person's own.
+ * McpSection is the account's own MCP connections: to one of the organization's servers, with
+ * a token or a sign-in of its own, or to any other server an admin adds for it by name and
+ * address, the way a person adds their own.
  */
 function McpSection({ account }: { account: ServiceAccount }) {
-  const query = useQuery({
-    queryKey: ["agent", "mcp", account.login],
-    queryFn: () => agent.listMcpServers({ forLogin: account.login }),
-  });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const key = ["agent", "mcp", account.login];
+  const query = useQuery({ queryKey: key, queryFn: () => agent.listMcpServers({ forLogin: account.login }) });
+  const [adding, setAdding] = useState(false);
   const servers = query.data?.servers ?? [];
   const shared = servers.filter((s) => !s.owner);
   const own = servers.filter((s) => s.owner === account.login);
+  const names = [...new Set([...shared.map((s) => s.name), ...own.map((s) => s.name)])].sort();
+  const refresh = () => qc.invalidateQueries({ queryKey: key });
+
+  // A sign-in registers the account's own server first when it has none, then sends the
+  // browser to the server's authorization page; the callback brings it back here.
+  const signIn = useMutation({
+    mutationFn: async (v: { draft: McpDraft; registered: boolean }) => {
+      if (!v.registered) {
+        await agent.createMcpServer({ server: { ...v.draft, enabled: true }, forLogin: account.login });
+      }
+      return agent.startMcpOAuth({ name: v.draft.name, redirectUri: callbackURL(), forLogin: account.login });
+    },
+    onSuccess: (res, v) => {
+      rememberPending({
+        flowId: res.flowId,
+        state: res.state,
+        name: v.draft.name,
+        issuer: res.issuer,
+        returnTo: RETURN_TO,
+        returnLabel: "Service accounts",
+      });
+      window.location.assign(res.authorizeUrl);
+    },
+    onError: async (err) => {
+      toast(errorMessage(err));
+      await refresh();
+    },
+  });
+
   return (
-    <Section title="MCP servers" hint="Its own token for a server, used instead of the organization's when it runs.">
+    <Section
+      title="MCP servers"
+      hint="Its own token or sign-in for a server. A playbook it runs uses these instead of the organization's."
+      action={
+        adding ? null : (
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+            <Plus /> Add a server
+          </Button>
+        )
+      }
+    >
+      {adding ? (
+        <AddMcpServer
+          account={account}
+          taken={names}
+          onDone={async () => {
+            setAdding(false);
+            await refresh();
+          }}
+          onSignIn={(draft) => signIn.mutate({ draft, registered: false })}
+        />
+      ) : null}
       {query.error ? (
         <Alert variant="destructive" title="Could not list MCP servers">
           {errorMessage(query.error)}
         </Alert>
-      ) : shared.length === 0 && own.length === 0 ? (
-        <p className="text-sm text-muted">The organization has no MCP servers yet.</p>
+      ) : names.length === 0 ? (
+        adding ? null : <p className="text-sm text-muted">No MCP servers yet. Add one, or add one for the organization.</p>
       ) : (
-        <ul className="flex flex-col">
-          {shared.map((s) => (
-            <McpRow key={s.name} account={account} shared={s} own={own.find((o) => o.name === s.name)} />
+        <ul className="divide-y divide-hairline rounded-md border border-border px-3">
+          {names.map((name) => (
+            <McpRow
+              key={name}
+              account={account}
+              shared={shared.find((s) => s.name === name)}
+              own={own.find((s) => s.name === name)}
+              onChanged={refresh}
+              onSignIn={(draft, registered) => signIn.mutate({ draft, registered })}
+              busy={signIn.isPending}
+            />
           ))}
-          {own
-            .filter((o) => !shared.some((s) => s.name === o.name))
-            .map((o) => (
-              <McpRow key={o.name} account={account} own={o} />
-            ))}
         </ul>
       )}
     </Section>
   );
 }
 
-function McpRow({ account, shared, own }: { account: ServiceAccount; shared?: McpServer; own?: McpServer }) {
-  const qc = useQueryClient();
+function draftOf(s: McpServer): McpDraft {
+  return { name: s.name, url: s.url, description: s.description, config: s.config };
+}
+
+function McpRow({
+  account,
+  shared,
+  own,
+  onChanged,
+  onSignIn,
+  busy,
+}: {
+  account: ServiceAccount;
+  shared?: McpServer;
+  own?: McpServer;
+  onChanged: () => Promise<unknown>;
+  onSignIn: (draft: McpDraft, registered: boolean) => void;
+  busy: boolean;
+}) {
   const toast = useToast();
+  const [tokenOpen, setTokenOpen] = useState(false);
   const [token, setToken] = useState("");
-  const name = (own ?? shared)?.name ?? "";
-  const refresh = () => qc.invalidateQueries({ queryKey: ["agent", "mcp", account.login] });
-  const add = useMutation({
-    mutationFn: () =>
-      agent.createMcpServer({
-        server: {
-          name,
-          url: shared?.url ?? "",
-          description: shared?.description ?? "",
-          config: shared?.config ?? "",
-          enabled: true,
-        },
+  const server = (own ?? shared)!;
+  const name = server.name;
+
+  const saveToken = useMutation({
+    mutationFn: async () => {
+      if (own) {
+        await agent.setMcpServerToken({ name, token: token.trim(), forLogin: account.login });
+        return;
+      }
+      await agent.createMcpServer({
+        server: { ...draftOf(shared!), enabled: true },
         token: token.trim(),
         forLogin: account.login,
-      }),
+      });
+    },
     onSuccess: async () => {
       setToken("");
+      setTokenOpen(false);
       toast(`${account.name} is connected to ${name}.`, "ok");
-      await refresh();
+      await onChanged();
     },
     onError: (err) => toast(errorMessage(err)),
   });
   const remove = useMutation({
     mutationFn: () => agent.deleteMcpServer({ name, forLogin: account.login }),
     onSuccess: async () => {
-      await refresh();
+      await onChanged();
     },
     onError: (err) => toast(errorMessage(err)),
   });
+
+  const status = own
+    ? own.authKind === "oauth"
+      ? "Signed in"
+      : own.tokenSet
+        ? `Connected${own.tokenHint ? ` (…${own.tokenHint})` : ""}`
+        : "Added, no token or sign-in yet"
+    : "The organization's · not connected";
+  const where = own && !shared ? `Its own · ${own.url}` : server.url;
   const inputId = `sa-mcp-${name}`;
+
   return (
-    <li className="flex flex-wrap items-center gap-3 border-b border-hairline py-2 text-sm last:border-b-0">
-      <strong className="min-w-24">{name}</strong>
-      {own ? (
-        <>
-          <span className="text-soft">
-            {own.tokenSet ? `Connected${own.tokenHint ? ` (…${own.tokenHint})` : ""}` : "Registered, no token"}
-          </span>
-          <Button size="sm" variant="outline" onClick={() => remove.mutate()} disabled={remove.isPending}>
-            Remove
-          </Button>
-        </>
-      ) : (
-        <>
+    <li className="py-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-fg">{name}</div>
+          <div className="truncate text-xs text-muted">
+            {status} · {where}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {!tokenOpen ? (
+            <>
+              <Button size="sm" variant="outline" onClick={() => onSignIn(draftOf(server), Boolean(own))} disabled={busy}>
+                Sign in
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setTokenOpen(true)}>
+                {own?.tokenSet ? "Replace token" : "Use a token"}
+              </Button>
+            </>
+          ) : null}
+          {own ? (
+            <Button size="sm" variant="outline" className="text-err" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              Remove
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {tokenOpen ? (
+        <div className="mt-3 flex flex-col gap-2">
           <label htmlFor={inputId} className="sr-only">
             {name} token for {account.name}
           </label>
@@ -633,17 +679,104 @@ function McpRow({ account, shared, own }: { account: ServiceAccount; shared?: Mc
             id={inputId}
             type="password"
             autoComplete="off"
-            className="max-w-64"
             placeholder="Its token"
             value={token}
             onChange={(e) => setToken(e.target.value)}
           />
-          <Button size="sm" onClick={() => add.mutate()} disabled={token.trim() === "" || add.isPending}>
-            Connect
-          </Button>
-        </>
-      )}
+          <Actions>
+            <Button size="sm" variant="outline" onClick={() => setTokenOpen(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={() => saveToken.mutate()} disabled={token.trim() === "" || saveToken.isPending}>
+              Save token
+            </Button>
+          </Actions>
+        </div>
+      ) : null}
     </li>
+  );
+}
+
+/** AddMcpServer is any MCP server, by name and address, added as the account's own. */
+function AddMcpServer({
+  account,
+  taken,
+  onDone,
+  onSignIn,
+}: {
+  account: ServiceAccount;
+  taken: string[];
+  onDone: () => Promise<unknown>;
+  onSignIn: (draft: McpDraft) => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [token, setToken] = useState("");
+  const nameOk = MCP_NAME_RE.test(name) && !taken.includes(name);
+  const urlOk = /^https?:\/\/\S+$/.test(url.trim());
+  const draft: McpDraft = { name, url: url.trim(), description: "", config: "" };
+
+  const add = useMutation({
+    mutationFn: () =>
+      agent.createMcpServer({ server: { ...draft, enabled: true }, token: token.trim(), forLogin: account.login }),
+    onSuccess: async () => {
+      toast(`${name} added for ${account.name}.`, "ok");
+      await onDone();
+    },
+    onError: (err) => toast(errorMessage(err)),
+  });
+
+  return (
+    <div
+      role="group"
+      aria-label={`Add a server for ${account.name}`}
+      className="flex flex-col gap-3 rounded-md border border-border bg-raised p-3"
+    >
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Field id="sa-mcp-new-name" label="Name" hint={taken.includes(name) ? "That name is already in the list." : "What a playbook names it."}>
+          <Input
+            id="sa-mcp-new-name"
+            value={name}
+            placeholder="sentry"
+            onChange={(e) => setName(e.target.value.trim().toLowerCase())}
+            aria-invalid={name !== "" && !nameOk}
+          />
+        </Field>
+        <Field id="sa-mcp-new-url" label="Address">
+          <Input
+            id="sa-mcp-new-url"
+            value={url}
+            placeholder="https://mcp.example.com/mcp"
+            onChange={(e) => setUrl(e.target.value)}
+            aria-invalid={url !== "" && !urlOk}
+          />
+        </Field>
+      </div>
+      <Field id="sa-mcp-new-token" label="Token" hint="Leave it empty to sign in instead.">
+        <Input
+          id="sa-mcp-new-token"
+          type="password"
+          autoComplete="off"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+        />
+      </Field>
+      <Actions>
+        <Button size="sm" variant="outline" onClick={() => void onDone()}>
+          Cancel
+        </Button>
+        {token.trim() === "" ? (
+          <Button size="sm" onClick={() => onSignIn(draft)} disabled={!nameOk || !urlOk}>
+            Add and sign in
+          </Button>
+        ) : (
+          <Button size="sm" onClick={() => add.mutate()} disabled={!nameOk || !urlOk || add.isPending}>
+            Add server
+          </Button>
+        )}
+      </Actions>
+    </div>
   );
 }
 
@@ -685,40 +818,35 @@ function SecretsSection({ account }: { account: ServiceAccount }) {
   return (
     <Section
       title="Secrets"
-      hint="Its own values for what a playbook asks of the person it runs for (user_secrets). Nobody can read one back."
+      hint="Its own values for what a playbook asks of whoever it runs for (user_secrets). Nobody can read one back."
     >
       {query.error ? (
         <Alert variant="destructive" title="Could not list its secrets">
           {errorMessage(query.error)}
         </Alert>
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-muted">None yet.</p>
-      ) : (
-        <ul className="flex flex-col">
+      ) : rows.length > 0 ? (
+        <ul className="divide-y divide-hairline rounded-md border border-border px-3">
           {rows.map((s) => (
-            <li key={s.name} className="flex items-center gap-3 border-b border-hairline py-2 text-sm last:border-b-0">
-              <code className="min-w-0 flex-1 truncate">{s.name}</code>
-              <span className="text-xs text-muted">version {s.version}</span>
+            <Row key={s.name} title={<code>{s.name}</code>} detail={`Version ${s.version}`}>
               <Button
                 size="sm"
                 variant="outline"
+                className="text-err"
                 onClick={() => remove.mutate(s.name)}
                 disabled={remove.isPending}
                 aria-label={`Delete ${s.name}`}
               >
                 Delete
               </Button>
-            </li>
+            </Row>
           ))}
         </ul>
-      )}
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sa-secret-name">Name</Label>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field id="sa-secret-name" label="Name">
           <Input id="sa-secret-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="LINEAR_API_KEY" />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sa-secret-value">Value</Label>
+        </Field>
+        <Field id="sa-secret-value" label="Value">
           <Input
             id="sa-secret-value"
             type="password"
@@ -726,32 +854,27 @@ function SecretsSection({ account }: { account: ServiceAccount }) {
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
-        </div>
+        </Field>
+      </div>
+      <Actions>
         <Button size="sm" onClick={() => set.mutate()} disabled={name.trim() === "" || value === "" || set.isPending}>
           Save secret
         </Button>
-      </div>
+      </Actions>
     </Section>
   );
 }
 
 /**
- * DeleteConfirm removes the account's connections at the conductor first, then the account,
+ * DeleteSection removes the account's connections at the conductor first, then the account,
  * which takes its roles and secrets with it. A connection that can't be removed stops the
  * delete, so nothing is left behind under a name somebody could later reuse.
  */
-function DeleteConfirm({
-  account,
-  onCancel,
-  onDeleted,
-}: {
-  account: ServiceAccount;
-  onCancel: () => void;
-  onDeleted: () => void;
-}) {
+function DeleteSection({ account, onDeleted }: { account: ServiceAccount; onDeleted: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const viewer = useViewer();
+  const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
     mutationFn: async () => {
       if (viewer?.agentEnabled) {
@@ -772,18 +895,25 @@ function DeleteConfirm({
     onError: (err) => toast(errorMessage(err)),
   });
   return (
-    <Alert variant="destructive" title={`Delete ${account.name}?`}>
-      <p>
-        Its roles, secrets and connected accounts go with it. What it already did stays in the audit log.
-      </p>
-      <div className="mt-3 flex gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button variant="destructive" size="sm" onClick={() => remove.mutate()} disabled={remove.isPending}>
-          Delete
-        </Button>
-      </div>
-    </Alert>
+    <Section
+      title="Delete"
+      hint="Its roles, secrets and connected accounts go with it. What it already did stays in the audit log."
+      action={
+        confirming ? (
+          <>
+            <Button variant="outline" size="sm" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" size="sm" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              Delete {account.name}
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" size="sm" className="text-err" onClick={() => setConfirming(true)}>
+            Delete…
+          </Button>
+        )
+      }
+    />
   );
 }

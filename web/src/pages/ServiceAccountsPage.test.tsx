@@ -20,6 +20,8 @@ const createMcpServer = vi.fn();
 const deleteMcpServer = vi.fn();
 const disconnectGitHubAccount = vi.fn();
 const listSecrets = vi.fn();
+const setMcpServerToken = vi.fn();
+const startMcpOAuth = vi.fn();
 const setSecret = vi.fn();
 
 vi.mock("../lib/client", async () => {
@@ -54,6 +56,8 @@ vi.mock("../lib/client", async () => {
       createMcpServer: (...a: unknown[]) => createMcpServer(...a),
       deleteMcpServer: (...a: unknown[]) => deleteMcpServer(...a),
       disconnectGitHubAccount: (...a: unknown[]) => disconnectGitHubAccount(...a),
+      setMcpServerToken: (...a: unknown[]) => setMcpServerToken(...a),
+      startMcpOAuth: (...a: unknown[]) => startMcpOAuth(...a),
       startGitHubOAuth: vi.fn(),
     },
     secrets: {
@@ -83,7 +87,6 @@ const opsBot = {
   login: "service:ops-bot",
   name: "ops-bot",
   description: "Incident triage",
-  owner: "maya@acme.com",
   customRoleIds: ["role_ops"],
   createdBy: "rosa@acme.com",
   manageable: true,
@@ -123,55 +126,53 @@ beforeEach(() => {
 });
 
 describe("ServiceAccountsPage", () => {
-  it("lists each account with its owner, roles and what it has connected", async () => {
+  it("lists each account with its roles and what it has connected", async () => {
     mount(viewer("rosa@acme.com", RoleOwner));
     const row = (await screen.findByText("ops-bot")).closest("tr")!;
-    expect(within(row).getByText("Owned by Maya Reyes")).toBeInTheDocument();
+    expect(within(row).getByText("Incident triage")).toBeInTheDocument();
     expect(within(row).getByText("Ops")).toBeInTheDocument();
     expect(await within(row).findByText("GitHub: @acme-ops-bot")).toBeInTheDocument();
     expect(await within(row).findByText("linear")).toBeInTheDocument();
+    expect(within(row).queryByText(/Owned by/)).not.toBeInTheDocument();
     expect(getGitHubAccount).toHaveBeenCalledWith({ forLogin: "service:ops-bot" });
   });
 
-  it("does not ask for the connections of an account the viewer can't manage", async () => {
+  it("lets a member see the accounts but not manage them", async () => {
     listServiceAccounts.mockResolvedValue({ accounts: [{ ...opsBot, manageable: false }] });
     mount(viewer("bob@acme.com", RoleMember));
-    expect(await screen.findByText("Shown to its owner and admins")).toBeInTheDocument();
+    expect(await screen.findByText("Shown to admins")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Manage ops-bot" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add a service account/ })).not.toBeInTheDocument();
     expect(getGitHubAccount).not.toHaveBeenCalled();
   });
 
-  it("adds one with a lowercase handle and an owner", async () => {
+  it("adds one with a lowercase handle, and no owner to pick", async () => {
     createServiceAccount.mockResolvedValue({ account: { ...opsBot, login: "service:eng-bot", name: "eng-bot" } });
     mount(viewer("rosa@acme.com", RoleOwner));
     await userEvent.click(await screen.findByRole("button", { name: /Add a service account/ }));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByLabelText("Owner")).not.toBeInTheDocument();
     const add = within(dialog).getByRole("button", { name: "Add service account" });
     await userEvent.type(within(dialog).getByLabelText("Name"), "e");
     expect(add).toBeDisabled();
     await userEvent.type(within(dialog).getByLabelText("Name"), "ng-bot");
     expect(add).toBeEnabled();
     await userEvent.click(add);
-    await waitFor(() =>
-      expect(createServiceAccount).toHaveBeenCalledWith({ name: "eng-bot", description: "", owner: "rosa@acme.com" }),
-    );
+    await waitFor(() => expect(createServiceAccount).toHaveBeenCalledWith({ name: "eng-bot", description: "" }));
   });
 
-  it("lets the owner of an account connect a token and keep secrets for it, but not change its roles", async () => {
+  it("connects one of the organization's servers with a token", async () => {
     createMcpServer.mockResolvedValue({});
-    setSecret.mockResolvedValue({});
-    mount(viewer("maya@acme.com", RoleMember));
+    mount(viewer("lena@acme.com", RoleAdmin));
     await userEvent.click(await screen.findByRole("button", { name: "Manage ops-bot" }));
     const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/Connected \(…ab12\)/)).toBeInTheDocument();
 
-    expect(within(dialog).queryByRole("button", { name: "Save roles" })).not.toBeInTheDocument();
-    expect(within(dialog).getByText(/Owners change them/)).toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Save details" })).not.toBeInTheDocument();
-
-    expect(await within(dialog).findByText("Connected (…ab12)")).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText("sentry token for ops-bot"), "sntrys_123");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
+    const sentry = within(dialog).getByText("sentry").closest("li")!;
+    expect(within(sentry).getByText(/The organization's · not connected/)).toBeInTheDocument();
+    await userEvent.click(within(sentry).getByRole("button", { name: "Use a token" }));
+    await userEvent.type(within(sentry).getByLabelText("sentry token for ops-bot"), "sntrys_123");
+    await userEvent.click(within(sentry).getByRole("button", { name: "Save token" }));
     await waitFor(() =>
       expect(createMcpServer).toHaveBeenCalledWith({
         server: { name: "sentry", url: "https://mcp.sentry.dev/mcp", description: "", config: "", enabled: true },
@@ -179,10 +180,48 @@ describe("ServiceAccountsPage", () => {
         forLogin: "service:ops-bot",
       }),
     );
+  });
 
+  it("adds any server of its own, with a token or a sign-in", async () => {
+    createMcpServer.mockResolvedValue({});
+    startMcpOAuth.mockResolvedValue({ flowId: "f1", state: "s1", issuer: "https://auth.example", authorizeUrl: "about:blank" });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign, origin: "http://localhost" });
+    mount(viewer("lena@acme.com", RoleAdmin));
+    await userEvent.click(await screen.findByRole("button", { name: "Manage ops-bot" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Add a server" }));
+    const form = within(within(dialog).getByRole("group", { name: "Add a server for ops-bot" }));
+
+    await userEvent.type(form.getByLabelText("Name"), "linear");
+    expect(form.getByText("That name is already in the list.")).toBeInTheDocument();
+    await userEvent.clear(form.getByLabelText("Name"));
+    await userEvent.type(form.getByLabelText("Name"), "pagerduty");
+    await userEvent.type(form.getByLabelText("Address"), "https://mcp.pagerduty.com/mcp");
+    await userEvent.click(form.getByRole("button", { name: "Add and sign in" }));
+    await waitFor(() => expect(startMcpOAuth).toHaveBeenCalled());
+    expect(createMcpServer).toHaveBeenCalledWith({
+      server: { name: "pagerduty", url: "https://mcp.pagerduty.com/mcp", description: "", config: "", enabled: true },
+      forLogin: "service:ops-bot",
+    });
+    expect(startMcpOAuth).toHaveBeenCalledWith(expect.objectContaining({ name: "pagerduty", forLogin: "service:ops-bot" }));
+    expect(JSON.parse(sessionStorage.getItem("podium.mcp.oauth.pending") ?? "{}")).toMatchObject({
+      flowId: "f1",
+      returnTo: "/org/settings/service-accounts",
+    });
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("about:blank"));
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps secrets for it, apart from what its connections hold", async () => {
+    setSecret.mockResolvedValue({});
+    mount(viewer("lena@acme.com", RoleAdmin));
+    await userEvent.click(await screen.findByRole("button", { name: "Manage ops-bot" }));
+    const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("PAGERDUTY_KEY")).toBeInTheDocument();
     expect(within(dialog).queryByText("github.token")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("COMPANY_KEY")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Save roles" })).not.toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText("Name"), "STATUSPAGE_KEY");
     await userEvent.type(within(dialog).getByLabelText("Value"), "s3cret");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save secret" }));
@@ -213,8 +252,8 @@ describe("ServiceAccountsPage", () => {
     mount(viewer("rosa@acme.com", RoleAdmin));
     await userEvent.click(await screen.findByRole("button", { name: "Manage ops-bot" }));
     const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete…" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete ops-bot" }));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteServiceAccount).toHaveBeenCalledWith({ login: "service:ops-bot" }));
     expect(deleteMcpServer).toHaveBeenCalledWith({ name: "linear", forLogin: "service:ops-bot" });
     expect(disconnectGitHubAccount).toHaveBeenCalledWith({ forLogin: "service:ops-bot" });

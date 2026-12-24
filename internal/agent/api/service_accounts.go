@@ -19,14 +19,14 @@ type ServiceAccounts interface {
 	ServiceAccount(ctx context.Context, login string) (*podiumv1.ServiceAccount, error)
 }
 
-// SetServiceAccounts lets admins, owners and a service account's owner manage its connected
-// accounts here, by naming it in for_login. Without it, for_login is refused.
+// SetServiceAccounts lets admins and owners manage a service account's connected accounts
+// here, by naming it in for_login. Without it, for_login is refused.
 func (s *AgentService) SetServiceAccounts(a ServiceAccounts) { s.serviceAccounts = a }
 
 // connectionOwner is whose connection a request touches: forLogin when the caller may manage
 // that service account, else the caller's own (personal is what the caller's own would be,
-// "" for a caller who is not a person). Built-in admins and owners and the dev token may manage
-// every service account (Infra), and the person who owns one may manage it.
+// "" for a caller who is not a person). Built-in admins and owners and the dev token (Infra)
+// manage every service account, and nobody else manages any: it is the organization's.
 func (s *AgentService) connectionOwner(ctx context.Context, forLogin, personal string) (string, error) {
 	forLogin = strings.TrimSpace(forLogin)
 	if forLogin == "" {
@@ -47,9 +47,9 @@ func (s *AgentService) connectionOwner(ctx context.Context, forLogin, personal s
 	if err != nil {
 		return "", connect.NewError(connect.CodeUnavailable, err)
 	}
-	if !Infra(ctx) && Login(ctx) != acct.GetOwner() {
+	if !Infra(ctx) {
 		return "", connect.NewError(connect.CodePermissionDenied,
-			fmt.Errorf("only admins, owners and %s can manage %s's connections", acct.GetOwner(), acct.GetName()))
+			fmt.Errorf("only admins and owners can manage %s's connections", acct.GetName()))
 	}
 	return acct.GetLogin(), nil
 }

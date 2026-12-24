@@ -1330,16 +1330,14 @@ func (x *GetPlaybookScopeResponse) GetScope() *PlaybookScope {
 // ServiceAccount is an identity that is not a person. login is service:<name>, and is what its
 // role grants, secrets and connected accounts are kept under.
 type ServiceAccount struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Login       string                 `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
-	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Description string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	// owner is the login of the person answerable for it.
-	Owner         string                 `protobuf:"bytes,4,opt,name=owner,proto3" json:"owner,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Login         string                 `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	CustomRoleIds []string               `protobuf:"bytes,5,rep,name=custom_role_ids,json=customRoleIds,proto3" json:"custom_role_ids,omitempty"`
 	CreatedBy     string                 `protobuf:"bytes,6,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// manageable is whether the caller may manage its connections and secrets.
+	// manageable is whether the caller may manage its connections and secrets: an admin or owner.
 	Manageable    bool `protobuf:"varint,8,opt,name=manageable,proto3" json:"manageable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1392,13 +1390,6 @@ func (x *ServiceAccount) GetName() string {
 func (x *ServiceAccount) GetDescription() string {
 	if x != nil {
 		return x.Description
-	}
-	return ""
-}
-
-func (x *ServiceAccount) GetOwner() string {
-	if x != nil {
-		return x.Owner
 	}
 	return ""
 }
@@ -1515,7 +1506,6 @@ type CreateServiceAccountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	Owner         string                 `protobuf:"bytes,3,opt,name=owner,proto3" json:"owner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1560,13 +1550,6 @@ func (x *CreateServiceAccountRequest) GetName() string {
 func (x *CreateServiceAccountRequest) GetDescription() string {
 	if x != nil {
 		return x.Description
-	}
-	return ""
-}
-
-func (x *CreateServiceAccountRequest) GetOwner() string {
-	if x != nil {
-		return x.Owner
 	}
 	return ""
 }
@@ -1619,7 +1602,6 @@ type UpdateServiceAccountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Login         string                 `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
 	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	Owner         string                 `protobuf:"bytes,3,opt,name=owner,proto3" json:"owner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1664,13 +1646,6 @@ func (x *UpdateServiceAccountRequest) GetLogin() string {
 func (x *UpdateServiceAccountRequest) GetDescription() string {
 	if x != nil {
 		return x.Description
-	}
-	return ""
-}
-
-func (x *UpdateServiceAccountRequest) GetOwner() string {
-	if x != nil {
-		return x.Owner
 	}
 	return ""
 }
@@ -1984,12 +1959,11 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\x17GetPlaybookScopeRequest\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\"J\n" +
 	"\x18GetPlaybookScopeResponse\x12.\n" +
-	"\x05scope\x18\x01 \x01(\v2\x18.podium.v1.PlaybookScopeR\x05scope\"\x94\x02\n" +
+	"\x05scope\x18\x01 \x01(\v2\x18.podium.v1.PlaybookScopeR\x05scope\"\x8b\x02\n" +
 	"\x0eServiceAccount\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x14\n" +
-	"\x05owner\x18\x04 \x01(\tR\x05owner\x12&\n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12&\n" +
 	"\x0fcustom_role_ids\x18\x05 \x03(\tR\rcustomRoleIds\x12\x1d\n" +
 	"\n" +
 	"created_by\x18\x06 \x01(\tR\tcreatedBy\x129\n" +
@@ -1997,20 +1971,18 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1e\n" +
 	"\n" +
 	"manageable\x18\b \x01(\bR\n" +
-	"manageable\"\x1c\n" +
+	"manageableJ\x04\b\x04\x10\x05R\x05owner\"\x1c\n" +
 	"\x1aListServiceAccountsRequest\"T\n" +
 	"\x1bListServiceAccountsResponse\x125\n" +
-	"\baccounts\x18\x01 \x03(\v2\x19.podium.v1.ServiceAccountR\baccounts\"i\n" +
+	"\baccounts\x18\x01 \x03(\v2\x19.podium.v1.ServiceAccountR\baccounts\"`\n" +
 	"\x1bCreateServiceAccountRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x14\n" +
-	"\x05owner\x18\x03 \x01(\tR\x05owner\"S\n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescriptionJ\x04\b\x03\x10\x04R\x05owner\"S\n" +
 	"\x1cCreateServiceAccountResponse\x123\n" +
-	"\aaccount\x18\x01 \x01(\v2\x19.podium.v1.ServiceAccountR\aaccount\"k\n" +
+	"\aaccount\x18\x01 \x01(\v2\x19.podium.v1.ServiceAccountR\aaccount\"b\n" +
 	"\x1bUpdateServiceAccountRequest\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12 \n" +
-	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x14\n" +
-	"\x05owner\x18\x03 \x01(\tR\x05owner\"S\n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescriptionJ\x04\b\x03\x10\x04R\x05owner\"S\n" +
 	"\x1cUpdateServiceAccountResponse\x123\n" +
 	"\aaccount\x18\x01 \x01(\v2\x19.podium.v1.ServiceAccountR\aaccount\"3\n" +
 	"\x1bDeleteServiceAccountRequest\x12\x14\n" +
