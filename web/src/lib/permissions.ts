@@ -115,3 +115,14 @@ export const PLAYBOOK_LEVELS = [
   { value: "use", label: "Use" },
   { value: "edit", label: "Use and edit" },
 ];
+
+/** identityPolicyKey is the query key of AgentService.GetIdentityPolicy. */
+export const identityPolicyKey = ["agent", "identity-policy"];
+
+/**
+ * refusesOutsiders is an identity policy that answers nobody outside Podium, on Slack or on
+ * Linear: a playbook's rule for outsiders then never comes into play.
+ */
+export function refusesOutsiders(p: { slackOutsiders?: string; linearOutsiders?: string } | undefined): boolean {
+  return p !== undefined && p.slackOutsiders === "refuse" && p.linearOutsiders === "refuse";
+}

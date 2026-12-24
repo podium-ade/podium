@@ -45,6 +45,7 @@ import { TagInput } from "../ui/tag-input";
 import { Switch } from "../ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Textarea } from "../ui/textarea";
+import { NamePicker } from "./NamePicker";
 import { YamlEditor, type YamlEditorHandle } from "../yaml/YamlEditor";
 import { YamlProblems } from "../yaml/YamlProblems";
 import { AgentPicker } from "./AgentPicker";
@@ -711,10 +712,19 @@ export function PlaybookEditor({
             <div className="space-y-1 pt-2">
               <h3 className="text-xs font-medium text-fg">Personal secrets</h3>
               <p className="max-w-2xl text-2xs leading-relaxed text-faint">
-                These are the signed-in person&apos;s own secrets. A Slack turn has no person,
-                so a playbook that names one fails that turn.
+                Each one is read from whoever the turn runs for: the person who asked, or the
+                service account it runs as for somebody outside Podium. A turn for somebody who
+                hasn&apos;t set one doesn&apos;t start, and says which is missing; a system
+                routine&apos;s run has nobody&apos;s, and is refused.
               </p>
             </div>
+            {userSecretRows.length > 0 ? (
+              <div aria-hidden className="hidden flex-wrap gap-2 text-2xs font-medium text-muted sm:flex">
+                <span className="w-full max-w-xs">Their secret</span>
+                <span className="w-24">Given as</span>
+                <span className="w-full max-w-xs">Variable or file path</span>
+              </div>
+            ) : null}
             {userSecretRows.map((r, i) => (
               <div key={r.id} className="flex flex-wrap items-center gap-2" data-testid="user-secret-row">
                 <Input
@@ -765,7 +775,7 @@ export function PlaybookEditor({
             <div className="space-y-1">
               <h3 className="text-xs font-medium text-fg">Agent Skills</h3>
               <p className="max-w-2xl text-2xs leading-relaxed text-faint">
-                One name per line, out of the{" "}
+                Pick from the{" "}
                 <Link to="/agent/skills" className="text-accent hover:underline">
                   Skills
                 </Link>{" "}
@@ -775,20 +785,14 @@ export function PlaybookEditor({
                 permission map that denies every skill, the harness&apos;s own included.
               </p>
             </div>
-            <datalist id="podium-skill-names">
-              {(skillNames ?? []).map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-            <Textarea
-              id={`${uid}-skills`}
-              aria-label="Agent Skills"
-              value={skills}
-              onChange={(e) => setSkills(e.target.value)}
-              rows={3}
-              spellCheck={false}
-              placeholder={"pr-review\nrelease-notes"}
-              className="max-w-md font-mono text-xs"
+            <NamePicker
+              label="Agent Skills"
+              noun="a skill"
+              names={skillNames ?? []}
+              disabledNames={disabled}
+              selected={skillList}
+              onChange={(next) => setSkills(next.join("\n"))}
+              placeholder="pr-review"
             />
             {skillList
               .filter((n) => !skillsUnknown && !installed.has(n))
@@ -825,7 +829,7 @@ export function PlaybookEditor({
             <div className="space-y-1">
               <h3 className="text-xs font-medium text-fg">MCP servers</h3>
               <p className="max-w-2xl text-2xs leading-relaxed text-faint">
-                One name per line, out of the{" "}
+                Pick from the{" "}
                 <Link to="/agent/mcp" className="text-accent hover:underline">
                   MCP
                 </Link>{" "}
@@ -835,20 +839,14 @@ export function PlaybookEditor({
                 MCP tools beyond the ones the conductor wires up itself.
               </p>
             </div>
-            <datalist id="podium-mcp-names">
-              {(mcpNames ?? []).map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-            <Textarea
-              id={`${uid}-mcp`}
-              aria-label="MCP servers"
-              value={mcpServers}
-              onChange={(e) => setMcpServers(e.target.value)}
-              rows={2}
-              spellCheck={false}
-              placeholder={"linear"}
-              className="max-w-md font-mono text-xs"
+            <NamePicker
+              label="MCP servers"
+              noun="an MCP server"
+              names={mcpNames ?? []}
+              disabledNames={disabledMcp}
+              selected={mcpList}
+              onChange={(next) => setMcpServers(next.join("\n"))}
+              placeholder="linear"
             />
             {mcpList
               .filter((n) => !mcpUnknown && !registeredMcp.has(n))

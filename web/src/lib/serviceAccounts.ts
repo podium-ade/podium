@@ -111,6 +111,58 @@ export function mcpNeed(name: string, login: string, servers: McpServer[]): Need
   return { kind: "mcp", name, state: "ok", detail: "The organization's, shared with whoever has none of their own." };
 }
 
+/** needsOf is what one playbook asks of whoever it runs as, against what login holds. */
+export function needsOf(
+  def: { mcpServers: string[]; userSecrets: { name: string }[] },
+  login: string,
+  servers: McpServer[],
+  secretNames: Set<string>,
+): Need[] {
+  return [
+    ...def.mcpServers.map((m) => mcpNeed(m, login, servers)),
+    ...def.userSecrets.map(
+      (s): Need =>
+        secretNames.has(s.name)
+          ? { kind: "secret", name: s.name, state: "ok", detail: "Set." }
+          : { kind: "secret", name: s.name, state: "missing", detail: "Not set, so its turns fail before they start." },
+    ),
+  ];
+}
+
+/**
+ * useAccountNeeds is whether one service account holds what one saved playbook asks of it, for
+ * the playbook's "Runs as".
+ */
+export function useAccountNeeds(login: string, playbook: string) {
+  const viewer = useViewer();
+  const on = Boolean(viewer?.agentEnabled) && login !== "" && playbook !== "";
+  const profile = useQuery({ queryKey: profileKey, queryFn: () => agent.getProfile({}), enabled: on });
+  const mcp = useQuery({
+    queryKey: serviceMcpKey(login),
+    queryFn: () => agent.listMcpServers({ forLogin: login }),
+    enabled: on,
+  });
+  const held = useQuery({
+    queryKey: serviceSecretsKey(login),
+    queryFn: () => secrets.listSecrets({ owner: login }),
+    enabled: on,
+  });
+  const def = profile.data?.playbooks.find((p) => p.name === playbook);
+  const secretNames = new Set(
+    (held.data?.secrets ?? []).filter((s) => s.scope === SecretScope.PERSONAL && s.owner === login).map((s) => s.name),
+  );
+  const queries = [profile, mcp, held];
+  const needs = def ? needsOf(def, login, mcp.data?.servers ?? [], secretNames) : [];
+  return {
+    on,
+    known: def !== undefined,
+    needs,
+    missing: needs.filter((n) => n.state === "missing"),
+    loading: on && queries.some((q) => q.isPending),
+    error: queries.find((q) => q.error)?.error ?? undefined,
+  };
+}
+
 /**
  * useServiceAccountReadiness checks what each playbook that runs as the account asks of it
  * (its MCP servers and user_secrets) against what the account holds.
@@ -143,20 +195,7 @@ export function useServiceAccountReadiness(account: ServiceAccount) {
   const playbooks: PlaybookNeeds[] = runsFor.map((name) => {
     const def = definitions.find((p) => p.name === name);
     if (!def) return { playbook: name, needs: [], known: false };
-    const needs: Need[] = [
-      ...def.mcpServers.map((m) => mcpNeed(m, account.login, servers)),
-      ...def.userSecrets.map((s): Need =>
-        secretNames.has(s.name)
-          ? { kind: "secret", name: s.name, state: "ok", detail: "Set." }
-          : {
-              kind: "secret",
-              name: s.name,
-              state: "missing",
-              detail: "Not set, so a turn starts without it.",
-            },
-      ),
-    ];
-    return { playbook: name, needs, known: true };
+    return { playbook: name, needs: needsOf(def, account.login, servers, secretNames), known: true };
   });
 
   const queries = [access, ...(conductor ? [profile, mcp] : []), ...(account.manageable ? [held] : [])];

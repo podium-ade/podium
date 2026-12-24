@@ -1083,7 +1083,7 @@ function SecretsTab({ account, readiness }: { account: ServiceAccount; readiness
             <DialogTitle>Delete {deleting}?</DialogTitle>
             <DialogDescription>
               {deleting && readiness.neededSecrets.has(deleting)
-                ? `${readiness.neededSecrets.get(deleting)!.map((p) => `/${p}`).join(", ")} asks for it, so its turns as ${account.name} will start without it.`
+                ? `${readiness.neededSecrets.get(deleting)!.map((p) => `/${p}`).join(", ")} asks for it, so its turns as ${account.name} will fail before they start.`
                 : "No playbook that runs as it asks for this one."}{" "}
               There is no undo.
             </DialogDescription>

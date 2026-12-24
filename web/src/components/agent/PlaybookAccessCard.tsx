@@ -7,13 +7,16 @@ import { Badge } from "../ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { Tooltip } from "../ui/tooltip";
-import { errorMessage, users } from "../../lib/client";
+import { LevelRow, LevelTable } from "../access/LevelTable";
+import { LevelToggle } from "../access/LevelToggle";
+import { agent, errorMessage, users } from "../../lib/client";
 import { useViewer } from "../../lib/identity";
+import { serviceAccountPath } from "../../lib/mcp";
+import { PLAYBOOK_LEVELS, identityPolicyKey, refusesOutsiders } from "../../lib/permissions";
 import type { PlaybookAccessState } from "../../lib/playbookAccess";
 import { can, canManageInfra } from "../../lib/rbac";
+import { useAccountNeeds } from "../../lib/serviceAccounts";
 import { cn } from "../../lib/utils";
 
 /** OwnAccounts is the playbook's personal_accounts, which lives in its definition. */
@@ -143,7 +146,7 @@ function WhoForm({
   access: PlaybookAccessState;
   manage: boolean;
   rolesReadable: boolean;
-  roles: { id: string; name: string; memberCount: number }[];
+  roles: { id: string; name: string; memberCount: number; serviceAccountCount: number }[];
 }) {
   const { restricted, grants } = access.draft;
   const granted = Object.values(grants).filter((l) => l === "use" || l === "edit").length;
@@ -183,53 +186,25 @@ function WhoForm({
             to open it to a group.
           </Alert>
         ) : (
-          <Table containerClassName="rounded-md border border-border" className="min-w-[520px]">
-            <caption className="sr-only">Roles that can run it</caption>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">Role</TableHead>
-                <TableHead className="w-px px-4 py-2.5 text-xs font-bold tracking-[0.08em] whitespace-nowrap text-muted uppercase">
-                  Access
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {roles.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell className="px-4 py-3">
-                    <span className="block text-sm font-semibold text-fg">{r.name}</span>
-                    <span className="block text-xs text-muted">
-                      {r.memberCount} {r.memberCount === 1 ? "person" : "people"}
-                    </span>
-                  </TableCell>
-                  <TableCell className="px-4 py-3">
-                    <ToggleGroup
-                      type="single"
-                      value={grants[r.id] ?? "none"}
-                      disabled={!manage}
-                      aria-label={`${r.name} access`}
-                      onValueChange={(v) => v && access.update({ grants: { ...grants, [r.id]: v } })}
-                      className="rounded-md"
-                    >
-                      {[
-                        ["none", "None"],
-                        ["use", "Use"],
-                        ["edit", "Use and edit"],
-                      ].map(([v, label]) => (
-                        <ToggleGroupItem
-                          key={v}
-                          value={v}
-                          className="h-8 w-28 justify-center px-0 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
-                        >
-                          {label}
-                        </ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <LevelTable caption="Roles that can run it" head="Role">
+            {roles.map((r) => (
+              <LevelRow
+                key={r.id}
+                toggle={
+                  <LevelToggle
+                    value={grants[r.id] ?? "none"}
+                    disabled={!manage}
+                    label={`${r.name} access`}
+                    onChange={(v) => access.update({ grants: { ...grants, [r.id]: v } })}
+                    options={PLAYBOOK_LEVELS}
+                  />
+                }
+              >
+                <span className="block text-sm font-semibold text-fg">{r.name}</span>
+                <span className="block text-xs text-muted">{holdersLine(r.memberCount, r.serviceAccountCount)}</span>
+              </LevelRow>
+            ))}
+          </LevelTable>
         )
       ) : null}
 
@@ -245,6 +220,16 @@ function WhoForm({
       </div>
     </Part>
   );
+}
+
+/** holdersLine is "2 people, 1 service account". */
+function holdersLine(people: number, services: number): string {
+  return [
+    `${people} ${people === 1 ? "person" : "people"}`,
+    services ? `${services} service ${services === 1 ? "account" : "accounts"}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 const OWN_ACCOUNTS_DETAIL =
@@ -322,6 +307,11 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
     queryFn: () => users.listServiceAccounts({}),
     enabled: can(viewer, "members", "view"),
   });
+  const policy = useQuery({
+    queryKey: identityPolicyKey,
+    queryFn: () => agent.getIdentityPolicy({}),
+    enabled: viewer?.agentEnabled === true,
+  });
   const list = accounts.data?.accounts ?? [];
   const nameOf = (login: string) => list.find((a) => a.login === login)?.name ?? login.replace(/^service:/, "");
 
@@ -352,6 +342,15 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
           />
         ))}
       </fieldset>
+      {(outsiders === "podium" || outsiders === "service") && refusesOutsiders(policy.data?.policy) ? (
+        <Alert variant="warn" title="Identity refuses everybody outside Podium">
+          Slack and Linear members are both refused on{" "}
+          <Link to="/org/settings/identity" className="underline underline-offset-2">
+            Identity
+          </Link>
+          , so this doesn&rsquo;t run for anybody outside Podium until one of them is answered.
+        </Alert>
+      ) : null}
       {outsiders === "service" && access.saved.outsiders === "service" && access.saved.runAs === "" && runAs === "" ? (
         <Alert variant="warn" title="The service account it ran as was deleted">
           It doesn&rsquo;t run for people outside Podium until {manage ? "you pick" : "an admin picks"} another account
@@ -385,6 +384,13 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
                   ))}
                 </SelectContent>
               </Select>
+              {runAs ? (
+                <RunsAsCheck
+                  login={runAs}
+                  name={nameOf(runAs)}
+                  playbook={id === "new" ? "" : id}
+                />
+              ) : null}
             </div>
           )
         ) : runAs ? (
@@ -392,5 +398,52 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
         ) : null
       ) : null}
     </Part>
+  );
+}
+
+/**
+ * RunsAsCheck says whether the account a playbook runs as for outsiders holds what the saved
+ * playbook asks of it: its MCP servers and user_secrets. A gap fails or weakens every such turn,
+ * so it is said here, with a way to the account's page, and not only there.
+ */
+function RunsAsCheck({ login, name, playbook }: { login: string; name: string; playbook: string }) {
+  const check = useAccountNeeds(login, playbook);
+  const link = (
+    <Link to={serviceAccountPath(name)} className="font-semibold underline underline-offset-2">
+      Set up {name}
+    </Link>
+  );
+  if (!check.on || check.loading) return null;
+  if (check.error) {
+    return <p className="text-sm text-muted">What {name} holds can&rsquo;t be read: {errorMessage(check.error)}</p>;
+  }
+  if (!check.known) {
+    return (
+      <p className="text-sm text-muted">
+        Save the playbook to check {name} against it. {link}
+      </p>
+    );
+  }
+  if (check.missing.length === 0) {
+    return (
+      <p className="text-sm text-soft">
+        {name} holds every MCP server and secret this playbook asks for.{" "}
+        <Link to={serviceAccountPath(name)} className="underline underline-offset-2">
+          Its page
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <Alert variant="warn" title={`${name} is missing ${check.missing.length === 1 ? "something" : `${check.missing.length} things`} this playbook asks for`}>
+      <ul className="m-0 list-disc pl-5">
+        {check.missing.map((n) => (
+          <li key={`${n.kind}:${n.name}`}>
+            {n.kind === "mcp" ? "MCP server" : "Secret"} <code className="font-mono">{n.name}</code>: {n.detail}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1">{link}</p>
+    </Alert>
   );
 }

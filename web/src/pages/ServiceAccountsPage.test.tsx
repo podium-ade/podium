@@ -231,7 +231,7 @@ describe("ServiceAccountsPage", () => {
     expect(await within(card).findByText("Its own, with a token ···ab12.")).toBeInTheDocument();
     expect(within(card).getByText(/The organization's isn't shared with those who have none/)).toBeInTheDocument();
     expect(within(card).getByText("The organization's, shared with whoever has none of their own.")).toBeInTheDocument();
-    expect(within(card).getByText("Not set, so a turn starts without it.")).toBeInTheDocument();
+    expect(within(card).getByText("Not set, so its turns fail before they start.")).toBeInTheDocument();
     expect(within(card).getByText("2 missing")).toBeInTheDocument();
     expect(within(card).getByRole("link", { name: "Add value" })).toHaveAttribute("href", `${page("secrets")}?add=PAGERDUTY_SERVICE_ID`);
     expect(within(card).getByRole("link", { name: "Connect" })).toHaveAttribute("href", page("connections"));

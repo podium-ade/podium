@@ -35,6 +35,21 @@ vi.mock("../../lib/client", async () => {
           areas: [],
         }),
     },
+    agent: {
+      getIdentityPolicy: () => Promise.resolve({ policy: { slackOutsiders: "refuse", linearOutsiders: "refuse" } }),
+      getProfile: () =>
+        Promise.resolve({
+          playbooks: [{ name: "incident-triage", mcpServers: ["linear", "sentry"], userSecrets: [{ name: "PD_KEY" }] }],
+        }),
+      listMcpServers: () =>
+        Promise.resolve({
+          servers: [
+            { name: "linear", owner: "", enabled: true, fallback: true },
+            { name: "sentry", owner: "", enabled: true, fallback: false },
+          ],
+        }),
+    },
+    secrets: { listSecrets: () => Promise.resolve({ secrets: [] }) },
   };
 });
 
@@ -135,6 +150,19 @@ describe("PlaybookAccessCard", () => {
       }),
     );
     expect(setPlaybookAccess).not.toHaveBeenCalled();
+  });
+
+  it("says what the account it runs as is missing for this playbook", async () => {
+    mount(admin);
+    await userEvent.click(await screen.findByRole("radio", { name: /Yes, as a service account/ }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Service account it runs as" }));
+    await userEvent.click(await screen.findByRole("option", { name: "ops-bot" }));
+    expect(await screen.findByText("ops-bot is missing 2 things this playbook asks for")).toBeInTheDocument();
+    expect(screen.getByText("sentry")).toBeInTheDocument();
+    expect(screen.getByText("PD_KEY")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up ops-bot" })).toHaveAttribute("href", "/org/settings/service-accounts/ops-bot");
+    // Identity answers nobody outside Podium, so the rule can't come into play: said here.
+    expect(screen.getByText("Identity refuses everybody outside Podium")).toBeInTheDocument();
   });
 
   it("saves role edits and the outsiders' rule together, neither resetting the other", async () => {

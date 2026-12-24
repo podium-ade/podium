@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Copy, Plus, User, Users, X } from "lucide-react";
 import { HolderPicker, type Holder } from "../components/access/HolderPicker";
+import { LevelRow, LevelTable } from "../components/access/LevelTable";
 import { LevelToggle } from "../components/access/LevelToggle";
 import { TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -24,7 +25,6 @@ import { useViewer } from "../lib/identity";
 import { serviceAccountPath } from "../lib/mcp";
 import {
   AREA_GROUPS,
-  LEVEL_COLUMN,
   PLAYBOOK_LEVELS,
   areaLabel,
   levelLabel,
@@ -697,39 +697,6 @@ function fullOf(offered: Map<string, string[]>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [area, levels] of offered) out[area] = levels.includes("edit") ? "edit" : (levels[0] ?? "none");
   return out;
-}
-
-/**
- * LevelTable is a list with a level per row: what the row is on the left, its LevelToggle in
- * LEVEL_COLUMN on the right. On a phone each toggle goes under its text and fills the row.
- */
-function LevelTable({
-  caption,
-  head,
-  children,
-}: {
-  caption: string;
-  head: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="overflow-hidden rounded-md border border-border" role="group" aria-label={caption}>
-      <div className="flex items-center gap-4 border-b border-border bg-raised px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">
-        <span className="min-w-0 flex-1">{head}</span>
-        <span className={cn(LEVEL_COLUMN, "hidden sm:block")}>Access</span>
-      </div>
-      <ul className="m-0 list-none p-0">{children}</ul>
-    </div>
-  );
-}
-
-function LevelRow({ children, toggle }: { children: ReactNode; toggle: ReactNode }) {
-  return (
-    <li className="flex flex-col gap-3 border-b border-hairline px-4 py-3 last:border-b-0 sm:flex-row sm:items-center sm:gap-4">
-      <div className="min-w-0 flex-1">{children}</div>
-      <div className={LEVEL_COLUMN}>{toggle}</div>
-    </li>
-  );
 }
 
 function AreaTable({
