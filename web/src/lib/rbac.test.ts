@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { IdentityKind } from "../gen/podium/v1/identity_pb";
 import type { Viewer } from "./identity";
+import { navGroupsFor } from "./navigation";
 import {
   RoleAdmin,
   RoleMember,
   RoleOwner,
+  can,
   canManageInfra,
   canManageUsers,
   canonicalRole,
@@ -65,5 +67,29 @@ describe("rbac", () => {
   it("opens every control when RBAC is not enforced", () => {
     expect(canManageInfra(undefined)).toBe(true);
     expect(canManageUsers(undefined)).toBe(true);
+  });
+
+  it("gates an area on what the viewer's roles give", () => {
+    const ops = viewer({ permissions: { compute: "edit", chat: "view" } });
+    expect(can(ops, "compute", "edit")).toBe(true);
+    expect(can(ops, "chat", "view")).toBe(true);
+    expect(can(ops, "chat", "edit")).toBe(false);
+    expect(can(ops, "secrets", "view")).toBe(false);
+    expect(can(viewer({ roles: [RoleAdmin], permissions: {} }), "secrets", "edit")).toBe(true);
+    expect(can(viewer({ googleAuthEnabled: false }), "secrets", "edit")).toBe(true);
+  });
+
+  it("falls back to Member's defaults for a server that sends no permissions", () => {
+    const old = viewer({ permissions: undefined });
+    expect(can(old, "tasks", "edit")).toBe(true);
+    expect(can(old, "compute", "view")).toBe(true);
+    expect(can(old, "compute", "edit")).toBe(false);
+  });
+
+  it("leaves pages a role cannot view out of the sidebar", () => {
+    const pages = (v: Viewer) => navGroupsFor(v).flatMap((g) => g.pages.map((p) => p.id));
+    const narrow = viewer({ permissions: { chat: "edit" } });
+    expect(pages(narrow)).toEqual(["chat", "secrets", "models", "org-settings"]);
+    expect(pages(viewer({ roles: [RoleOwner] }))).toContain("nodes");
   });
 });

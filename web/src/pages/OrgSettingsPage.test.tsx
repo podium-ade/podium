@@ -21,7 +21,11 @@ vi.mock("../lib/client", async () => {
       getOrganization: (...a: unknown[]) => getOrganization(...a),
       updateOrganization: (...a: unknown[]) => updateOrganization(...a),
     },
-    users: { listUsers: () => Promise.resolve({ users: [] }), setUserRole: vi.fn() },
+    users: {
+      listUsers: () => Promise.resolve({ users: [] }),
+      listRoles: () => Promise.resolve({ roles: [], areas: [] }),
+      setUserRole: vi.fn(),
+    },
   };
 });
 
@@ -65,6 +69,14 @@ function sections() {
 }
 
 describe("OrgSettingsPage", () => {
+  it("follows what a custom role gives rather than the built-in role", async () => {
+    getOrganization.mockResolvedValue({ organization: { organizationName: "", deploymentName: "" } });
+    mount("/org/settings", { ...member, permissions: { connections: "edit", organization: "edit", members: "view" } });
+    expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
+    expect(sections()).toEqual(["General", "Members", "Roles", "Connections", "Identity"]);
+    expect(screen.queryByText(/edit access to general settings/)).toBeNull();
+  });
+
   beforeEach(() => {
     getOrganization.mockReset().mockResolvedValue({ organization: { organizationName: "", deploymentName: "" } });
     updateOrganization.mockReset();
@@ -73,18 +85,18 @@ describe("OrgSettingsPage", () => {
   it("opens General and lists every section an admin shares with the organization", async () => {
     mount("/org/settings", admin);
     expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(sections()).toEqual(["General", "Members", "Connections", "Identity", "Routines policy"]);
+    expect(sections()).toEqual(["General", "Members", "Roles", "Connections", "Identity", "Routines policy"]);
   });
 
-  it("gives a member General and Members, read-only", async () => {
+  it("gives a member General, Members and Roles, read-only", async () => {
     getOrganization.mockResolvedValue({ organization: { organizationName: "Acme Corp", deploymentName: "Acme AI" } });
     mount("/org/settings/connections", member);
     expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(sections()).toEqual(["General", "Members"]);
+    expect(sections()).toEqual(["General", "Members", "Roles"]);
     expect(await screen.findByDisplayValue("Acme AI")).toBeDisabled();
     expect(screen.getByLabelText("Organization name")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.getByText(/Only an admin or owner can change these/)).toBeInTheDocument();
+    expect(screen.getByText(/edit access to general settings/)).toBeInTheDocument();
   });
 
   it("renames the deployment and the organization", async () => {

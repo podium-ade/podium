@@ -1,5 +1,6 @@
 import type { NavIconName } from "../components/NavIcon";
 import type { Viewer } from "./identity";
+import { can } from "./rbac";
 
 /**
  * NavPage is one sidebar entry. `desc` and `keys` are what the sidebar search matches
@@ -21,6 +22,9 @@ export type NavPage = {
 export type NavGroup = { id: string; label: string; pages: NavPage[] };
 
 const agent = (who: Viewer) => who.agentEnabled;
+/** sees is a page the viewer's roles let them view (lib/rbac). */
+const sees = (area: string, needsAgent = false) => (who: Viewer) =>
+  (!needsAgent || who.agentEnabled) && can(who, area, "view");
 
 /**
  * NAV_GROUPS is the sidebar, grouped by the question an operator asks: what am I working
@@ -32,11 +36,11 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "work",
     label: "Work",
     pages: [
-      { id: "chat", label: "Chat", to: "/agent/chat", icon: "chat", desc: "", keys: "conversation messages talk", show: agent },
+      { id: "chat", label: "Chat", to: "/agent/chat", icon: "chat", desc: "", keys: "conversation messages talk", show: sees("chat", true) },
       // Issues from an issue tracker (Linear today) are conversations of their own, too many for the chat rail.
-      { id: "issues", label: "Issues", to: "/agent/issues", icon: "issues", desc: "The issues you're involved in, from your issue trackers, one conversation each.", keys: "issues linear tickets work items board delegated mentions projects", show: agent },
-      { id: "routines", label: "Routines", to: "/agent/routines", icon: "routines", desc: "Jobs an assistant does on a schedule.", keys: "schedule cron recurring routine automation timer", show: agent },
-      { id: "tasks", label: "Tasks", to: "/tasks", end: true, icon: "tasks", desc: "", keys: "jobs runs work queue" },
+      { id: "issues", label: "Issues", to: "/agent/issues", icon: "issues", desc: "The issues you're involved in, from your issue trackers, one conversation each.", keys: "issues linear tickets work items board delegated mentions projects", show: sees("issues", true) },
+      { id: "routines", label: "Routines", to: "/agent/routines", icon: "routines", desc: "Jobs an assistant does on a schedule.", keys: "schedule cron recurring routine automation timer", show: sees("routines", true) },
+      { id: "tasks", label: "Tasks", to: "/tasks", end: true, icon: "tasks", desc: "", keys: "jobs runs work queue", show: sees("tasks") },
       // Hidden from the sidebar for now and maybe removed later. The entry stays so the
       // page, still reachable by URL, keeps its group in the top bar.
       { id: "sessions", label: "Sessions", to: "/agent/sessions", icon: "sessions", desc: "", keys: "history runs workspace", show: () => false },
@@ -46,18 +50,18 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "agents",
     label: "Agents",
     pages: [
-      { id: "assistants", label: "Assistants", to: "/agent/assistants", icon: "assistants", desc: "Define each assistant and the playbook it answers with.", keys: "agents bots persona", show: agent },
-      { id: "playbooks", label: "Playbooks", to: "/agent/playbooks", icon: "playbooks", desc: "Steps, tools and MCP servers an assistant may use.", keys: "workflow steps procedures", show: agent },
-      { id: "skills", label: "Skills", to: "/agent/skills", icon: "skills", desc: "Reusable instructions assistants load on demand.", keys: "instructions abilities", show: agent },
-      { id: "memory", label: "Memory", to: "/agent/memory", icon: "memory", desc: "What assistants keep between chats.", keys: "remember context knowledge", show: agent },
-      { id: "mcp", label: "MCP servers", to: "/agent/mcp", icon: "mcp", desc: "Endpoints a playbook can name for tools.", keys: "tools endpoints servers", show: agent },
+      { id: "assistants", label: "Assistants", to: "/agent/assistants", icon: "assistants", desc: "Define each assistant and the playbook it answers with.", keys: "agents bots persona", show: sees("assistants", true) },
+      { id: "playbooks", label: "Playbooks", to: "/agent/playbooks", icon: "playbooks", desc: "Steps, tools and MCP servers an assistant may use.", keys: "workflow steps procedures", show: sees("playbooks", true) },
+      { id: "skills", label: "Skills", to: "/agent/skills", icon: "skills", desc: "Reusable instructions assistants load on demand.", keys: "instructions abilities", show: sees("skills", true) },
+      { id: "memory", label: "Memory", to: "/agent/memory", icon: "memory", desc: "What assistants keep between chats.", keys: "remember context knowledge", show: sees("memory", true) },
+      { id: "mcp", label: "MCP servers", to: "/agent/mcp", icon: "mcp", desc: "Endpoints a playbook can name for tools.", keys: "tools endpoints servers", show: sees("mcp", true) },
     ],
   },
   {
     id: "access",
     label: "Access",
     pages: [
-      { id: "channels", label: "Channels", to: "/agent/channels", icon: "channels", desc: "Where assistants listen and reply.", keys: "slack listen reply", show: agent },
+      { id: "channels", label: "Channels", to: "/agent/channels", icon: "channels", desc: "Where assistants listen and reply.", keys: "slack listen reply", show: sees("channels", true) },
       { id: "secrets", label: "Secrets", to: "/secrets", icon: "secrets", desc: "Credentials tasks and registries receive.", keys: "credentials keys tokens passwords vault" },
     ],
   },
@@ -66,11 +70,11 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Compute",
     pages: [
       { id: "models", label: "Models", to: "/agent/settings/models", icon: "models", desc: "Model providers chat can spend on.", keys: "llm provider claude anthropic openai gpt grok api key", show: agent },
-      { id: "nodes", label: "Nodes", to: "/nodes", icon: "nodes", desc: "Workers enrolled with this control plane.", keys: "workers machines enroll drain" },
+      { id: "nodes", label: "Nodes", to: "/nodes", icon: "nodes", desc: "Workers enrolled with this control plane.", keys: "workers machines enroll drain", show: sees("compute") },
       // One page for where work runs off your own nodes: the providers set up, the default a
       // playbook falls back to (Backend), and the workspaces kept between turns (Snapshots).
-      { id: "sandboxes", label: "Sandboxes", to: "/sandboxes", icon: "sandboxes", desc: "Sandbox providers, where turns run by default, and saved workspaces.", keys: "modal daytona e2b provider capacity backend default runs on snapshots workspace storage disk retention cleanup s3 bucket" },
-      { id: "registries", label: "Registries", to: "/registries", icon: "registries", desc: "Image registries workers pull from.", keys: "images docker containers" },
+      { id: "sandboxes", label: "Sandboxes", to: "/sandboxes", icon: "sandboxes", desc: "Sandbox providers, where turns run by default, and saved workspaces.", keys: "modal daytona e2b provider capacity backend default runs on snapshots workspace storage disk retention cleanup s3 bucket", show: sees("compute") },
+      { id: "registries", label: "Registries", to: "/registries", icon: "registries", desc: "Image registries workers pull from.", keys: "images docker containers", show: sees("compute") },
     ],
   },
   {
@@ -78,7 +82,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Organization",
     pages: [
       // Cost is recorded per agent turn, so with no conductor there is nothing to report.
-      { id: "usage", label: "Usage", to: "/usage", icon: "usage", desc: "Spend and activity across the organization.", keys: "cost spend billing tokens", show: agent },
+      { id: "usage", label: "Usage", to: "/usage", icon: "usage", desc: "Spend and activity across the organization.", keys: "cost spend billing tokens", show: sees("usage", true) },
       // Everything set once for the whole organization: its name, Members, Connections and
       // the routines policy. Each of those used to be an entry of its own, and Routines
       // appeared twice. See pages/OrgSettingsPage.

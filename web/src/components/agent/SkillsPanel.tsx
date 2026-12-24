@@ -19,7 +19,7 @@ import { ConductorDown } from "./ConductorDown";
 import { RowActions } from "./RowActions";
 import { SkillEditor, type SkillFile } from "./SkillEditor";
 import { useViewer } from "../../lib/identity";
-import { canManageInfra } from "../../lib/rbac";
+import { can } from "../../lib/rbac";
 
 const LIST = "/agent/skills";
 
@@ -39,7 +39,7 @@ function useSkills() {
  */
 export function SkillsPanel() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "skills", "edit");
   const navigate = useNavigate();
   const qc = useQueryClient();
   const list = useSkills();

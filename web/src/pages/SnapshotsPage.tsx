@@ -32,7 +32,7 @@ import type { Snapshot, SnapshotRetention } from "../gen/podium/v1/snapshot_pb";
 import { admin, agent, errorMessage, snapshots } from "../lib/client";
 import { absolute, conversationLabel, humanBytes, relative } from "../lib/format";
 import { useViewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 import { DAY_SECONDS, GIB, sweepPlan, totalBytes, type Policy } from "../lib/snapshots";
 import { SANDBOX_PROVIDERS } from "../lib/sandboxProviders";
 import { SANDBOX_SNAPSHOTS_KEY, SandboxSnapshotsPanel } from "./SandboxSnapshotsPanel";
@@ -47,7 +47,7 @@ import { useBrand } from "../lib/brand";
  */
 export function Snapshots() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "compute", "edit");
   const toast = useToast();
   const [params, setParams] = useSearchParams();
 

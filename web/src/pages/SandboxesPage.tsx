@@ -26,7 +26,7 @@ import type { SandboxProvider } from "../gen/podium/v1/sandbox_pb";
 import { agent, Code, connectCode, errorMessage, sandboxProviders } from "../lib/client";
 import { absolute, relative } from "../lib/format";
 import { useViewer, type Viewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 import {
   RUNS_ON_NODES,
   SANDBOX_PROVIDERS,
@@ -109,7 +109,7 @@ export function SandboxesPage() {
 export function SandboxProviders() {
   const brand = useBrand();
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "compute", "edit");
   // The default is the conductor's: with none there are no turns to place, only tasks that
   // name their provider, so the list is just the providers.
   const turns = viewer?.agentEnabled === true;
