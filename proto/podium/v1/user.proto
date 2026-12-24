@@ -98,9 +98,13 @@ message Role {
   map<string, string> permissions = 4;
   bool builtin = 5;
   // member_count is how many people hold the role. For member it is everybody recorded.
+  // Service accounts are not people and are counted apart.
   int32 member_count = 6;
   string updated_by = 7;
   google.protobuf.Timestamp updated_at = 8;
+  // service_account_count is how many service accounts hold the role. Only a custom role can
+  // be held by one.
+  int32 service_account_count = 9;
 }
 
 // PermissionArea is one area a role can grant, and the levels it offers besides "none".

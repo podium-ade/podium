@@ -1,5 +1,11 @@
 -- name: ListRoles :many
-select r.*, (select count(*) from user_roles ur where ur.role_id = r.id)::int as member_count
+select r.*,
+       (select count(*) from user_roles ur
+         where ur.role_id = r.id
+           and not exists (select 1 from service_accounts sa where sa.login = ur.login))::int as member_count,
+       (select count(*) from user_roles ur
+          join service_accounts sa on sa.login = ur.login
+         where ur.role_id = r.id)::int as service_account_count
   from roles r
  order by lower(r.name);
 

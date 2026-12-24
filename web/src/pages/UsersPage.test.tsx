@@ -119,6 +119,20 @@ describe("UsersPage", () => {
     );
   });
 
+  it("finds people by name or email, and by role", async () => {
+    mount(viewer());
+    await screen.findByText("Alice");
+    await userEvent.type(screen.getByLabelText("Search people"), "bob@");
+    expect(screen.queryByText("Alice")).toBeNull();
+    expect(screen.getByText("Bob")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 people")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Search people"));
+    await userEvent.type(screen.getByLabelText("Search people"), "nobody");
+    expect(screen.getByText(/Nobody matches/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show everybody" }));
+    expect(screen.getByText("Alice")).toBeInTheDocument();
+  });
+
   it("lets an owner change a member's role", async () => {
     setUserRole.mockResolvedValue({ user: { ...bob, roles: [RoleAdmin] } });
     mount(viewer());

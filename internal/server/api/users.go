@@ -211,13 +211,14 @@ func (s *UserService) audit(ctx context.Context, action, subject string, details
 
 func roleToProto(r store.Role) *podiumv1.Role {
 	out := &podiumv1.Role{
-		Id:          r.ID,
-		Name:        r.Name,
-		Description: r.Description,
-		Permissions: r.Permissions.Strings(),
-		Builtin:     r.Builtin,
-		MemberCount: int32(min(r.MemberCount, math.MaxInt32)),
-		UpdatedBy:   r.UpdatedBy,
+		Id:                  r.ID,
+		Name:                r.Name,
+		Description:         r.Description,
+		Permissions:         r.Permissions.Strings(),
+		Builtin:             r.Builtin,
+		MemberCount:         int32(min(r.MemberCount, math.MaxInt32)),
+		ServiceAccountCount: int32(min(r.ServiceAccountCount, math.MaxInt32)),
+		UpdatedBy:           r.UpdatedBy,
 	}
 	if !r.UpdatedAt.IsZero() {
 		out.UpdatedAt = timestamppb.New(r.UpdatedAt)

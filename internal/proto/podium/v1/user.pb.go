@@ -310,11 +310,15 @@ type Role struct {
 	Permissions map[string]string `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Builtin     bool              `protobuf:"varint,5,opt,name=builtin,proto3" json:"builtin,omitempty"`
 	// member_count is how many people hold the role. For member it is everybody recorded.
-	MemberCount   int32                  `protobuf:"varint,6,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
-	UpdatedBy     string                 `protobuf:"bytes,7,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Service accounts are not people and are counted apart.
+	MemberCount int32                  `protobuf:"varint,6,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	UpdatedBy   string                 `protobuf:"bytes,7,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// service_account_count is how many service accounts hold the role. Only a custom role can
+	// be held by one.
+	ServiceAccountCount int32 `protobuf:"varint,9,opt,name=service_account_count,json=serviceAccountCount,proto3" json:"service_account_count,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Role) Reset() {
@@ -401,6 +405,13 @@ func (x *Role) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Role) GetServiceAccountCount() int32 {
+	if x != nil {
+		return x.ServiceAccountCount
+	}
+	return 0
 }
 
 // PermissionArea is one area a role can grant, and the levels it offers besides "none".
@@ -2019,7 +2030,7 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\":\n" +
 	"\x13SetUserRoleResponse\x12#\n" +
-	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user\"\xe7\x02\n" +
+	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user\"\x9b\x03\n" +
 	"\x04Role\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -2030,7 +2041,8 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\a \x01(\tR\tupdatedBy\x129\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x1a>\n" +
+	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x122\n" +
+	"\x15service_account_count\x18\t \x01(\x05R\x13serviceAccountCount\x1a>\n" +
 	"\x10PermissionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +

@@ -236,21 +236,28 @@ func (q *Queries) ListRolePlaybooks(ctx context.Context) ([]RolePlaybook, error)
 }
 
 const listRoles = `-- name: ListRoles :many
-select r.id, r.name, r.description, r.permissions, r.created_by, r.created_at, r.updated_by, r.updated_at, (select count(*) from user_roles ur where ur.role_id = r.id)::int as member_count
+select r.id, r.name, r.description, r.permissions, r.created_by, r.created_at, r.updated_by, r.updated_at,
+       (select count(*) from user_roles ur
+         where ur.role_id = r.id
+           and not exists (select 1 from service_accounts sa where sa.login = ur.login))::int as member_count,
+       (select count(*) from user_roles ur
+          join service_accounts sa on sa.login = ur.login
+         where ur.role_id = r.id)::int as service_account_count
   from roles r
  order by lower(r.name)
 `
 
 type ListRolesRow struct {
-	ID          string
-	Name        string
-	Description string
-	Permissions []byte
-	CreatedBy   string
-	CreatedAt   time.Time
-	UpdatedBy   string
-	UpdatedAt   time.Time
-	MemberCount int32
+	ID                  string
+	Name                string
+	Description         string
+	Permissions         []byte
+	CreatedBy           string
+	CreatedAt           time.Time
+	UpdatedBy           string
+	UpdatedAt           time.Time
+	MemberCount         int32
+	ServiceAccountCount int32
 }
 
 func (q *Queries) ListRoles(ctx context.Context) ([]ListRolesRow, error) {
@@ -272,6 +279,7 @@ func (q *Queries) ListRoles(ctx context.Context) ([]ListRolesRow, error) {
 			&i.UpdatedBy,
 			&i.UpdatedAt,
 			&i.MemberCount,
+			&i.ServiceAccountCount,
 		); err != nil {
 			return nil, err
 		}

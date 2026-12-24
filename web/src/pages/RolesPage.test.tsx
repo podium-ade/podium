@@ -6,6 +6,7 @@ import { IdentityKind } from "../gen/podium/v1/identity_pb";
 import { ViewerContext, type Viewer } from "../lib/identity";
 import { RoleAdmin, RoleMember, RoleOwner } from "../lib/rbac";
 import { ToastHost } from "../components/Toast";
+import { MemoryRouter } from "react-router";
 import { RolesPage } from "./RolesPage";
 
 const listRoles = vi.fn();
@@ -30,6 +31,13 @@ vi.mock("../lib/client", async () => {
       setUserCustomRoles: (...a: unknown[]) => setUserCustomRoles(...a),
       listPlaybookAccess: (...a: unknown[]) => listPlaybookAccess(...a),
       setPlaybookAccess: (...a: unknown[]) => setPlaybookAccess(...a),
+      listServiceAccounts: () =>
+        Promise.resolve({
+          accounts: [
+            { login: "service:ops-bot", name: "ops-bot", description: "Pages ops", customRoleIds: ["role_ops"], manageable: true },
+            { login: "service:ci-bot", name: "ci-bot", description: "", customRoleIds: [], manageable: true },
+          ],
+        }),
     },
     agent: { listPlaybooks: () => Promise.resolve({ playbooks: [{ name: "general" }, { name: "billing" }] }) },
   };
@@ -75,6 +83,7 @@ const roles = [
     description: "Billing",
     builtin: false,
     memberCount: 1,
+    serviceAccountCount: 1,
     permissions: { chat: "none", tasks: "edit", compute: "none", members: "none" },
   },
 ];
@@ -85,7 +94,9 @@ function mount(who: Viewer) {
     <QueryClientProvider client={qc}>
       <ToastHost>
         <ViewerContext value={who}>
-          <RolesPage />
+          <MemoryRouter>
+            <RolesPage />
+          </MemoryRouter>
         </ViewerContext>
       </ToastHost>
     </QueryClientProvider>,
@@ -128,25 +139,80 @@ describe("RolesPage", () => {
     );
   });
 
-  it("shows a custom role adding to Member, and who holds it", async () => {
+  it("shows a custom role adding to Member, and who holds it, people and service accounts apart", async () => {
     mount(owner);
-    await userEvent.click(await screen.findByRole("button", { name: /Ops/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Ops/ }));
+    expect(screen.getByRole("button", { name: /Ops.*1 person, 1 service account/ })).toBeInTheDocument();
     expect(screen.getByDisplayValue("Ops")).toBeInTheDocument();
     expect(screen.getByText("Everybody has edit through Member.")).toBeInTheDocument();
-    expect(screen.getByText("Maya")).toBeInTheDocument();
+    expect(await screen.findByText("Maya")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ops-bot" })).toHaveAttribute("href", "/org/settings/service-accounts/ops-bot");
+  });
 
-    await userEvent.click(screen.getByRole("button", { name: "Remove Maya from Ops" }));
-    await waitFor(() => expect(setUserCustomRoles).toHaveBeenCalledWith({ login: "maya@acme.com", roleIds: [] }));
+  it("changes who holds a role, people and service accounts, in one save", async () => {
+    setUserCustomRoles.mockResolvedValue({});
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: /^Ops/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Maya from Ops" }));
+    // Nothing is written until the save.
+    expect(setUserCustomRoles).not.toHaveBeenCalled();
+    expect(screen.getByText("Taken out when you save: Maya.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add people to Ops" }));
+    await userEvent.type(screen.getByPlaceholderText("Search by name or email"), "ci");
+    await userEvent.click(within(screen.getByRole("group", { name: "Service accounts" })).getByRole("button", { name: /ci-bot/ }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(setUserCustomRoles).toHaveBeenCalledWith({ login: "service:ci-bot", roleIds: ["role_ops"] }));
+    expect(setUserCustomRoles).toHaveBeenCalledWith({ login: "maya@acme.com", roleIds: [] });
+  });
+
+  it("discards what wasn't saved", async () => {
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: /^Ops/ }));
+    await userEvent.clear(screen.getByLabelText("Role name"));
+    await userEvent.type(screen.getByLabelText("Role name"), "Member");
+    expect(screen.getByText("Another role has this name.", { selector: "p#role-name-problem" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.getByDisplayValue("Ops")).toBeInTheDocument();
+    expect(screen.getByText("Everything is saved.")).toBeInTheDocument();
+  });
+
+  it("duplicates a role with its access and playbooks, and nobody in it", async () => {
+    listPlaybookAccess.mockResolvedValue({
+      access: [{ playbook: "billing", restricted: true, grants: { role_ops: "edit" } }],
+    });
+    createRole.mockResolvedValue({ role: { ...roles[3], id: "role_ops2", name: "Ops copy" } });
+    setPlaybookAccess.mockResolvedValue({ access: {} });
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: /^Ops/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Duplicate" }));
+    expect(screen.getByDisplayValue("Ops copy")).toBeInTheDocument();
+    expect(screen.getByText("Nobody holds it yet. Add people here, or on Members.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add role" }));
+    await waitFor(() =>
+      expect(createRole).toHaveBeenCalledWith({
+        name: "Ops copy",
+        description: "Billing",
+        permissions: { chat: "none", tasks: "edit", compute: "none", members: "none" },
+      }),
+    );
+    await waitFor(() =>
+      expect(setPlaybookAccess).toHaveBeenCalledWith({
+        access: { playbook: "billing", restricted: true, grants: { role_ops: "edit", role_ops2: "edit" } },
+      }),
+    );
   });
 
   it("lists the restricted playbooks a role may run, and an admin changes them there", async () => {
     setPlaybookAccess.mockResolvedValue({ access: {} });
     mount(owner);
-    await userEvent.click(await screen.findByRole("button", { name: /Ops/ }));
-    expect(await screen.findByText("billing")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /^Ops/ }));
+    expect(await screen.findByText("/billing")).toBeInTheDocument();
     expect(screen.getByText(/Open to everybody, so not listed/)).toHaveTextContent("general");
 
     await userEvent.click(within(screen.getByLabelText("Ops access to billing")).getByRole("radio", { name: "Use" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(setPlaybookAccess).toHaveBeenCalledWith({
         access: { playbook: "billing", restricted: true, grants: { role_eng: "use", role_ops: "use" } },

@@ -105,3 +105,13 @@ export const DEFAULT_MEMBER: Record<string, string> = {
 
 /** playbookAccessKey is the query key of UserService.ListPlaybookAccess. */
 export const playbookAccessKey = ["playbook-access"];
+
+/** LEVEL_COLUMN is the width of a column of LevelToggles, and of its heading, on every screen. */
+export const LEVEL_COLUMN = "w-full shrink-0 sm:w-72";
+
+/** PLAYBOOK_LEVELS are the levels a role may have on a restricted playbook. */
+export const PLAYBOOK_LEVELS = [
+  { value: "none", label: "None" },
+  { value: "use", label: "Use" },
+  { value: "edit", label: "Use and edit" },
+];
