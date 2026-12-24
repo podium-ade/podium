@@ -8,20 +8,21 @@ export const RoleAdmin = "admin";
 export const RoleMember = "member";
 
 /**
- * rbacEnforced is when KindUser is actually gated. The local token, a node, an unclaimed
- * instance and a deployment without Google sign-in all skip the map — same as the server.
+ * rbacEnforced is when this viewer is actually gated: a person (a Tailscale login or a Google
+ * session) on a claimed instance. The local token, a node and an unclaimed instance skip the
+ * map, as the server does.
  */
 export function rbacEnforced(v?: Viewer): boolean {
-  return Boolean(v?.googleAuthEnabled && v.claimed && v.kind === IdentityKind.USER);
+  return Boolean(v?.claimed && v.kind === IdentityKind.USER);
 }
 
 /**
- * rolesEnforcedHere is whether this deployment applies roles to people at all: Google sign-in
- * set up and the instance claimed. Unlike rbacEnforced it doesn't depend on who is asking, so
- * the local token sees the same answer a person would.
+ * rolesEnforcedHere is whether this deployment applies roles to people at all: once somebody
+ * has claimed it. Unlike rbacEnforced it doesn't depend on who is asking, so the local token
+ * sees the same answer a person would.
  */
 export function rolesEnforcedHere(v?: Viewer): boolean {
-  return Boolean(v?.googleAuthEnabled && v.claimed);
+  return Boolean(v?.claimed);
 }
 
 /** Highest role in the list. Empty is member: a person, not an operator. */

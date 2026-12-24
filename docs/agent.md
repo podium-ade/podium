@@ -3479,8 +3479,8 @@ env:
   the next replaces.
 - **The Linear poll interval** is how long an assignment waits before anything happens: up to 30
   seconds by default, and never less than 10.
-- **The bot is not behind RBAC.** Google Workspace sign-in can claim the instance for a domain
-  and gate the web UI; it does not change what a Slack mention or a Linear assignment can make
+- **The bot is not behind RBAC.** Claiming the instance (a Tailscale login, or Google Workspace
+  sign-in for a domain) gates the web UI and the API; it does not change what a Slack mention or a Linear assignment can make
   the bot do. See below.
 
 ---
@@ -3488,8 +3488,8 @@ env:
 ## The bot is not behind RBAC
 
 **Whoever can tag the bot, or assign it a ticket, can run code on a worker with that playbook's
-credentials.** Google Workspace sign-in, when configured, claims the web UI for a domain and
-enforces member / admin / owner on KindUser; it is not an allowlist of Slack or Linear users,
+credentials.** Claiming the instance, from a Tailscale login or a Google Workspace sign-in,
+enforces roles on KindUser in the web UI and the API; it is not an allowlist of Slack or Linear users,
 and a member can still submit a task. Keep `secrets:` minimal per playbook, and do not put a
 credential in a playbook that anybody in a public channel can reach — but do not mistake that
 for a boundary around the secret store. `CreateTask` checks only that a named secret **exists**,

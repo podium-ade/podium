@@ -28,7 +28,7 @@ Three consequences, and they are not negotiable:
 
 - **Running the daemon as a non-root user in the `docker` group buys nothing.** It is the same
   power with a longer name. The shipped systemd unit runs as root and says so.
-- **A node host is root-equivalent to whoever can submit tasks.** After a Workspace claim a
+- **A node host is root-equivalent to whoever can submit tasks.** After a claim a
   member can still CreateTask, so in practice: every member who can reach the API can run
   arbitrary code as root on every worker. That task may name only the member's own personal
   secrets. A global secret is attached only by the conductor. Admins and owners can also drain
@@ -178,15 +178,23 @@ podium-server makes and drives. That moves the boundaries:
   internet-facing and gated only by their URL's token.
 - **Egress is open**, as it is for a container task.
 
-### 4. Anyone who can reach the API — **trusted, with a domain claim when Google is on**
+### 4. Anyone who can reach the API — **gated by roles once somebody claims the instance**
 
-Without Google Workspace sign-in, there are no roles that the API consults. Under the tailnet
-transport the server records who visited in a `users` table and then lets them do everything.
+A human is KindUser: a tailnet login (Tailscale names them at the transport), or a Google
+Workspace session when `PODIUM_GOOGLE_OAUTH_CLIENT_ID` is set. An unclaimed instance only lets
+a human call WhoAmI and Claim; the web UI shows them the claim screen, and the CLI gets a 403
+that says to claim it in a browser. Whoever claims it becomes its owner, and from then on roles
+are enforced on every KindUser, whichever way they signed in. With Google sign-in, claiming
+binds the instance to that Workspace domain and later Google sign-ins from another domain are
+refused. Without it there is no domain to match: a tailnet can hold logins from several
+domains (`alice@github`, `bob@example.com`), and being on the tailnet is the boundary. A tailnet
+login that was never given a role is a member.
 
-When `PODIUM_GOOGLE_OAUTH_CLIENT_ID` is set, a human is a Google Workspace session (or a
-tailnet login). An unclaimed instance only lets those humans call WhoAmI and Claim. Claiming
-binds the instance to that Workspace domain; later Google sign-ins from another domain are
-refused. After a claim, roles are enforced on KindUser. Every Connect procedure names what it
+Until 2026-12 a tailnet-only deployment enforced no roles at all. Upgrading one changes that: the
+first person to open the web UI afterwards is asked to claim it, and everyone else is a member
+from then on until the owner gives them more. A deployment on the local transport without
+Google has no KindUser (everybody presents the shared token), so it has nobody to apply roles
+to; the Members, Roles, Service accounts and *Who can run it* screens say so. Every Connect procedure names what it
 needs (`internal/server/auth/rbac.go`): a permission — an area such as tasks, compute or
 secrets at view or edit (`internal/access`) — a built-in admin or owner, or only that the caller
 signed in, for what is their own (their secrets, model keys, MCP servers). Owner and admin hold
@@ -1284,7 +1292,7 @@ See [`SECURITY.md`](../SECURITY.md) at the repository root. Do not open a public
 
 Everything below is a real hole, not a hypothetical:
 
-- **RBAC is KindUser after a Workspace claim, not a wall around the API.** Roles are enforced
+- **RBAC is KindUser after a claim, not a wall around the API.** Roles are enforced
   on the web UI and Connect procedures. Areas gate parts of the product; a **restricted
   playbook** gates data. An admin may keep a playbook to some custom roles (0023
   `playbook_access`). Anybody else then does not run it on any surface — the assistant's menu,

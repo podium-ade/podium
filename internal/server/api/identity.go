@@ -78,10 +78,11 @@ func (s *IdentityService) WhoAmI(
 			} else {
 				out.ClaimDomain = store.EmailDomain(id.Login)
 			}
-			out.CanClaim = s.googleEnabled && out.ClaimDomain != "" && !out.Claimed
-			// Permissions are only what is enforced: with Google sign-in off, or before a
-			// claim, RestrictRBAC gates nobody and the UI must not either.
-			if s.googleEnabled && out.Claimed {
+			// A person, Tailscale login or Google session, may claim an instance nobody has.
+			out.CanClaim = out.ClaimDomain != "" && !out.Claimed
+			// Permissions are only what is enforced: before a claim RestrictRBAC gates nobody,
+			// and the UI must not either.
+			if out.Claimed {
 				if caller, err := s.store.UserAccess(ctx, id.Login); err == nil {
 					out.Permissions = caller.Permissions.Strings()
 				}
@@ -91,16 +92,14 @@ func (s *IdentityService) WhoAmI(
 	return connect.NewResponse(out), nil
 }
 
-// Claim binds an unclaimed instance to the caller's domain. The typed hosted_domain must
-// match; a second claim from anyone else is FailedPrecondition.
+// Claim makes the caller the owner of an instance nobody has claimed, and binds it to their
+// domain. The typed hosted_domain must match theirs; a second claim from anyone else is
+// FailedPrecondition. A Tailscale login claims the same way a Google session does; only with
+// Google sign-in on does the domain then limit who may sign in (RestrictUnclaimed).
 func (s *IdentityService) Claim(
 	ctx context.Context,
 	req *connect.Request[podiumv1.ClaimRequest],
 ) (*connect.Response[podiumv1.ClaimResponse], error) {
-	if !s.googleEnabled {
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("claim: Google Workspace sign-in is not configured on this control plane"))
-	}
 	id, ok := transport.From(ctx)
 	if !ok {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("claim: no identity"))

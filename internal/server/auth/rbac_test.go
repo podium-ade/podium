@@ -63,16 +63,25 @@ func (f fakeView) GetUser(_ context.Context, login string) (store.User, error) {
 	return u, nil
 }
 
-func TestRestrictRBACNoopWhenGoogleOff(t *testing.T) {
+func TestRestrictRBACNoopWithoutStore(t *testing.T) {
 	t.Parallel()
 	called := false
-	h := RestrictRBAC(nil, false, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := RestrictRBAC(nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		called = true
 	}))
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, podiumv1connect.NodeAdminServiceDrainNodeProcedure, nil)
 	h.ServeHTTP(rec, req)
 	require.True(t, called)
+}
+
+// A Tailscale login is a person like a Google session: once the instance is claimed its roles
+// apply, with no Google sign-in configured anywhere.
+func TestRestrictRBACAppliesToATailnetLogin(t *testing.T) {
+	t.Parallel()
+	view := claimedView("bob@github", store.RoleMember)
+	rec := hit(RestrictRBAC(view, okHandler()), podiumv1connect.NodeAdminServiceDrainNodeProcedure, user("bob@github"))
+	require.Equal(t, http.StatusForbidden, rec.Code)
 }
 
 func TestRestrictRBACSkipsMachines(t *testing.T) {
@@ -82,7 +91,7 @@ func TestRestrictRBACSkipsMachines(t *testing.T) {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
 			called := false
-			h := RestrictRBAC(view, true, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			h := RestrictRBAC(view, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 				called = true
 			}))
 			rec := hit(h, podiumv1connect.NodeAdminServiceDrainNodeProcedure, transport.Identity{
@@ -98,7 +107,7 @@ func TestRestrictRBACSkipsMachines(t *testing.T) {
 func TestRestrictRBACMemberCannotDrain(t *testing.T) {
 	t.Parallel()
 	view := claimedView("bob@acme.com", store.RoleMember)
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	rec := hit(h, podiumv1connect.NodeAdminServiceDrainNodeProcedure, user("bob@acme.com"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	require.Contains(t, rec.Body.String(), "edit access to compute")
@@ -107,7 +116,7 @@ func TestRestrictRBACMemberCannotDrain(t *testing.T) {
 func TestRestrictRBACAdminCanDrainButNotSetRoles(t *testing.T) {
 	t.Parallel()
 	view := claimedView("cara@acme.com", store.RoleAdmin)
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 
 	drain := hit(h, podiumv1connect.NodeAdminServiceDrainNodeProcedure, user("cara@acme.com"))
 	require.Equal(t, http.StatusOK, drain.Code)
@@ -120,7 +129,7 @@ func TestRestrictRBACAdminCanDrainButNotSetRoles(t *testing.T) {
 func TestRestrictRBACOwnerCanSetRoles(t *testing.T) {
 	t.Parallel()
 	view := claimedView("alice@acme.com", store.RoleOwner)
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	rec := hit(h, podiumv1connect.UserServiceSetUserRoleProcedure, user("alice@acme.com"))
 	require.Equal(t, http.StatusOK, rec.Code)
 }
@@ -128,23 +137,23 @@ func TestRestrictRBACOwnerCanSetRoles(t *testing.T) {
 func TestRestrictRBACMemberCannotReadConnections(t *testing.T) {
 	t.Parallel()
 	view := claimedView("bob@acme.com", store.RoleMember)
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	rec := hit(h, agentv1connect.AgentServiceGetConnectionsProcedure, user("bob@acme.com"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	require.Contains(t, rec.Body.String(), "edit access to connections")
 
 	admin := claimedView("cara@acme.com", store.RoleAdmin)
-	h = RestrictRBAC(admin, true, okHandler())
+	h = RestrictRBAC(admin, okHandler())
 	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceGetConnectionsProcedure, user("cara@acme.com")).Code)
 	owner := claimedView("alice@acme.com", store.RoleOwner)
-	h = RestrictRBAC(owner, true, okHandler())
+	h = RestrictRBAC(owner, okHandler())
 	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceSetGitHubConnectionProcedure, user("alice@acme.com")).Code)
 }
 
 func TestRestrictRBACMemberCanListAndCreateTasks(t *testing.T) {
 	t.Parallel()
 	view := claimedView("bob@acme.com", store.RoleMember)
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.TaskServiceCreateTaskProcedure, user("bob@acme.com")).Code)
 	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.TaskServiceListTasksProcedure, user("bob@acme.com")).Code)
 	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.UserServiceListUsersProcedure, user("bob@acme.com")).Code)
@@ -160,7 +169,7 @@ func TestRestrictRBACCustomRoleAddsToMember(t *testing.T) {
 	view := claimedView("ops@acme.com", store.RoleMember)
 	view.custom = map[string]access.Permissions{"ops@acme.com": {access.Compute: access.Edit, access.Chat: access.View}}
 	view.member = access.Permissions{}
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.NodeAdminServiceDrainNodeProcedure, user("ops@acme.com")).Code)
 	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceStreamChatProcedure, user("ops@acme.com")).Code)
 	require.Equal(t, http.StatusForbidden, hit(h, agentv1connect.AgentServiceSendChatMessageProcedure, user("ops@acme.com")).Code,
@@ -175,7 +184,7 @@ func TestRestrictRBACMemberRoleCanBeNarrowed(t *testing.T) {
 	t.Parallel()
 	view := claimedView("bob@acme.com", store.RoleMember)
 	view.member = access.Permissions{access.Chat: access.Edit}
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	require.Equal(t, http.StatusOK, hit(h, agentv1connect.AgentServiceSendChatMessageProcedure, user("bob@acme.com")).Code)
 	rec := hit(h, podiumv1connect.TaskServiceListTasksProcedure, user("bob@acme.com"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
@@ -189,7 +198,7 @@ func TestRestrictRBACDoesNotGuessWhenAccessCannotBeRead(t *testing.T) {
 	t.Parallel()
 	view := claimedView("bob@acme.com", store.RoleMember)
 	view.accessErr = errors.New("connection reset")
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	require.Equal(t, http.StatusServiceUnavailable, hit(h, podiumv1connect.TaskServiceListTasksProcedure, user("bob@acme.com")).Code)
 	require.Equal(t, http.StatusOK, hit(h, podiumv1connect.IdentityServiceWhoAmIProcedure, user("bob@acme.com")).Code,
 		"WhoAmI asks nothing of the caller")
@@ -198,7 +207,7 @@ func TestRestrictRBACDoesNotGuessWhenAccessCannotBeRead(t *testing.T) {
 func TestRestrictRBACUnclaimedPassesThrough(t *testing.T) {
 	t.Parallel()
 	view := fakeView{instErr: store.ErrNotFound}
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	rec := hit(h, podiumv1connect.TaskServiceCreateTaskProcedure, user("alice@acme.com"))
 	require.Equal(t, http.StatusOK, rec.Code, "RestrictUnclaimed owns the unclaimed gate")
 }
@@ -206,12 +215,12 @@ func TestRestrictRBACUnclaimedPassesThrough(t *testing.T) {
 func TestRestrictRBACUnknownPathRequiresAdmin(t *testing.T) {
 	t.Parallel()
 	view := claimedView("bob@acme.com", store.RoleMember)
-	h := RestrictRBAC(view, true, okHandler())
+	h := RestrictRBAC(view, okHandler())
 	rec := hit(h, "/podium.v1.FutureService/Boom", user("bob@acme.com"))
 	require.Equal(t, http.StatusForbidden, rec.Code)
 
 	admin := claimedView("cara@acme.com", store.RoleAdmin)
-	h = RestrictRBAC(admin, true, okHandler())
+	h = RestrictRBAC(admin, okHandler())
 	require.Equal(t, http.StatusOK, hit(h, "/podium.v1.FutureService/Boom", user("cara@acme.com")).Code)
 }
 

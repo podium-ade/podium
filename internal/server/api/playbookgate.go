@@ -13,18 +13,18 @@ import (
 // PlaybookGate keeps a restricted playbook's tasks, and what they produced, to the people its
 // roles allow. It has nothing to say about a task somebody submitted themselves (no playbook),
 // about machines and the conductor, about owners and admins, or about a deployment where roles
-// are not enforced (Google sign-in off, or not claimed yet): RestrictRBAC gates nobody there,
+// are not enforced (not claimed yet): RestrictRBAC gates nobody there,
 // and neither does this.
 //
 // A task the caller may not see is not found, rather than forbidden, so its id says nothing.
 type PlaybookGate struct {
-	store         *store.Store
-	googleEnabled bool
+	store *store.Store
 }
 
-// NewPlaybookGate returns the gate for a server with or without Google sign-in.
-func NewPlaybookGate(st *store.Store, googleEnabled bool) *PlaybookGate {
-	return &PlaybookGate{store: st, googleEnabled: googleEnabled}
+// NewPlaybookGate returns the gate. Roles, and so playbook restrictions, apply to a person
+// once the instance is claimed, as RestrictRBAC applies them.
+func NewPlaybookGate(st *store.Store) *PlaybookGate {
+	return &PlaybookGate{store: st}
 }
 
 // errHiddenTask is what a hidden task reads as.
@@ -32,7 +32,7 @@ var errHiddenTask = fmt.Errorf("task: %w", store.ErrNotFound)
 
 // enforced reports whether roles apply to this caller at all.
 func (g *PlaybookGate) enforced(ctx context.Context) (string, bool) {
-	if g == nil || g.store == nil || !g.googleEnabled {
+	if g == nil || g.store == nil {
 		return "", false
 	}
 	id, ok := transport.From(ctx)
@@ -49,7 +49,7 @@ func (g *PlaybookGate) enforced(ctx context.Context) (string, bool) {
 // Where they do not, GetPlaybookScope answers every playbook, less what an outsider rule refuses
 // somebody outside Podium.
 func (g *PlaybookGate) rolesEnforced(ctx context.Context) bool {
-	if g == nil || g.store == nil || !g.googleEnabled {
+	if g == nil || g.store == nil {
 		return false
 	}
 	_, err := g.store.GetInstance(ctx)

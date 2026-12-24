@@ -320,12 +320,11 @@ type accessView interface {
 	UserAccess(context.Context, string) (store.Access, error)
 }
 
-// RestrictRBAC forbids a KindUser from procedures their roles do not allow, once the
-// instance is claimed and Google sign-in is on. Nodes, the local token, and the conductor
-// are not humans and are not gated. A no-op when googleEnabled is false, so existing
-// tailnet-only deployments do not change.
-func RestrictRBAC(st accessView, googleEnabled bool, next http.Handler) http.Handler {
-	if st == nil || !googleEnabled {
+// RestrictRBAC forbids a person (KindUser: a Tailscale login or a Google session) from
+// procedures their roles do not allow, once the instance is claimed, whichever way they signed
+// in. Nodes, the local token, and the conductor are not people and are not gated.
+func RestrictRBAC(st accessView, next http.Handler) http.Handler {
+	if st == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

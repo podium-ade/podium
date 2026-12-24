@@ -18,7 +18,9 @@ tunnel: the stack uses this machine's routing table, so whatever already gets a 
 (a `wg0` address, a VPN hostname, a LAN IP) is how clients and workers dial. A VPN does not
 name the caller, so authentication stays the local transport's shared token unless Google
 Workspace sign-in is configured (`PODIUM_GOOGLE_OAUTH_CLIENT_ID`): then humans sign in as
-themselves and the first Workspace user claims the instance for that domain. Nodes still
+themselves and the first Workspace user claims the instance for that domain. On the tailnet
+transport Tailscale names each person, and the first one to open the web UI claims the
+instance and becomes its owner; roles apply to everybody from then on. Nodes still
 present the token. See
 [Host network: bring your own routing](#host-network-bring-your-own-routing).
 

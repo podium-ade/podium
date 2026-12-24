@@ -7,7 +7,7 @@ import { NotEnforced } from "./NotEnforced";
 const base: Viewer = {
   login: "local",
   displayName: "",
-  kind: IdentityKind.USER,
+  kind: IdentityKind.LOCAL_TOKEN,
   agentEnabled: true,
   serverVersion: "dev",
   roles: [],
@@ -26,19 +26,19 @@ const mount = (v: Viewer) =>
   );
 
 describe("NotEnforced", () => {
-  it("says roles wait for Google sign-in and a claim", () => {
+  it("says the shared token leaves roles nobody to apply to", () => {
     mount(base);
     expect(screen.getByText("Not enforced yet")).toBeInTheDocument();
-    expect(screen.getByText(/once Google sign-in is set up/)).toBeInTheDocument();
+    expect(screen.getByText(/nobody to apply to/)).toBeInTheDocument();
   });
 
-  it("says only the claim is left once Google sign-in is on", () => {
+  it("says the first claim turns roles on", () => {
     mount({ ...base, googleAuthEnabled: true });
-    expect(screen.getByText(/once an owner claims this instance/)).toBeInTheDocument();
+    expect(screen.getByText(/The first person to sign in and claim it becomes its owner/)).toBeInTheDocument();
   });
 
-  it("says nothing where roles are enforced", () => {
-    mount({ ...base, googleAuthEnabled: true, claimed: true });
+  it("says nothing once the instance is claimed, with or without Google", () => {
+    mount({ ...base, claimed: true });
     expect(screen.queryByText("Not enforced yet")).toBeNull();
   });
 });

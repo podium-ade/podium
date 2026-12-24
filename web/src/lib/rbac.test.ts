@@ -32,9 +32,10 @@ function viewer(partial: Partial<Viewer> = {}): Viewer {
 }
 
 describe("rbac", () => {
-  it("is off without a claimed Google instance and a human", () => {
+  it("is on for a person on a claimed instance, with or without Google sign-in", () => {
     expect(rbacEnforced(undefined)).toBe(false);
-    expect(rbacEnforced(viewer({ googleAuthEnabled: false }))).toBe(false);
+    // A Tailscale login on a claimed instance is gated as a Google session is.
+    expect(rbacEnforced(viewer({ googleAuthEnabled: false }))).toBe(true);
     expect(rbacEnforced(viewer({ claimed: false }))).toBe(false);
     expect(rbacEnforced(viewer({ kind: IdentityKind.LOCAL_TOKEN }))).toBe(false);
     expect(rbacEnforced(viewer())).toBe(true);
@@ -76,7 +77,8 @@ describe("rbac", () => {
     expect(can(ops, "chat", "edit")).toBe(false);
     expect(can(ops, "secrets", "view")).toBe(false);
     expect(can(viewer({ roles: [RoleAdmin], permissions: {} }), "secrets", "edit")).toBe(true);
-    expect(can(viewer({ googleAuthEnabled: false }), "secrets", "edit")).toBe(true);
+    expect(can(viewer({ googleAuthEnabled: false }), "secrets", "edit")).toBe(false);
+    expect(can(viewer({ claimed: false }), "secrets", "edit")).toBe(true);
   });
 
   it("falls back to Member's defaults for a server that sends no permissions", () => {
