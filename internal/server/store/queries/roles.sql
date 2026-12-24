@@ -51,3 +51,30 @@ delete from user_roles where login = @login;
 -- name: InsertUserRole :exec
 insert into user_roles (login, role_id, granted_by) values (@login, @role_id, @actor)
 on conflict (login, role_id) do nothing;
+
+-- name: ListRestrictedPlaybooks :many
+select playbook from playbook_access order by playbook;
+
+-- name: ListRolePlaybooks :many
+select role_id, playbook, level from role_playbooks order by playbook, role_id;
+
+-- name: RestrictPlaybook :exec
+insert into playbook_access (playbook, updated_by) values (@playbook, @actor)
+on conflict (playbook) do update set updated_by = excluded.updated_by, updated_at = now();
+
+-- name: OpenPlaybook :exec
+delete from playbook_access where playbook = @playbook;
+
+-- name: DeletePlaybookGrants :exec
+delete from role_playbooks where playbook = @playbook;
+
+-- name: InsertPlaybookGrant :exec
+insert into role_playbooks (role_id, playbook, level) values (@role_id, @playbook, @level)
+on conflict (role_id, playbook) do update set level = excluded.level;
+
+-- name: PlaybookGrantsForLogin :many
+-- What the custom roles a login holds give, playbook by playbook.
+select rp.playbook, rp.level
+  from role_playbooks rp
+  join user_roles ur on ur.role_id = rp.role_id
+ where ur.login = @login;

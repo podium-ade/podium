@@ -33,8 +33,16 @@ func (s *AgentService) ListPlaybooks(
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
 			errors.New("this conductor has no profile loaded"))
 	}
+	scope, err := s.playbookScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*agentv1.Playbook, 0, len(profile.Playbooks))
 	for _, name := range profile.PlaybookNames() {
+		// A playbook the caller's roles leave out is not theirs to see either.
+		if !scope.MayUse(name) {
+			continue
+		}
 		playbook := profile.Playbooks[name]
 		// Resolved, not the playbook's own fields: a playbook that inherits everything would
 		// otherwise show a blank where a reader expects a model name.
@@ -49,7 +57,6 @@ func (s *AgentService) ListPlaybooks(
 		})
 	}
 	answers := profile.ResolveAssistant(profiles.Override{})
-	_ = ctx
 	return connect.NewResponse(&agentv1.ListPlaybooksResponse{
 		Playbooks: out,
 		Assistant: &agentv1.Assistant{
@@ -121,6 +128,9 @@ func (s *AgentService) UpdatePlaybook(
 	if err := s.requireProfileDir(); err != nil {
 		return nil, err
 	}
+	if err := s.mayEditPlaybook(ctx, pb.Name); err != nil {
+		return nil, err
+	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
@@ -152,6 +162,9 @@ func (s *AgentService) DeletePlaybook(
 	if err := s.requireProfileDir(); err != nil {
 		return nil, err
 	}
+	if err := s.mayEditPlaybook(ctx, name); err != nil {
+		return nil, err
+	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
@@ -164,6 +177,20 @@ func (s *AgentService) DeletePlaybook(
 	s.setStaleReason(nil)
 	s.logger.InfoContext(ctx, "playbook deleted", "login", Login(ctx), "playbook", name)
 	return connect.NewResponse(&agentv1.DeletePlaybookResponse{}), nil
+}
+
+// mayEditPlaybook is nil when the caller may change name: playbooks:edit got them here, and a
+// restricted playbook also asks for a role that may edit it.
+func (s *AgentService) mayEditPlaybook(ctx context.Context, name string) error {
+	scope, err := s.playbookScope(ctx)
+	if err != nil {
+		return err
+	}
+	if !scope.MayEdit(name) {
+		return connect.NewError(connect.CodePermissionDenied,
+			fmt.Errorf("the %q playbook is kept to some roles, and none of yours may change it", name))
+	}
+	return nil
 }
 
 func (s *AgentService) requireProfileDir() error {

@@ -1266,8 +1266,18 @@ See [`SECURITY.md`](../SECURITY.md) at the repository root. Do not open a public
 Everything below is a real hole, not a hypothetical:
 
 - **RBAC is KindUser after a Workspace claim, not a wall around the API.** Roles are enforced
-  on the web UI and Connect procedures. Areas gate parts of the product, not data: a person
-  who may view tasks sees every task, whichever playbook ran it. The local token and every node still
+  on the web UI and Connect procedures. Areas gate parts of the product; a **restricted
+  playbook** gates data. An admin may keep a playbook to some custom roles (0023
+  `playbook_access`). Anybody else then does not run it on any surface — the assistant's menu,
+  a /playbook prefix, a Linear claim, a Slack channel's playbook, a routine — and does not see
+  its definition, its tasks and artifacts (podium-server files each task under the playbook
+  the conductor names), or a chat that ran it, and a chat that ran it cannot be shared with
+  them. The conductor asks podium-server per person and caches the answer for 30 seconds (up
+  to 10 minutes while the server does not answer), so a role taken away can take that long to
+  bite. What nobody in particular asked for — a pull request opened, a ticket the Linear
+  poller found, a system routine — is the organization's configuration and is not gated.
+  **Memory is not split by role**: a turn can recall what a restricted playbook's turn
+  remembered, and anybody with memory:view reads all of it. The local token and every node still
   do everything, including running code as root on every worker. Members can still CreateTask,
   and a task may name only that member's own personal secrets. A global name is refused unless
   the conductor attaches it. Slack mentions and Linear delegations and mentions are not roles.

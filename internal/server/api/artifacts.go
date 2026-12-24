@@ -27,7 +27,11 @@ const ArtifactDownloadPrefix = "/artifacts/"
 type ArtifactService struct {
 	artifacts *artifacts.Service
 	logger    *slog.Logger
+	gate      *PlaybookGate
 }
+
+// SetPlaybookGate keeps a restricted playbook's artifacts to the people its roles allow.
+func (s *ArtifactService) SetPlaybookGate(g *PlaybookGate) { s.gate = g }
 
 // NewArtifactService returns the operator-facing artifact handlers.
 func NewArtifactService(a *artifacts.Service, logger *slog.Logger) *ArtifactService {
@@ -45,6 +49,9 @@ func (s *ArtifactService) ListArtifacts(
 	taskID := req.Msg.GetTaskId()
 	if taskID == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("list artifacts: task_id is required"))
+	}
+	if err := s.gate.MayReadTaskID(ctx, taskID); err != nil {
+		return nil, storeError(err)
 	}
 	rows, err := s.artifacts.List(ctx, taskID)
 	if err != nil {
@@ -71,6 +78,9 @@ func (s *ArtifactService) GetArtifactURL(
 	if err != nil {
 		return nil, storeError(fmt.Errorf("get artifact url: %w", err))
 	}
+	if err := s.gate.MayReadTaskID(ctx, art.TaskID); err != nil {
+		return nil, storeError(err)
+	}
 	u, expires, err := s.artifacts.PresignGet(ctx, art)
 	if err != nil {
 		if errors.Is(err, artifacts.ErrDisabled) {
@@ -88,7 +98,11 @@ func (s *ArtifactService) GetArtifactURL(
 // NewArtifactDownloadHandler streams an artifact's bytes through the server. It is what
 // `podium artifact get` uses by default: the CLI is guaranteed a route to the control
 // plane and is not guaranteed one to the object store.
-func NewArtifactDownloadHandler(a *artifacts.Service, logger *slog.Logger) http.Handler {
+func NewArtifactDownloadHandler(a *artifacts.Service, logger *slog.Logger, gate ...*PlaybookGate) http.Handler {
+	var g *PlaybookGate
+	if len(gate) > 0 {
+		g = gate[0]
+	}
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -111,6 +125,11 @@ func NewArtifactDownloadHandler(a *artifacts.Service, logger *slog.Logger) http.
 			}
 			logger.ErrorContext(r.Context(), "reading an artifact row failed", "artifact_id", id, "error", err)
 			http.Error(w, "artifact lookup failed", http.StatusInternalServerError)
+			return
+		}
+		if err := g.MayReadTaskID(r.Context(), art.TaskID); err != nil {
+			// A hidden task's artifact is not found, as the task itself is.
+			http.Error(w, "no such artifact", http.StatusNotFound)
 			return
 		}
 		body, err := a.Open(r.Context(), art)

@@ -38,6 +38,7 @@ var ErrTooLarge = errors.New("artifact is larger than the relay limit")
 
 // Client bundles the Podium services the conductor uses.
 type Client struct {
+	Users     podiumv1connect.UserServiceClient
 	Tasks     podiumv1connect.TaskServiceClient
 	Artifacts podiumv1connect.ArtifactServiceClient
 	Secrets   podiumv1connect.SecretServiceClient
@@ -59,6 +60,7 @@ func New(serverURL, token string) *Client {
 		httpClient = tailnet.NewUserClient()
 	}
 	return &Client{
+		Users:     podiumv1connect.NewUserServiceClient(httpClient, serverURL),
 		Tasks:     podiumv1connect.NewTaskServiceClient(httpClient, serverURL),
 		Artifacts: podiumv1connect.NewArtifactServiceClient(httpClient, serverURL),
 		Secrets:   podiumv1connect.NewSecretServiceClient(httpClient, serverURL),
@@ -67,6 +69,16 @@ func New(serverURL, token string) *Client {
 		base:      strings.TrimSuffix(serverURL, "/"),
 		http:      httpClient,
 	}
+}
+
+// PlaybookScope is which playbooks login may run, as podium-server decides it from their
+// roles. An empty login is somebody outside Podium.
+func (c *Client) PlaybookScope(ctx context.Context, login string) (*podiumv1.PlaybookScope, error) {
+	res, err := c.Users.GetPlaybookScope(ctx, connect.NewRequest(&podiumv1.GetPlaybookScopeRequest{Login: login}))
+	if err != nil {
+		return nil, fmt.Errorf("playbook scope: %w", err)
+	}
+	return res.Msg.GetScope(), nil
 }
 
 // WhoAmI is what /readyz uses to decide the Podium API is reachable and the conductor's
@@ -80,11 +92,13 @@ func (c *Client) WhoAmI(ctx context.Context) (*podiumv1.WhoAmIResponse, error) {
 }
 
 // CreateTask queues one turn at the given queue priority — the playbook's, which is the only
-// thing that decides one. Higher is claimed first; 0 is the default.
-func (c *Client) CreateTask(ctx context.Context, s *spec.TaskSpec, priority int32) (*podiumv1.Task, error) {
+// thing that decides one. Higher is claimed first; 0 is the default. playbook files the task
+// under the playbook it runs, which is what keeps a restricted playbook's tasks to its roles.
+func (c *Client) CreateTask(ctx context.Context, s *spec.TaskSpec, priority int32, playbook string) (*podiumv1.Task, error) {
 	res, err := c.Tasks.CreateTask(ctx, connect.NewRequest(&podiumv1.CreateTaskRequest{
 		Spec:     s.ToProto(),
 		Priority: priority,
+		Playbook: playbook,
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("create task: %w", err)

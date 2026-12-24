@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/podium-ade/podium/internal/agent/conductor"
 	"github.com/podium-ade/podium/internal/agent/profiles"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
 )
@@ -147,4 +148,43 @@ func TestListLinearCatalog(t *testing.T) {
 	require.NoError(t, err, "the editor works without the list")
 	assert.True(t, res.Msg.GetLinearConnected())
 	assert.Contains(t, res.Msg.GetError(), "boom")
+}
+
+// scoper is podium-server's answer as the conductor would hand it on: analyst is restricted,
+// and only ada's roles include it.
+type scoper struct{}
+
+func (scoper) PlaybookScope(_ context.Context, login string) (conductor.PlaybookScope, error) {
+	if login == "ada" {
+		return conductor.NewPlaybookScope([]string{"analyst"}, []string{"analyst"}, nil), nil
+	}
+	return conductor.NewPlaybookScope([]string{"analyst"}, nil, nil), nil
+}
+
+func TestARestrictedPlaybookIsListedOnlyToItsRoles(t *testing.T) {
+	svc := NewAgentService(AgentServiceOptions{Profiles: profiles.NewLive(&profiles.Profile{
+		Name: "podium",
+		Playbooks: map[string]profiles.Playbook{
+			"general": {Name: "general"},
+			"analyst": {Name: "analyst"},
+		},
+	})})
+	svc.SetPlaybookScoper(scoper{})
+	names := func(ctx context.Context) []string {
+		res, err := svc.ListPlaybooks(ctx, connect.NewRequest(&agentv1.ListPlaybooksRequest{}))
+		require.NoError(t, err)
+		var out []string
+		for _, p := range res.Msg.GetPlaybooks() {
+			out = append(out, p.GetName())
+		}
+		return out
+	}
+	assert.Equal(t, []string{"general"}, names(loginCtx("bob")))
+	assert.ElementsMatch(t, []string{"general", "analyst"}, names(loginCtx("ada")))
+	assert.ElementsMatch(t, []string{"general", "analyst"}, names(context.WithValue(loginCtx("root"), infraKey{}, true)),
+		"an admin sees every playbook")
+
+	require.NoError(t, svc.mayEditPlaybook(loginCtx("bob"), "general"))
+	err := svc.mayEditPlaybook(loginCtx("ada"), "analyst")
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "using a restricted playbook is not changing it")
 }

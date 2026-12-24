@@ -880,7 +880,7 @@ func (c *Conductor) startDelegatedTask(
 		taskSpec.WorkspacePublishBase = false
 		taskSpec.WorkspaceSession = c.readWorkspace(ctx, sess, playbook.Name)
 	}
-	task, err := c.podium.CreateTask(ctx, taskSpec, int32(playbook.Priority))
+	task, err := c.podium.CreateTask(ctx, taskSpec, int32(playbook.Priority), playbook.Name)
 	if err != nil {
 		if capabilitySecret != "" {
 			c.dropGitCapability(ctx, dlg.ID, playbook)
