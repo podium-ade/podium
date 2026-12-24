@@ -369,10 +369,13 @@ function AreaTable({
       <caption className="sr-only">{group.label}</caption>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
-          <TableHead className="w-[64%] px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">
+          <TableHead className="px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">
             {group.label}
           </TableHead>
-          <TableHead className="px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">Access</TableHead>
+          {/* As wide as its toggle and no wider, so every toggle ends on the table's right edge. */}
+          <TableHead className="w-px px-4 py-2.5 text-xs font-bold tracking-[0.08em] whitespace-nowrap text-muted uppercase">
+            Access
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -392,7 +395,7 @@ function AreaTable({
                   </span>
                 ) : null}
               </TableCell>
-              <TableCell className="px-4 py-3">
+              <TableCell className="px-4 py-3 align-middle">
                 <ToggleGroup
                   type="single"
                   value={current}
@@ -406,7 +409,8 @@ function AreaTable({
                       key={l}
                       value={l}
                       disabled={disabled || (l !== "none" && !levels.includes(l))}
-                      className="h-8 px-3 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
+                      // Equal widths: None, View and Edit fall in the same place on every row.
+                      className="h-8 w-16 justify-center px-0 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
                     >
                       {levelLabel(l)}
                     </ToggleGroupItem>
