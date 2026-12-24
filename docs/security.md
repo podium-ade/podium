@@ -1281,6 +1281,18 @@ Everything below is a real hole, not a hypothetical:
   do everything, including running code as root on every worker. Members can still CreateTask,
   and a task may name only that member's own personal secrets. A global name is refused unless
   the conductor attaches it. Slack mentions and Linear delegations and mentions are not roles.
+- **A service account is an identity nobody signs in as** (0024 `service_accounts`). Its login,
+  `service:<name>`, is no address Google returns, and podium-server refuses to mint a session
+  for one, record a sign-in under one, or give one a built-in role. It is not a member: it has
+  only what its custom roles give, which is how a restricted playbook is kept from it. Its
+  connected accounts (a GitHub user, its own MCP tokens) and personal secrets are kept under its
+  login like a person's. It belongs to the organization, not to a person: only built-in admins
+  and owners may write them, and anybody else naming it is refused. An admin can therefore put
+  credentials on one that no single person holds. Its
+  GitHub user gets no identity row, so nothing that user writes on GitHub is read as a Podium
+  person asking. Deleting one deletes its roles and secrets at podium-server; the web removes
+  its connections at the conductor first, and a delete through the API alone leaves those rows
+  behind, inert, until an account of that name is made again.
 - **No egress policy for tasks.** Whether a task can reach the host's other networks is up to
   the host, untested, and probably yes.
 - **The local transport is plaintext**, secret values included.

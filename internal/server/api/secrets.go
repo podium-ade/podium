@@ -18,10 +18,11 @@ import (
 	"github.com/podium-ade/podium/pkg/spec"
 )
 
-// userLookup is what a global write checks: whether the caller's roles give secrets:edit.
-// *store.Store satisfies it.
+// userLookup is what a write checks: whether the caller's roles give secrets:edit, and for a
+// service account's secret, whether the caller may manage it. *store.Store satisfies it.
 type userLookup interface {
 	UserAccess(ctx context.Context, login string) (store.Access, error)
+	GetServiceAccount(ctx context.Context, login string) (store.ServiceAccount, error)
 }
 
 // SecretService implements podium.v1.SecretService.
@@ -147,7 +148,10 @@ func (s *SecretService) authorizeWrite(ctx context.Context, requested podiumv1.S
 				return "", "", fmt.Errorf("%w: only the owning person can set a personal secret", secrets.ErrForbidden)
 			}
 			if requestedOwner != "" && requestedOwner != id.Login {
-				return "", "", fmt.Errorf("%w: a personal secret belongs to the caller", secrets.ErrForbidden)
+				if err := s.mayManage(ctx, requestedOwner); err != nil {
+					return "", "", err
+				}
+				return store.SecretScopePersonal, requestedOwner, nil
 			}
 			return store.SecretScopePersonal, id.Login, nil
 		case transport.KindAgent:
@@ -156,12 +160,36 @@ func (s *SecretService) authorizeWrite(ctx context.Context, requested podiumv1.S
 				return "", "", fmt.Errorf("%w: only the owning person can set a personal secret", secrets.ErrForbidden)
 			}
 			return store.SecretScopePersonal, requestedOwner, nil
+		case transport.KindLocalToken:
+			// The dev token has no secrets of its own, and manages every service account's.
+			if requestedOwner != "" && s.mayManage(ctx, requestedOwner) == nil {
+				return store.SecretScopePersonal, requestedOwner, nil
+			}
+			return "", "", fmt.Errorf("%w: only the owning person can set a personal secret", secrets.ErrForbidden)
 		default:
 			return "", "", fmt.Errorf("%w: only the owning person can set a personal secret", secrets.ErrForbidden)
 		}
 	default:
 		return "", "", fmt.Errorf("%w: unknown secret scope", secrets.ErrInvalidSecret)
 	}
+}
+
+// mayManage refuses a person naming another login's personal secrets, unless that login is a
+// service account and they are an admin or owner. Any other login reads as a person's, and is
+// refused the way it always was.
+func (s *SecretService) mayManage(ctx context.Context, owner string) error {
+	refused := fmt.Errorf("%w: a personal secret belongs to the caller", secrets.ErrForbidden)
+	if s.users == nil || !store.IsServiceAccountLogin(owner) {
+		return refused
+	}
+	acct, err := s.users.GetServiceAccount(ctx, owner)
+	if err != nil {
+		return refused
+	}
+	if !mayManageServiceAccounts(ctx, s.users) {
+		return fmt.Errorf("%w: only admins and owners can manage %s's secrets", secrets.ErrForbidden, acct.Name)
+	}
+	return nil
 }
 
 // listOwner is whose personal secrets a list may include. agentMCPOnly means the caller
@@ -175,7 +203,10 @@ func (s *SecretService) listOwner(ctx context.Context, requested string) (owner 
 	switch id.Kind {
 	case transport.KindUser:
 		if requested != "" && requested != id.Login {
-			return "", false, fmt.Errorf("%w: a list shows only your own secrets", secrets.ErrForbidden)
+			if err := s.mayManage(ctx, requested); err != nil {
+				return "", false, err
+			}
+			return requested, false, nil
 		}
 		return id.Login, false, nil
 	case transport.KindAgent:
@@ -185,6 +216,9 @@ func (s *SecretService) listOwner(ctx context.Context, requested string) (owner 
 		return requested, true, nil
 	default:
 		if requested != "" {
+			if id.Kind == transport.KindLocalToken && s.mayManage(ctx, requested) == nil {
+				return requested, false, nil
+			}
 			return "", false, fmt.Errorf("%w: a list shows only your own secrets", secrets.ErrForbidden)
 		}
 		return "", false, nil

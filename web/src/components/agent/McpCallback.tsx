@@ -46,8 +46,8 @@ export function McpCallback() {
   }, [code, denied, pending, complete]);
 
   const back = (
-    <Button type="button" size="sm" onClick={() => void navigate("/agent/mcp", { replace: true })}>
-      Back to MCP servers
+    <Button type="button" size="sm" onClick={() => void navigate(pending?.returnTo ?? "/agent/mcp", { replace: true })}>
+      Back to {pending?.returnLabel ?? "MCP servers"}
     </Button>
   );
 
@@ -89,8 +89,8 @@ export function McpCallback() {
         <p className="text-xs leading-relaxed text-muted">
           An authorization code can only be used once, so this cannot be retried from here.
           Start the sign-in again.{" "}
-          <Link to="/agent/mcp" className="text-accent hover:underline">
-            Back to MCP servers
+          <Link to={pending?.returnTo ?? "/agent/mcp"} className="text-accent hover:underline">
+            Back to {pending?.returnLabel ?? "MCP servers"}
           </Link>
           .
         </p>

@@ -500,6 +500,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 	if a.podium != nil {
 		// The API answers which playbooks somebody sees as the conductor does.
 		a.svc.SetPlaybookScoper(a.conductor)
+		// Service accounts' connections are managed here by those podium-server says may.
+		a.svc.SetServiceAccounts(a.podium)
 	}
 	a.svc.SetKeyAlert(func(ctx context.Context, login, subject, body string) error {
 		var errs []error

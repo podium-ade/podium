@@ -594,7 +594,7 @@ func storeError(err error) error {
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, store.ErrInvalidArgument):
 		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, store.ErrRoleNameTaken):
+	case errors.Is(err, store.ErrRoleNameTaken), errors.Is(err, store.ErrServiceAccountNameTaken):
 		return connect.NewError(connect.CodeAlreadyExists, err)
 	default:
 		return connect.NewError(connect.CodeInternal, err)

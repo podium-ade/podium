@@ -48,6 +48,11 @@ func (s *Store) upsertUser(ctx context.Context, login, displayName, hostedDomain
 	if login == "" {
 		return User{}, fmt.Errorf("upsert user: login is required")
 	}
+	if IsServiceAccountLogin(login) {
+		// Only CreateServiceAccount makes one of these. A sign-in that somehow produced the
+		// login must not become the service account.
+		return User{}, fmt.Errorf("%w: %s is a service account's login", ErrInvalidArgument, login)
+	}
 	row, err := s.q.UpsertUser(ctx, db.UpsertUserParams{
 		Login:        login,
 		DisplayName:  ptr(displayName),
@@ -84,7 +89,8 @@ func (s *Store) TouchLastSeen(ctx context.Context, login string) error {
 	return nil
 }
 
-// ListUsers returns every recorded login, most recently seen first. The list is the Users screen.
+// ListUsers returns every recorded person, most recently seen first. The list is the Users
+// screen. Service accounts are ListServiceAccounts'.
 func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	rows, err := s.q.ListUsers(ctx)
 	if err != nil {
@@ -106,6 +112,9 @@ func (s *Store) AssignRole(ctx context.Context, login, role string) (User, error
 	}
 	if !ValidRole(role) {
 		return User{}, fmt.Errorf("assign role %q: %w", role, ErrInvalidRole)
+	}
+	if IsServiceAccountLogin(login) {
+		return User{}, fmt.Errorf("%w: a service account has no built-in role, only custom roles", ErrInvalidArgument)
 	}
 
 	var out User

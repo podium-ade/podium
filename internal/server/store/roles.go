@@ -253,6 +253,11 @@ func (s *Store) UserAccess(ctx context.Context, login string) (Access, error) {
 	if builtin == RoleOwner || builtin == RoleAdmin {
 		return Access{Builtin: builtin, Permissions: access.Full()}, nil
 	}
+	// A service account is not a member: it has what its custom roles give and nothing else.
+	service := IsServiceAccountLogin(login)
+	if service {
+		builtin = RoleService
+	}
 	rows, err := s.q.PermissionsForLogin(ctx, login)
 	if err != nil {
 		return Access{}, fmt.Errorf("permissions of %s: %w", login, err)
@@ -262,10 +267,13 @@ func (s *Store) UserAccess(ctx context.Context, login string) (Access, error) {
 	for _, row := range rows {
 		if row.ID == RoleMemberID {
 			member = true
+			if service {
+				continue
+			}
 		}
 		perms.Add(decodePermissions(row.Permissions))
 	}
-	if !member {
+	if !member && !service {
 		perms.Add(access.DefaultMember())
 	}
 	return Access{Builtin: builtin, Permissions: perms}, nil

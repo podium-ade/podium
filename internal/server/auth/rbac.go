@@ -48,6 +48,14 @@ var catalog = map[string]rule{
 	podiumv1connect.UserServiceListPlaybookAccessProcedure: signedIn(),
 	podiumv1connect.UserServiceSetPlaybookAccessProcedure:  adminOnly(),
 	podiumv1connect.UserServiceGetPlaybookScopeProcedure:   ownerOnly(),
+	// Service accounts are read with Members. Admins and owners make, change and delete them;
+	// the roles one holds are SetUserCustomRoles', an owner's. The conductor alone looks one
+	// up by login (the handler refuses everyone else).
+	podiumv1connect.UserServiceListServiceAccountsProcedure:  view(access.Members),
+	podiumv1connect.UserServiceCreateServiceAccountProcedure: adminOnly(),
+	podiumv1connect.UserServiceUpdateServiceAccountProcedure: adminOnly(),
+	podiumv1connect.UserServiceDeleteServiceAccountProcedure: adminOnly(),
+	podiumv1connect.UserServiceGetServiceAccountProcedure:    ownerOnly(),
 
 	podiumv1connect.TaskServiceCreateTaskProcedure:          edit(access.Tasks),
 	podiumv1connect.TaskServiceGetTaskProcedure:             view(access.Tasks),

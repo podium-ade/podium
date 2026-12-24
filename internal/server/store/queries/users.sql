@@ -16,7 +16,10 @@ where login = @login and last_seen_at < now() - interval '1 minute';
 select * from users where login = @login;
 
 -- name: ListUsers :many
-select * from users order by last_seen_at desc, login;
+-- People only: a service account is listed by ListServiceAccounts.
+select * from users u
+ where not exists (select 1 from service_accounts sa where sa.login = u.login)
+ order by u.last_seen_at desc, u.login;
 
 -- name: ListOwnerLoginsForUpdate :many
 select login from users where 'owner' = any (roles) for update;

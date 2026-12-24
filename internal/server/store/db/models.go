@@ -181,6 +181,16 @@ type Secret struct {
 	Owner      string
 }
 
+type ServiceAccount struct {
+	Login       string
+	Name        string
+	Description string
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedBy   string
+	UpdatedAt   time.Time
+}
+
 type Session struct {
 	ID        string
 	TokenHash []byte

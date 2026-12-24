@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -98,6 +99,36 @@ func TestAPersonalServerStoresItsTokenOnThatPersonsSecrets(t *testing.T) {
 	assert.Equal(t, "ada@acme.com", f.secrets.owners[mcp.PersonalTokenSecret("linear")])
 	assert.NotContains(t, f.secrets.set, mcp.TokenSecret("linear"))
 	assert.NotContains(t, f.secrets.set, mcp.LegacyPersonalTokenSecret("ada@acme.com", "linear"))
+}
+
+// A service account's server is its own, registered and listed by those who manage it.
+func TestAServiceAccountsServerIsItsOwn(t *testing.T) {
+	f := newMcpFixture(t)
+	f.svc.SetServiceAccounts(oneServiceAccount{})
+	maya := context.WithValue(loginCtx("maya@acme.com"), infraKey{}, true) // an admin
+	req := linearReq(nil)
+	req.Msg.Token = "lin_api_bot_0123"
+	req.Msg.ForLogin = "service:ops-bot"
+
+	got, err := f.svc.CreateMcpServer(maya, req)
+	require.NoError(t, err)
+	assert.Equal(t, "service:ops-bot", got.Msg.GetServer().GetOwner())
+	assert.Equal(t, "service:ops-bot", f.secrets.owners[mcp.PersonalTokenSecret("linear")])
+
+	its, err := f.svc.ListMcpServers(maya, connect.NewRequest(&agentv1.ListMcpServersRequest{ForLogin: "service:ops-bot"}))
+	require.NoError(t, err)
+	require.Len(t, its.Msg.GetServers(), 1)
+	assert.Equal(t, "service:ops-bot", its.Msg.GetServers()[0].GetOwner())
+	mine, err := f.svc.ListMcpServers(maya, connect.NewRequest(&agentv1.ListMcpServersRequest{}))
+	require.NoError(t, err)
+	assert.Empty(t, mine.Msg.GetServers(), "maya's own list does not have it")
+
+	_, err = f.svc.ListMcpServers(loginCtx("bob@acme.com"), connect.NewRequest(&agentv1.ListMcpServersRequest{ForLogin: "service:ops-bot"}))
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	_, err = f.svc.DeleteMcpServer(loginCtx("bob@acme.com"), connect.NewRequest(&agentv1.DeleteMcpServerRequest{Name: "linear", ForLogin: "service:ops-bot"}))
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	_, err = f.svc.DeleteMcpServer(maya, connect.NewRequest(&agentv1.DeleteMcpServerRequest{Name: "linear", ForLogin: "service:ops-bot"}))
+	require.NoError(t, err)
 }
 
 // A server that needs no credential is a supported registration, not a half-finished one.

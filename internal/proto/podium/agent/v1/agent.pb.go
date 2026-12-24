@@ -6512,7 +6512,10 @@ func (x *GitHubAccount) GetNeedsReconnect() bool {
 }
 
 type GetGitHubAccountRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// for_login is a service account whose own GitHub account this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,1,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6545,6 +6548,13 @@ func (x *GetGitHubAccountRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use GetGitHubAccountRequest.ProtoReflect.Descriptor instead.
 func (*GetGitHubAccountRequest) Descriptor() ([]byte, []int) {
 	return file_podium_agent_v1_agent_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *GetGitHubAccountRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
 }
 
 type GetGitHubAccountResponse struct {
@@ -6595,7 +6605,10 @@ type StartGitHubOAuthRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// redirect_uri is the web UI's own callback, supplied by the browser. Its path must be
 	// /agent/github/callback, and the App must list it as a callback URL.
-	RedirectUri   string `protobuf:"bytes,1,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
+	RedirectUri string `protobuf:"bytes,1,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
+	// for_login is a service account whose own GitHub account this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,2,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6633,6 +6646,13 @@ func (*StartGitHubOAuthRequest) Descriptor() ([]byte, []int) {
 func (x *StartGitHubOAuthRequest) GetRedirectUri() string {
 	if x != nil {
 		return x.RedirectUri
+	}
+	return ""
+}
+
+func (x *StartGitHubOAuthRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
 	}
 	return ""
 }
@@ -6811,7 +6831,10 @@ func (x *CompleteGitHubOAuthResponse) GetAccount() *GitHubAccount {
 }
 
 type DisconnectGitHubAccountRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// for_login is a service account whose own GitHub account this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,1,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6844,6 +6867,13 @@ func (x *DisconnectGitHubAccountRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use DisconnectGitHubAccountRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectGitHubAccountRequest) Descriptor() ([]byte, []int) {
 	return file_podium_agent_v1_agent_proto_rawDescGZIP(), []int{96}
+}
+
+func (x *DisconnectGitHubAccountRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
 }
 
 type DisconnectGitHubAccountResponse struct {
@@ -16202,7 +16232,10 @@ func (x *McpServer) GetFallback() bool {
 }
 
 type ListMcpServersRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// for_login is a service account whose own MCP servers to list, along with the global ones, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,1,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -16235,6 +16268,13 @@ func (x *ListMcpServersRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListMcpServersRequest.ProtoReflect.Descriptor instead.
 func (*ListMcpServersRequest) Descriptor() ([]byte, []int) {
 	return file_podium_agent_v1_agent_proto_rawDescGZIP(), []int{229}
+}
+
+func (x *ListMcpServersRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
 }
 
 type ListMcpServersResponse struct {
@@ -16306,7 +16346,10 @@ type CreateMcpServerRequest struct {
 	Token string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
 	// for_bot writes the global list. The name is historical. Only an admin or the dev
 	// token may set it. A signed-in person who leaves it unset registers a server of their own.
-	ForBot        bool `protobuf:"varint,3,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	ForBot bool `protobuf:"varint,3,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	// for_login is a service account whose own connection this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,4,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -16362,6 +16405,13 @@ func (x *CreateMcpServerRequest) GetForBot() bool {
 	return false
 }
 
+func (x *CreateMcpServerRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
+}
+
 type CreateMcpServerResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Server        *McpServer             `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
@@ -16412,7 +16462,10 @@ type UpdateMcpServerRequest struct {
 	// SetMcpServerToken and ClearMcpServerToken are the only things that touch it.
 	Server *McpServer `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
 	// for_bot edits the global list. A member who sets it is refused.
-	ForBot        bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	ForBot bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	// for_login is a service account whose own connection this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,3,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -16459,6 +16512,13 @@ func (x *UpdateMcpServerRequest) GetForBot() bool {
 		return x.ForBot
 	}
 	return false
+}
+
+func (x *UpdateMcpServerRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
 }
 
 type UpdateMcpServerResponse struct {
@@ -16509,7 +16569,10 @@ type DeleteMcpServerRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// for_bot deletes from the global list. A member who sets it is refused.
-	ForBot        bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	ForBot bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	// for_login is a service account whose own connection this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,3,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -16558,6 +16621,13 @@ func (x *DeleteMcpServerRequest) GetForBot() bool {
 	return false
 }
 
+func (x *DeleteMcpServerRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
+}
+
 type DeleteMcpServerResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -16601,7 +16671,10 @@ type SetMcpServerTokenRequest struct {
 	// slog.LogValuer so no log site has to remember.
 	Token string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
 	// for_bot stores the token on the global server. A member who sets it is refused.
-	ForBot        bool `protobuf:"varint,3,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	ForBot bool `protobuf:"varint,3,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	// for_login is a service account whose own connection this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,4,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -16657,6 +16730,13 @@ func (x *SetMcpServerTokenRequest) GetForBot() bool {
 	return false
 }
 
+func (x *SetMcpServerTokenRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
+}
+
 type SetMcpServerTokenResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Server        *McpServer             `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
@@ -16705,7 +16785,10 @@ type ClearMcpServerTokenRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// for_bot clears the global server's token. A member who sets it is refused.
-	ForBot        bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	ForBot bool `protobuf:"varint,2,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	// for_login is a service account whose own connection this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,3,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -16752,6 +16835,13 @@ func (x *ClearMcpServerTokenRequest) GetForBot() bool {
 		return x.ForBot
 	}
 	return false
+}
+
+func (x *ClearMcpServerTokenRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
 }
 
 type ClearMcpServerTokenResponse struct {
@@ -16815,7 +16905,10 @@ type StartMcpOAuthRequest struct {
 	// server whose tools can write.
 	Scope string `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
 	// for_bot starts sign-in for the global server. A member who sets it is refused.
-	ForBot        bool `protobuf:"varint,4,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	ForBot bool `protobuf:"varint,4,opt,name=for_bot,json=forBot,proto3" json:"for_bot,omitempty"`
+	// for_login is a service account whose own connection this is, instead of the caller's.
+	// Admins and owners may name one; anybody else is refused.
+	ForLogin      string `protobuf:"bytes,5,opt,name=for_login,json=forLogin,proto3" json:"for_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -16876,6 +16969,13 @@ func (x *StartMcpOAuthRequest) GetForBot() bool {
 		return x.ForBot
 	}
 	return false
+}
+
+func (x *StartMcpOAuthRequest) GetForLogin() string {
+	if x != nil {
+		return x.ForLogin
+	}
+	return ""
 }
 
 type StartMcpOAuthResponse struct {
@@ -19257,12 +19357,14 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\tgithub_id\x18\x04 \x01(\x03R\bgithubId\x12\x12\n" +
 	"\x04name\x18\x05 \x01(\tR\x04name\x12=\n" +
 	"\fconnected_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\x12'\n" +
-	"\x0fneeds_reconnect\x18\a \x01(\bR\x0eneedsReconnect\"\x19\n" +
-	"\x17GetGitHubAccountRequest\"T\n" +
+	"\x0fneeds_reconnect\x18\a \x01(\bR\x0eneedsReconnect\"6\n" +
+	"\x17GetGitHubAccountRequest\x12\x1b\n" +
+	"\tfor_login\x18\x01 \x01(\tR\bforLogin\"T\n" +
 	"\x18GetGitHubAccountResponse\x128\n" +
-	"\aaccount\x18\x01 \x01(\v2\x1e.podium.agent.v1.GitHubAccountR\aaccount\"<\n" +
+	"\aaccount\x18\x01 \x01(\v2\x1e.podium.agent.v1.GitHubAccountR\aaccount\"Y\n" +
 	"\x17StartGitHubOAuthRequest\x12!\n" +
-	"\fredirect_uri\x18\x01 \x01(\tR\vredirectUri\"\xa9\x01\n" +
+	"\fredirect_uri\x18\x01 \x01(\tR\vredirectUri\x12\x1b\n" +
+	"\tfor_login\x18\x02 \x01(\tR\bforLogin\"\xa9\x01\n" +
 	"\x18StartGitHubOAuthResponse\x12\x17\n" +
 	"\aflow_id\x18\x01 \x01(\tR\x06flowId\x12#\n" +
 	"\rauthorize_url\x18\x02 \x01(\tR\fauthorizeUrl\x12\x14\n" +
@@ -19274,8 +19376,9 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\"W\n" +
 	"\x1bCompleteGitHubOAuthResponse\x128\n" +
-	"\aaccount\x18\x01 \x01(\v2\x1e.podium.agent.v1.GitHubAccountR\aaccount\" \n" +
-	"\x1eDisconnectGitHubAccountRequest\"[\n" +
+	"\aaccount\x18\x01 \x01(\v2\x1e.podium.agent.v1.GitHubAccountR\aaccount\"=\n" +
+	"\x1eDisconnectGitHubAccountRequest\x12\x1b\n" +
+	"\tfor_login\x18\x01 \x01(\tR\bforLogin\"[\n" +
 	"\x1fDisconnectGitHubAccountResponse\x128\n" +
 	"\aaccount\x18\x01 \x01(\v2\x1e.podium.agent.v1.GitHubAccountR\aaccount\"]\n" +
 	"\x15SetProviderKeyRequest\x12\x1a\n" +
@@ -19970,42 +20073,49 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x0foauth_supported\x18\x13 \x01(\bR\x0eoauthSupported\x12\x16\n" +
 	"\x06config\x18\x14 \x01(\tR\x06config\x12\x14\n" +
 	"\x05owner\x18\x15 \x01(\tR\x05owner\x12\x1a\n" +
-	"\bfallback\x18\x16 \x01(\bR\bfallback\"\x17\n" +
-	"\x15ListMcpServersRequest\"x\n" +
+	"\bfallback\x18\x16 \x01(\bR\bfallback\"4\n" +
+	"\x15ListMcpServersRequest\x12\x1b\n" +
+	"\tfor_login\x18\x01 \x01(\tR\bforLogin\"x\n" +
 	"\x16ListMcpServersResponse\x124\n" +
 	"\aservers\x18\x01 \x03(\v2\x1a.podium.agent.v1.McpServerR\aservers\x12(\n" +
-	"\x10max_per_playbook\x18\x02 \x01(\x05R\x0emaxPerPlaybook\"{\n" +
+	"\x10max_per_playbook\x18\x02 \x01(\x05R\x0emaxPerPlaybook\"\x98\x01\n" +
 	"\x16CreateMcpServerRequest\x122\n" +
 	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\x12\x17\n" +
-	"\afor_bot\x18\x03 \x01(\bR\x06forBot\"M\n" +
+	"\afor_bot\x18\x03 \x01(\bR\x06forBot\x12\x1b\n" +
+	"\tfor_login\x18\x04 \x01(\tR\bforLogin\"M\n" +
 	"\x17CreateMcpServerResponse\x122\n" +
-	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"e\n" +
+	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"\x82\x01\n" +
 	"\x16UpdateMcpServerRequest\x122\n" +
 	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\x12\x17\n" +
-	"\afor_bot\x18\x02 \x01(\bR\x06forBot\"M\n" +
+	"\afor_bot\x18\x02 \x01(\bR\x06forBot\x12\x1b\n" +
+	"\tfor_login\x18\x03 \x01(\tR\bforLogin\"M\n" +
 	"\x17UpdateMcpServerResponse\x122\n" +
-	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"E\n" +
+	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"b\n" +
 	"\x16DeleteMcpServerRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x17\n" +
-	"\afor_bot\x18\x02 \x01(\bR\x06forBot\"\x19\n" +
-	"\x17DeleteMcpServerResponse\"]\n" +
+	"\afor_bot\x18\x02 \x01(\bR\x06forBot\x12\x1b\n" +
+	"\tfor_login\x18\x03 \x01(\tR\bforLogin\"\x19\n" +
+	"\x17DeleteMcpServerResponse\"z\n" +
 	"\x18SetMcpServerTokenRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\x12\x17\n" +
-	"\afor_bot\x18\x03 \x01(\bR\x06forBot\"O\n" +
+	"\afor_bot\x18\x03 \x01(\bR\x06forBot\x12\x1b\n" +
+	"\tfor_login\x18\x04 \x01(\tR\bforLogin\"O\n" +
 	"\x19SetMcpServerTokenResponse\x122\n" +
-	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"I\n" +
+	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"f\n" +
 	"\x1aClearMcpServerTokenRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x17\n" +
-	"\afor_bot\x18\x02 \x01(\bR\x06forBot\"Q\n" +
+	"\afor_bot\x18\x02 \x01(\bR\x06forBot\x12\x1b\n" +
+	"\tfor_login\x18\x03 \x01(\tR\bforLogin\"Q\n" +
 	"\x1bClearMcpServerTokenResponse\x122\n" +
-	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"|\n" +
+	"\x06server\x18\x01 \x01(\v2\x1a.podium.agent.v1.McpServerR\x06server\"\x99\x01\n" +
 	"\x14StartMcpOAuthRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fredirect_uri\x18\x02 \x01(\tR\vredirectUri\x12\x14\n" +
 	"\x05scope\x18\x03 \x01(\tR\x05scope\x12\x17\n" +
-	"\afor_bot\x18\x04 \x01(\bR\x06forBot\"\xd4\x01\n" +
+	"\afor_bot\x18\x04 \x01(\bR\x06forBot\x12\x1b\n" +
+	"\tfor_login\x18\x05 \x01(\tR\bforLogin\"\xd4\x01\n" +
 	"\x15StartMcpOAuthResponse\x12\x17\n" +
 	"\aflow_id\x18\x01 \x01(\tR\x06flowId\x12#\n" +
 	"\rauthorize_url\x18\x02 \x01(\tR\fauthorizeUrl\x12\x14\n" +

@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -177,4 +178,47 @@ func TestConnectingGitHubNeedsAPersonAndAClient(t *testing.T) {
 		RedirectUri: githubRedirect,
 	}))
 	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+}
+
+func TestAServiceAccountsGitHubAccountIsConnectedByAnAdmin(t *testing.T) {
+	f := newGitHubAccountFixture(t, false)
+	f.svc.SetServiceAccounts(oneServiceAccount{})
+	maya := context.WithValue(loginCtx("maya@acme.com"), infraKey{}, true) // an admin
+
+	res, err := f.svc.StartGitHubOAuth(maya, connect.NewRequest(&agentv1.StartGitHubOAuthRequest{
+		RedirectUri: githubRedirect, ForLogin: "service:ops-bot",
+	}))
+	require.NoError(t, err)
+	start := res.Msg
+
+	// Only whoever started it completes it, even another admin who could have.
+	admin := context.WithValue(loginCtx("rosa@acme.com"), infraKey{}, true)
+	_, err = f.svc.CompleteGitHubOAuth(admin, connect.NewRequest(&agentv1.CompleteGitHubOAuthRequest{
+		FlowId: start.GetFlowId(), State: start.GetState(), Code: "good-code",
+	}))
+	assert.Equal(t, connect.CodeDeadlineExceeded, connect.CodeOf(err))
+
+	done, err := f.svc.CompleteGitHubOAuth(maya, connect.NewRequest(&agentv1.CompleteGitHubOAuthRequest{
+		FlowId: start.GetFlowId(), State: start.GetState(), Code: "good-code",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "ada-gh", done.Msg.GetAccount().GetGithubLogin())
+	assert.Equal(t, "service:ops-bot", f.secrets.owners["github.token"], "the token is the service account's")
+
+	// Its GitHub user is not a person asking for anything: no identity says it is anybody.
+	_, err = f.svc.store.IdentityLogin(t.Context(), store.ProviderGitHub, "4242")
+	require.ErrorIs(t, err, store.ErrNotFound)
+
+	mine, err := f.svc.GetGitHubAccount(maya, connect.NewRequest(&agentv1.GetGitHubAccountRequest{}))
+	require.NoError(t, err)
+	assert.False(t, mine.Msg.GetAccount().GetConnected(), "maya's own is untouched")
+	its, err := f.svc.GetGitHubAccount(admin, connect.NewRequest(&agentv1.GetGitHubAccountRequest{ForLogin: "service:ops-bot"}))
+	require.NoError(t, err)
+	assert.True(t, its.Msg.GetAccount().GetConnected())
+
+	_, err = f.svc.DisconnectGitHubAccount(loginCtx("bob@acme.com"), connect.NewRequest(&agentv1.DisconnectGitHubAccountRequest{ForLogin: "service:ops-bot"}))
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	off, err := f.svc.DisconnectGitHubAccount(admin, connect.NewRequest(&agentv1.DisconnectGitHubAccountRequest{ForLogin: "service:ops-bot"}))
+	require.NoError(t, err)
+	assert.False(t, off.Msg.GetAccount().GetConnected())
 }
