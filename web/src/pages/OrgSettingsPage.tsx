@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Bot, Building2, Fingerprint, Plug, Repeat2, ShieldCheck, Users } from "lucide-react";
+import { Bot, Building2, Fingerprint, Plug, Repeat2, ScrollText, ShieldCheck, Users } from "lucide-react";
 import { Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,6 +25,7 @@ import { errorMessage, organization } from "../lib/client";
 import { useViewer, type Viewer } from "../lib/identity";
 import { can, canManageInfra } from "../lib/rbac";
 import { relative } from "../lib/format";
+import { AuditLogPage } from "./AuditLogPage";
 import { RolesPage } from "./RolesPage";
 import { ServiceAccountsPage } from "./ServiceAccountsPage";
 import { UsersPage } from "./UsersPage";
@@ -120,6 +121,16 @@ const SECTIONS: Section[] = [
     show: conductorAdmin,
     flush: true,
     render: () => <RoutinesAdminPanel />,
+  },
+  {
+    id: "audit",
+    icon: ScrollText,
+    title: "Audit log",
+    lead: "Who changed what, and when: roles, playbook access, service accounts, secrets, sharing and routines. Nobody can edit or remove a row.",
+    // ListAuditLog is admins' and owners' only, whatever a custom role grants.
+    show: canManageInfra,
+    flush: true,
+    render: () => <AuditLogPage />,
   },
 ];
 

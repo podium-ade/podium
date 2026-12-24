@@ -25,6 +25,7 @@ import { Textarea } from "../components/ui/textarea";
 import type { McpServer } from "../gen/podium/agent/v1/agent_pb";
 import { SecretScope, type Secret } from "../gen/podium/v1/secret_pb";
 import type { PlaybookAccess, Role, ServiceAccount } from "../gen/podium/v1/user_pb";
+import { auditLogPath } from "../lib/audit";
 import { agent, errorMessage, secrets, users } from "../lib/client";
 import { relative } from "../lib/format";
 import { githubCallbackURL, rememberGitHubPending } from "../lib/github";
@@ -388,6 +389,23 @@ function Overview({ account, readiness, roles }: { account: ServiceAccount; read
             )
           : null}
       </div>
+      {admin ? (
+        <Card
+          labelId="sa-history"
+          title="History"
+          hint="Every run as it for somebody outside Podium, and every change to it, is in the audit log."
+          action={
+            <>
+              <Button asChild variant="outline">
+                <Link to={auditLogPath({ actor: account.login })}>What it did</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to={auditLogPath({ subject: account.login })}>Changes to it</Link>
+              </Button>
+            </>
+          }
+        />
+      ) : null}
       {admin ? <DeleteCard account={account} runsFor={readiness.runsFor} /> : null}
     </div>
   );

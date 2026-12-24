@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
+	"github.com/podium-ade/podium/internal/server/store"
 	"github.com/podium-ade/podium/internal/transport"
 )
 
@@ -17,7 +19,17 @@ type auditRow struct {
 	details                map[string]any
 }
 
-type fakeAuditStore struct{ rows []auditRow }
+type fakeAuditStore struct {
+	rows  []auditRow
+	asked store.AuditQuery
+	page  []store.AuditEntry
+	more  bool
+}
+
+func (f *fakeAuditStore) ListAuditPage(_ context.Context, q store.AuditQuery) ([]store.AuditEntry, bool, error) {
+	f.asked = q
+	return f.page, f.more, nil
+}
 
 func (f *fakeAuditStore) Audit(_ context.Context, actor, action, subject string, details map[string]any) error {
 	f.rows = append(f.rows, auditRow{actor, action, subject, details})
@@ -56,4 +68,36 @@ func TestRecordAuditIsTheConductorsAlone(t *testing.T) {
 	require.Len(t, st.rows, 1)
 	assert.Equal(t, auditRow{"alice@acme.com", "chat.share", "chat_1",
 		map[string]any{"login": "bob@acme.com", "role": "editor"}}, st.rows[0])
+}
+
+// The log is read with filters a screen sets, newest first, a page at a time; the conductor,
+// which writes it, cannot read it.
+func TestListAuditLogPagesThroughFilteredEntries(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
+	st := &fakeAuditStore{
+		page: []store.AuditEntry{{ID: 9, TS: at, Actor: "rosa@acme.com", Action: "role.create", Subject: "role_ops",
+			Details: map[string]any{"name": "Ops"}}},
+		more: true,
+	}
+	svc := NewAuditService(st, nil)
+	as := func(kind transport.IdentityKind) context.Context {
+		return transport.NewContext(context.Background(), transport.Identity{Kind: kind, Login: "rosa@acme.com"})
+	}
+	res, err := svc.ListAuditLog(as(transport.KindUser), connect.NewRequest(&podiumv1.ListAuditLogRequest{
+		ActionPrefixes: []string{"role.", " ", "service_account."}, Actor: " rosa@acme.com ", BeforeId: 20, Limit: 10,
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, store.AuditQuery{Prefixes: []string{"role.", "service_account."}, Actor: "rosa@acme.com", BeforeID: 20, Limit: 10}, st.asked)
+	require.Len(t, res.Msg.GetEntries(), 1)
+	got := res.Msg.GetEntries()[0]
+	assert.Equal(t, int64(9), got.GetId())
+	assert.Equal(t, at, got.GetAt().AsTime())
+	assert.JSONEq(t, `{"name":"Ops"}`, got.GetDetailsJson())
+	assert.True(t, res.Msg.GetMore())
+
+	_, err = svc.ListAuditLog(as(transport.KindAgent), connect.NewRequest(&podiumv1.ListAuditLogRequest{}))
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	_, err = svc.ListAuditLog(as(transport.KindUser), connect.NewRequest(&podiumv1.ListAuditLogRequest{BeforeId: -1}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }

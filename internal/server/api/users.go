@@ -172,10 +172,19 @@ func (s *UserService) DeleteRole(
 	ctx context.Context,
 	req *connect.Request[podiumv1.DeleteRoleRequest],
 ) (*connect.Response[podiumv1.DeleteRoleResponse], error) {
+	// The name goes in the entry: once the role is gone, nothing else can say what it was.
+	var name string
+	if custom, err := s.store.ListCustomRoles(ctx); err == nil {
+		for _, r := range custom {
+			if r.ID == req.Msg.GetId() {
+				name = r.Name
+			}
+		}
+	}
 	if err := s.store.DeleteRole(ctx, req.Msg.GetId()); err != nil {
 		return nil, storeError(err)
 	}
-	s.audit(ctx, store.ActionRoleDelete, req.Msg.GetId(), nil)
+	s.audit(ctx, store.ActionRoleDelete, req.Msg.GetId(), map[string]any{"name": name})
 	return connect.NewResponse(&podiumv1.DeleteRoleResponse{}), nil
 }
 

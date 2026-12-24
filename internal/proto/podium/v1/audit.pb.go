@@ -9,6 +9,7 @@ package podiumv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -20,6 +21,227 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+type ListAuditLogRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// action_prefixes keeps entries whose action starts with any of them ("role.",
+	// "service_account.", "secret.set"). Empty keeps every action.
+	ActionPrefixes []string `protobuf:"bytes,1,rep,name=action_prefixes,json=actionPrefixes,proto3" json:"action_prefixes,omitempty"`
+	// actor keeps one login's entries. Empty keeps everybody's.
+	Actor string `protobuf:"bytes,2,opt,name=actor,proto3" json:"actor,omitempty"`
+	// subject keeps entries about one thing: a role id, a login, a playbook. Empty keeps all.
+	Subject string `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	// before_id pages back: only entries older than this id. Zero starts at the newest.
+	BeforeId int64 `protobuf:"varint,4,opt,name=before_id,json=beforeId,proto3" json:"before_id,omitempty"`
+	// limit is how many to return: 50 when zero, at most 200.
+	Limit         int32 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAuditLogRequest) Reset() {
+	*x = ListAuditLogRequest{}
+	mi := &file_podium_v1_audit_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAuditLogRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAuditLogRequest) ProtoMessage() {}
+
+func (x *ListAuditLogRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_audit_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAuditLogRequest.ProtoReflect.Descriptor instead.
+func (*ListAuditLogRequest) Descriptor() ([]byte, []int) {
+	return file_podium_v1_audit_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListAuditLogRequest) GetActionPrefixes() []string {
+	if x != nil {
+		return x.ActionPrefixes
+	}
+	return nil
+}
+
+func (x *ListAuditLogRequest) GetActor() string {
+	if x != nil {
+		return x.Actor
+	}
+	return ""
+}
+
+func (x *ListAuditLogRequest) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *ListAuditLogRequest) GetBeforeId() int64 {
+	if x != nil {
+		return x.BeforeId
+	}
+	return 0
+}
+
+func (x *ListAuditLogRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+// AuditEntry is one row of audit_log.
+type AuditEntry struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Id      int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	At      *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	Actor   string                 `protobuf:"bytes,3,opt,name=actor,proto3" json:"actor,omitempty"`
+	Action  string                 `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`
+	Subject string                 `protobuf:"bytes,5,opt,name=subject,proto3" json:"subject,omitempty"`
+	// details_json is the entry's details, a JSON object. It never holds a secret's value.
+	DetailsJson   string `protobuf:"bytes,6,opt,name=details_json,json=detailsJson,proto3" json:"details_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditEntry) Reset() {
+	*x = AuditEntry{}
+	mi := &file_podium_v1_audit_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditEntry) ProtoMessage() {}
+
+func (x *AuditEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_audit_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditEntry.ProtoReflect.Descriptor instead.
+func (*AuditEntry) Descriptor() ([]byte, []int) {
+	return file_podium_v1_audit_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AuditEntry) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *AuditEntry) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *AuditEntry) GetActor() string {
+	if x != nil {
+		return x.Actor
+	}
+	return ""
+}
+
+func (x *AuditEntry) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *AuditEntry) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *AuditEntry) GetDetailsJson() string {
+	if x != nil {
+		return x.DetailsJson
+	}
+	return ""
+}
+
+type ListAuditLogResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Entries []*AuditEntry          `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	// more is true when older entries match too: ask again with before_id set to the last id.
+	More          bool `protobuf:"varint,2,opt,name=more,proto3" json:"more,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAuditLogResponse) Reset() {
+	*x = ListAuditLogResponse{}
+	mi := &file_podium_v1_audit_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAuditLogResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAuditLogResponse) ProtoMessage() {}
+
+func (x *ListAuditLogResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_audit_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAuditLogResponse.ProtoReflect.Descriptor instead.
+func (*ListAuditLogResponse) Descriptor() ([]byte, []int) {
+	return file_podium_v1_audit_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListAuditLogResponse) GetEntries() []*AuditEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *ListAuditLogResponse) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
+}
 
 type RecordAuditRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -39,7 +261,7 @@ type RecordAuditRequest struct {
 
 func (x *RecordAuditRequest) Reset() {
 	*x = RecordAuditRequest{}
-	mi := &file_podium_v1_audit_proto_msgTypes[0]
+	mi := &file_podium_v1_audit_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51,7 +273,7 @@ func (x *RecordAuditRequest) String() string {
 func (*RecordAuditRequest) ProtoMessage() {}
 
 func (x *RecordAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_audit_proto_msgTypes[0]
+	mi := &file_podium_v1_audit_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -64,7 +286,7 @@ func (x *RecordAuditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordAuditRequest.ProtoReflect.Descriptor instead.
 func (*RecordAuditRequest) Descriptor() ([]byte, []int) {
-	return file_podium_v1_audit_proto_rawDescGZIP(), []int{0}
+	return file_podium_v1_audit_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RecordAuditRequest) GetActor() string {
@@ -103,7 +325,7 @@ type RecordAuditResponse struct {
 
 func (x *RecordAuditResponse) Reset() {
 	*x = RecordAuditResponse{}
-	mi := &file_podium_v1_audit_proto_msgTypes[1]
+	mi := &file_podium_v1_audit_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -115,7 +337,7 @@ func (x *RecordAuditResponse) String() string {
 func (*RecordAuditResponse) ProtoMessage() {}
 
 func (x *RecordAuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_audit_proto_msgTypes[1]
+	mi := &file_podium_v1_audit_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -128,22 +350,40 @@ func (x *RecordAuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordAuditResponse.ProtoReflect.Descriptor instead.
 func (*RecordAuditResponse) Descriptor() ([]byte, []int) {
-	return file_podium_v1_audit_proto_rawDescGZIP(), []int{1}
+	return file_podium_v1_audit_proto_rawDescGZIP(), []int{4}
 }
 
 var File_podium_v1_audit_proto protoreflect.FileDescriptor
 
 const file_podium_v1_audit_proto_rawDesc = "" +
 	"\n" +
-	"\x15podium/v1/audit.proto\x12\tpodium.v1\"\x7f\n" +
+	"\x15podium/v1/audit.proto\x12\tpodium.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa1\x01\n" +
+	"\x13ListAuditLogRequest\x12'\n" +
+	"\x0faction_prefixes\x18\x01 \x03(\tR\x0eactionPrefixes\x12\x14\n" +
+	"\x05actor\x18\x02 \x01(\tR\x05actor\x12\x18\n" +
+	"\asubject\x18\x03 \x01(\tR\asubject\x12\x1b\n" +
+	"\tbefore_id\x18\x04 \x01(\x03R\bbeforeId\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\"\xb3\x01\n" +
+	"\n" +
+	"AuditEntry\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12*\n" +
+	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x14\n" +
+	"\x05actor\x18\x03 \x01(\tR\x05actor\x12\x16\n" +
+	"\x06action\x18\x04 \x01(\tR\x06action\x12\x18\n" +
+	"\asubject\x18\x05 \x01(\tR\asubject\x12!\n" +
+	"\fdetails_json\x18\x06 \x01(\tR\vdetailsJson\"[\n" +
+	"\x14ListAuditLogResponse\x12/\n" +
+	"\aentries\x18\x01 \x03(\v2\x15.podium.v1.AuditEntryR\aentries\x12\x12\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\"\x7f\n" +
 	"\x12RecordAuditRequest\x12\x14\n" +
 	"\x05actor\x18\x01 \x01(\tR\x05actor\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12\x18\n" +
 	"\asubject\x18\x03 \x01(\tR\asubject\x12!\n" +
 	"\fdetails_json\x18\x04 \x01(\tR\vdetailsJson\"\x15\n" +
-	"\x13RecordAuditResponse2\\\n" +
+	"\x13RecordAuditResponse2\xad\x01\n" +
 	"\fAuditService\x12L\n" +
-	"\vRecordAudit\x12\x1d.podium.v1.RecordAuditRequest\x1a\x1e.podium.v1.RecordAuditResponseB\xa0\x01\n" +
+	"\vRecordAudit\x12\x1d.podium.v1.RecordAuditRequest\x1a\x1e.podium.v1.RecordAuditResponse\x12O\n" +
+	"\fListAuditLog\x12\x1e.podium.v1.ListAuditLogRequest\x1a\x1f.podium.v1.ListAuditLogResponseB\xa0\x01\n" +
 	"\rcom.podium.v1B\n" +
 	"AuditProtoP\x01Z>github.com/podium-ade/podium/internal/proto/podium/v1;podiumv1\xa2\x02\x03PXX\xaa\x02\tPodium.V1\xca\x02\tPodium\\V1\xe2\x02\x15Podium\\V1\\GPBMetadata\xea\x02\n" +
 	"Podium::V1b\x06proto3"
@@ -160,19 +400,27 @@ func file_podium_v1_audit_proto_rawDescGZIP() []byte {
 	return file_podium_v1_audit_proto_rawDescData
 }
 
-var file_podium_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_podium_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_podium_v1_audit_proto_goTypes = []any{
-	(*RecordAuditRequest)(nil),  // 0: podium.v1.RecordAuditRequest
-	(*RecordAuditResponse)(nil), // 1: podium.v1.RecordAuditResponse
+	(*ListAuditLogRequest)(nil),   // 0: podium.v1.ListAuditLogRequest
+	(*AuditEntry)(nil),            // 1: podium.v1.AuditEntry
+	(*ListAuditLogResponse)(nil),  // 2: podium.v1.ListAuditLogResponse
+	(*RecordAuditRequest)(nil),    // 3: podium.v1.RecordAuditRequest
+	(*RecordAuditResponse)(nil),   // 4: podium.v1.RecordAuditResponse
+	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
 }
 var file_podium_v1_audit_proto_depIdxs = []int32{
-	0, // 0: podium.v1.AuditService.RecordAudit:input_type -> podium.v1.RecordAuditRequest
-	1, // 1: podium.v1.AuditService.RecordAudit:output_type -> podium.v1.RecordAuditResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	5, // 0: podium.v1.AuditEntry.at:type_name -> google.protobuf.Timestamp
+	1, // 1: podium.v1.ListAuditLogResponse.entries:type_name -> podium.v1.AuditEntry
+	3, // 2: podium.v1.AuditService.RecordAudit:input_type -> podium.v1.RecordAuditRequest
+	0, // 3: podium.v1.AuditService.ListAuditLog:input_type -> podium.v1.ListAuditLogRequest
+	4, // 4: podium.v1.AuditService.RecordAudit:output_type -> podium.v1.RecordAuditResponse
+	2, // 5: podium.v1.AuditService.ListAuditLog:output_type -> podium.v1.ListAuditLogResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_podium_v1_audit_proto_init() }
@@ -186,7 +434,7 @@ func file_podium_v1_audit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_podium_v1_audit_proto_rawDesc), len(file_podium_v1_audit_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

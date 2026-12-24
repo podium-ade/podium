@@ -85,7 +85,7 @@ describe("OrgSettingsPage", () => {
   it("opens General and lists every section an admin shares with the organization", async () => {
     mount("/org/settings", admin);
     expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(sections()).toEqual(["General", "Members", "Roles", "Service accounts", "Connections", "Identity", "Routines policy"]);
+    expect(sections()).toEqual(["General", "Members", "Roles", "Service accounts", "Connections", "Identity", "Routines policy", "Audit log"]);
   });
 
   it("gives a member General, Members, Roles and Service accounts, read-only", async () => {

@@ -36,11 +36,17 @@ const (
 	// AuditServiceRecordAuditProcedure is the fully-qualified name of the AuditService's RecordAudit
 	// RPC.
 	AuditServiceRecordAuditProcedure = "/podium.v1.AuditService/RecordAudit"
+	// AuditServiceListAuditLogProcedure is the fully-qualified name of the AuditService's ListAuditLog
+	// RPC.
+	AuditServiceListAuditLogProcedure = "/podium.v1.AuditService/ListAuditLog"
 )
 
 // AuditServiceClient is a client for the podium.v1.AuditService service.
 type AuditServiceClient interface {
 	RecordAudit(context.Context, *connect.Request[v1.RecordAuditRequest]) (*connect.Response[v1.RecordAuditResponse], error)
+	// ListAuditLog reads audit_log, newest first, for built-in admins and owners: who changed
+	// roles, playbook access, service accounts and secrets, and who a turn ran as.
+	ListAuditLog(context.Context, *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error)
 }
 
 // NewAuditServiceClient constructs a client for the podium.v1.AuditService service. By default, it
@@ -60,12 +66,19 @@ func NewAuditServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(auditServiceMethods.ByName("RecordAudit")),
 			connect.WithClientOptions(opts...),
 		),
+		listAuditLog: connect.NewClient[v1.ListAuditLogRequest, v1.ListAuditLogResponse](
+			httpClient,
+			baseURL+AuditServiceListAuditLogProcedure,
+			connect.WithSchema(auditServiceMethods.ByName("ListAuditLog")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // auditServiceClient implements AuditServiceClient.
 type auditServiceClient struct {
-	recordAudit *connect.Client[v1.RecordAuditRequest, v1.RecordAuditResponse]
+	recordAudit  *connect.Client[v1.RecordAuditRequest, v1.RecordAuditResponse]
+	listAuditLog *connect.Client[v1.ListAuditLogRequest, v1.ListAuditLogResponse]
 }
 
 // RecordAudit calls podium.v1.AuditService.RecordAudit.
@@ -73,9 +86,17 @@ func (c *auditServiceClient) RecordAudit(ctx context.Context, req *connect.Reque
 	return c.recordAudit.CallUnary(ctx, req)
 }
 
+// ListAuditLog calls podium.v1.AuditService.ListAuditLog.
+func (c *auditServiceClient) ListAuditLog(ctx context.Context, req *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error) {
+	return c.listAuditLog.CallUnary(ctx, req)
+}
+
 // AuditServiceHandler is an implementation of the podium.v1.AuditService service.
 type AuditServiceHandler interface {
 	RecordAudit(context.Context, *connect.Request[v1.RecordAuditRequest]) (*connect.Response[v1.RecordAuditResponse], error)
+	// ListAuditLog reads audit_log, newest first, for built-in admins and owners: who changed
+	// roles, playbook access, service accounts and secrets, and who a turn ran as.
+	ListAuditLog(context.Context, *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error)
 }
 
 // NewAuditServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -91,10 +112,18 @@ func NewAuditServiceHandler(svc AuditServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(auditServiceMethods.ByName("RecordAudit")),
 		connect.WithHandlerOptions(opts...),
 	)
+	auditServiceListAuditLogHandler := connect.NewUnaryHandler(
+		AuditServiceListAuditLogProcedure,
+		svc.ListAuditLog,
+		connect.WithSchema(auditServiceMethods.ByName("ListAuditLog")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/podium.v1.AuditService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuditServiceRecordAuditProcedure:
 			auditServiceRecordAuditHandler.ServeHTTP(w, r)
+		case AuditServiceListAuditLogProcedure:
+			auditServiceListAuditLogHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -106,4 +135,8 @@ type UnimplementedAuditServiceHandler struct{}
 
 func (UnimplementedAuditServiceHandler) RecordAudit(context.Context, *connect.Request[v1.RecordAuditRequest]) (*connect.Response[v1.RecordAuditResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.AuditService.RecordAudit is not implemented"))
+}
+
+func (UnimplementedAuditServiceHandler) ListAuditLog(context.Context, *connect.Request[v1.ListAuditLogRequest]) (*connect.Response[v1.ListAuditLogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.AuditService.ListAuditLog is not implemented"))
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Info } from "lucide-react";
+import { History, Info } from "lucide-react";
 import { Link } from "react-router";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
@@ -10,6 +10,7 @@ import { Switch } from "../ui/switch";
 import { Tooltip } from "../ui/tooltip";
 import { LevelRow, LevelTable } from "../access/LevelTable";
 import { LevelToggle } from "../access/LevelToggle";
+import { auditLogPath } from "../../lib/audit";
 import { agent, errorMessage, users } from "../../lib/client";
 import { useViewer } from "../../lib/identity";
 import { serviceAccountPath } from "../../lib/mcp";
@@ -64,6 +65,14 @@ export function PlaybookAccessCard({
             whose accounts it uses. Admins and owners always can. Saved with the playbook.
           </CardDescription>
         </div>
+        {manage && playbook ? (
+          <Link
+            to={auditLogPath({ subject: playbook, category: "playbooks" })}
+            className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-accent hover:text-accent-hover"
+          >
+            <History className="size-4" aria-hidden /> History
+          </Link>
+        ) : null}
       </CardHeader>
       <CardContent className="space-y-6">
         {access.query.isError ? (

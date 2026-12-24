@@ -102,6 +102,8 @@ var catalog = map[string]rule{
 	// everyone but the conductor, which skips this table; the owner role only keeps a person
 	// from even reaching it.
 	podiumv1connect.AuditServiceRecordAuditProcedure: ownerOnly(),
+	// Reading audit_log: who changed roles, access, service accounts and secrets.
+	podiumv1connect.AuditServiceListAuditLogProcedure: adminOnly(),
 
 	podiumv1connect.RegistryServiceListRegistriesProcedure: view(access.Compute),
 	podiumv1connect.RegistryServiceSetRegistryProcedure:    edit(access.Compute),

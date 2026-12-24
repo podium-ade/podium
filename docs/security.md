@@ -1231,6 +1231,25 @@ control that keeps a secret out of a log. **The control is not printing it.**
 
 ---
 
+## The audit log
+
+`audit_log` is append-only from the API: nothing edits or deletes a row. podium-server writes
+the changes it makes itself — secrets, registry logins, sandbox providers, built-in and custom
+roles, who holds a custom role, a playbook's access and its rule for people outside Podium,
+service accounts, snapshots. The conductor writes its own through `AuditService.RecordAudit`,
+which takes a closed list of `chat.*`, `routine.*` and `identity.*` actions and only from the
+conductor's identity. A row's details carry names, versions and counts, never a secret value.
+
+Admins and owners read it in **Organization settings → Audit log** (`AuditService.ListAuditLog`,
+admin-only whatever a custom role grants, and refused to the conductor). It filters on action
+prefixes (at most 32), an exact actor and an exact subject, newest first, 50 rows a page and
+at most 200, paging by row id. The screens a change is made on (a service account, a role, a
+playbook's *Who can run it*) link to that thing's history. *Everything* leaves out
+`secret.resolve`, `secret.read`, `registry.resolve` and `sandbox_provider.resolve`, which are
+one row per task; they have their own filter.
+
+---
+
 ## Artifacts and the object store
 
 - **Nodes never talk to the object store.** An artifact travels node → server → S3 over
@@ -1415,8 +1434,9 @@ Everything below is a real hole, not a hypothetical:
   a turn reach the shared memory. It was reachable by IP before.
 - **`podium_memory` has no retention and no pruning.** Facts accumulate for the life of the
   install, and forgetting one archives it rather than deleting it.
-- **No audit for reads.** `audit_log` records secret set/delete/resolve/rotate. It does not
-  record who listed nodes, read a task's log, or downloaded an artifact.
+- **No audit for reads.** `audit_log` records changes (see *The audit log*) and which secrets a
+  task was handed. It does not record who listed nodes, read a task's log, or downloaded an
+  artifact. It has no retention either: rows stay for the life of the install.
 - **Single server process.** Sessions are in memory; a second replica would see every node as
   sessionless and start expiring leases. This is an availability problem, not a confidentiality
   one, but it is the reason there is no HA story.

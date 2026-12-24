@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Copy, Plus, User, Users, X } from "lucide-react";
+import { Bot, Copy, History, Plus, User, Users, X } from "lucide-react";
 import { HolderPicker, type Holder } from "../components/access/HolderPicker";
 import { LevelRow, LevelTable } from "../components/access/LevelTable";
 import { LevelToggle } from "../components/access/LevelToggle";
@@ -20,6 +20,7 @@ import {
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import type { PlaybookAccess, Role, ServiceAccount, User as Person } from "../gen/podium/v1/user_pb";
+import { auditLogPath } from "../lib/audit";
 import { agent, errorMessage, users } from "../lib/client";
 import { useViewer } from "../lib/identity";
 import { serviceAccountPath } from "../lib/mcp";
@@ -417,10 +418,21 @@ function RoleEditor({
                       : `Adds to Member for the ${affected === 1 ? "one holder" : `${affected} holders`} below.`}
               </p>
             </div>
-            {!creating && custom && owner ? (
-              <Button variant="outline" size="sm" onClick={() => onDuplicate(role)}>
-                <Copy /> Duplicate
-              </Button>
+            {!creating && custom && (owner || admin) ? (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {admin ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={auditLogPath({ subject: role.id })}>
+                      <History /> History
+                    </Link>
+                  </Button>
+                ) : null}
+                {owner ? (
+                  <Button variant="outline" size="sm" onClick={() => onDuplicate(role)}>
+                    <Copy /> Duplicate
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
           {custom ? (
