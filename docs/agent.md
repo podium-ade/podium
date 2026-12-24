@@ -3796,7 +3796,7 @@ They are never recorded as anybody (`identities`), and their turns count as nobo
 
 | Choice | What they get |
 |---|---|
-| As your identity settings say (default) | the playbook, as Podium, while it is open; nothing while it is restricted |
+| Follow Identity setting (default) | the playbook, as Podium, while it is open; nothing while it is restricted |
 | Never | nothing, even while it is open |
 | Yes, as the organization | the playbook as Podium, even while it is restricted |
 | Yes, as a service account | the playbook as that service account, even while it is restricted |

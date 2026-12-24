@@ -210,8 +210,18 @@ describe("PlaybookEditor", () => {
     expect(onSubmit.mock.calls[0][0].interactive).toBe(true);
   });
 
-  it("sends personalAccounts when the switch is on, and false by default", async () => {
-    mount();
+  it("sends personalAccounts, which the access card above Save changes, and false by default", async () => {
+    mount({
+      accessCard: (own) => (
+        <input
+          type="checkbox"
+          aria-label="Only the asker's own accounts"
+          checked={own.value}
+          disabled={own.lockedReason !== ""}
+          onChange={(e) => own.onChange(e.target.checked)}
+        />
+      ),
+    });
     await userEvent.type(screen.getByLabelText("Playbook name"), "deploy");
     await userEvent.type(screen.getByLabelText("Image"), "ghcr.io/example/deploy:v1");
     await userEvent.type(screen.getByLabelText("System prompt"), "Deploy it.");
@@ -219,7 +229,7 @@ describe("PlaybookEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
     expect(onSubmit.mock.calls[0][0].personalAccounts).toBe(false);
 
-    await userEvent.click(screen.getByLabelText("Only the person's own accounts"));
+    await userEvent.click(screen.getByLabelText("Only the asker's own accounts"));
     await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
     expect(onSubmit.mock.calls[1][0].personalAccounts).toBe(true);
   });

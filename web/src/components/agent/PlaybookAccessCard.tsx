@@ -1,155 +1,178 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Info } from "lucide-react";
 import { Link } from "react-router";
-import { useToast } from "../Toast";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { Switch } from "../ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { Tooltip } from "../ui/tooltip";
 import { errorMessage, users } from "../../lib/client";
 import { useViewer } from "../../lib/identity";
-import { playbookAccessKey } from "../../lib/permissions";
+import type { PlaybookAccessState } from "../../lib/playbookAccess";
 import { can, canManageInfra } from "../../lib/rbac";
 import { cn } from "../../lib/utils";
 
+/** OwnAccounts is the playbook's personal_accounts, which lives in its definition. */
+export type OwnAccounts = {
+  value: boolean;
+  onChange: (on: boolean) => void;
+  /** Why it can't be changed here, or "" when it can. */
+  lockedReason: string;
+};
 
 /**
- * PlaybookAccessCard is a playbook's "who can run it": everybody signed in, or only some
- * roles, each to use it or to use and change it. Owners and admins always can, and only they
- * change this. A restricted playbook's chats, tasks and artifacts are its roles' alone.
+ * PlaybookAccessCard is a playbook's "who can run it" and "as whom": everybody signed in or
+ * only some roles, whether it uses only the asker's own accounts, and what it does for people
+ * outside Podium. It holds no save of its own: the playbook editor's Save playbook saves it
+ * with the rest (usePlaybookAccess). Admins and owners change who may run it; whoever may
+ * edit the playbook changes whose accounts it uses.
  */
-export function PlaybookAccessCard({ playbook }: { playbook: string }) {
+export function PlaybookAccessCard({
+  playbook,
+  access,
+  own,
+}: {
+  /** The playbook's name; empty while it is being created. */
+  playbook: string;
+  access: PlaybookAccessState;
+  own: OwnAccounts;
+}) {
   const viewer = useViewer();
   const manage = canManageInfra(viewer);
-  const accessQuery = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}) });
   const rolesQuery = useQuery({
     queryKey: ["roles"],
     queryFn: () => users.listRoles({}),
     enabled: can(viewer, "members", "view"),
   });
-
-  const saved = accessQuery.data?.access.find((a) => a.playbook === playbook);
-  const custom = (rolesQuery.data?.roles ?? []).filter((r) => !r.builtin);
+  const roles = (rolesQuery.data?.roles ?? []).filter((r) => !r.builtin);
+  const id = playbook || "new";
 
   return (
-    <Card aria-labelledby="playbook-access-title">
+    <Card aria-labelledby={`playbook-access-${id}`}>
       <CardHeader>
         <div>
-          <CardTitle id="playbook-access-title">Who can run it</CardTitle>
+          <CardTitle id={`playbook-access-${id}`}>Who can run it</CardTitle>
           <CardDescription>
-            Who may run this playbook from chat, a routine or the assistant, and see its chats, tasks and artifacts.
-            Admins and owners always can.
+            Who may run this playbook from chat, a routine or the assistant, see its chats, tasks and artifacts, and
+            whose accounts it uses. Admins and owners always can. Saved with the playbook.
           </CardDescription>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        {accessQuery.isError ? (
+      <CardContent className="space-y-6">
+        {access.query.isError ? (
           <Alert variant="destructive" title="Could not read who can run it">
-            {errorMessage(accessQuery.error)}
+            {errorMessage(access.query.error)}
           </Alert>
-        ) : accessQuery.isPending ? (
+        ) : access.query.isPending ? (
           <p className="text-sm text-muted">Loading…</p>
         ) : (
-          <AccessForm
-            // The roles' part of the rule alone: saving the outsiders' part must not reset unsaved edits here.
-            key={JSON.stringify([saved?.restricted ?? false, sorted(saved?.grants ?? {})])}
-            playbook={playbook}
-            restricted={saved?.restricted ?? false}
-            grants={saved?.grants ?? {}}
-            roles={custom.map((r) => ({ id: r.id, name: r.name, count: r.memberCount }))}
-            manage={manage}
-            rolesReadable={rolesQuery.isSuccess}
-          />
+          <>
+            <WhoForm id={id} access={access} manage={manage} rolesReadable={rolesQuery.isSuccess} roles={roles} />
+            <OwnAccountsRow id={id} own={own} />
+            <OutsidersForm id={id} access={access} manage={manage} />
+          </>
         )}
-        {accessQuery.isSuccess ? (
-          <OutsidersForm
-            key={`${saved?.outsiders ?? ""}|${saved?.runAs ?? ""}`}
-            playbook={playbook}
-            outsiders={saved?.outsiders ?? ""}
-            runAs={saved?.runAs ?? ""}
-            manage={manage}
-          />
-        ) : null}
       </CardContent>
     </Card>
   );
 }
 
-type RoleRow = { id: string; name: string; count: number };
+function Part({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="space-y-3 border-t border-hairline pt-5 first:border-t-0 first:pt-0">
+      <div>
+        <h3 className="text-sm font-bold text-fg">{title}</h3>
+        {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
 
-function AccessForm({
-  playbook,
-  restricted: savedRestricted,
-  grants: savedGrants,
-  roles,
+function Choice({
+  name,
+  checked,
+  onSelect,
+  title,
+  hint,
+  disabled,
+}: {
+  name: string;
+  checked: boolean;
+  onSelect: () => void;
+  title: string;
+  hint: string;
+  disabled: boolean;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer items-start gap-3 rounded-md border bg-panel px-4 py-3 text-sm",
+        checked ? "border-accent" : "border-border",
+        disabled && "cursor-default",
+      )}
+    >
+      <input
+        type="radio"
+        name={name}
+        className="mt-0.5 size-4 accent-accent"
+        checked={checked}
+        disabled={disabled}
+        onChange={onSelect}
+      />
+      <span>
+        <strong className="block text-fg">{title}</strong>
+        <span className="block text-xs text-muted">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
+function WhoForm({
+  id,
+  access,
   manage,
   rolesReadable,
+  roles,
 }: {
-  playbook: string;
-  restricted: boolean;
-  grants: Record<string, string>;
-  roles: RoleRow[];
+  id: string;
+  access: PlaybookAccessState;
   manage: boolean;
   rolesReadable: boolean;
+  roles: { id: string; name: string; memberCount: number }[];
 }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [restricted, setRestricted] = useState(savedRestricted);
-  const [grants, setGrants] = useState<Record<string, string>>(savedGrants);
-  const dirty =
-    restricted !== savedRestricted || JSON.stringify(sorted(grants)) !== JSON.stringify(sorted(savedGrants));
-  const granted = Object.entries(grants).filter(([, l]) => l === "use" || l === "edit");
-
-  const save = useMutation({
-    mutationFn: () => users.setPlaybookAccess({ access: { playbook, restricted, grants: sorted(grants) } }),
-    onSuccess: async () => {
-      toast(restricted ? `/${playbook} is kept to ${granted.length} ${granted.length === 1 ? "role" : "roles"}.` : `/${playbook} is open to everybody.`, "ok");
-      await qc.invalidateQueries({ queryKey: playbookAccessKey });
-      await qc.invalidateQueries({ queryKey: ["agent", "profile"] });
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
-  const options = [
-    { value: false, title: "Everyone signed in", hint: "Any member can run it. New playbooks start here." },
-    { value: true, title: "Only these roles", hint: "Everyone else doesn't see it, its chats or its tasks." },
-  ];
-
+  const { restricted, grants } = access.draft;
+  const granted = Object.values(grants).filter((l) => l === "use" || l === "edit").length;
   return (
-    <div className="space-y-4">
+    <Part title="People in Podium">
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={!manage}>
-        <legend className="sr-only">Who can run /{playbook}</legend>
-        {options.map((o) => (
-          <label
-            key={String(o.value)}
-            className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-md border bg-panel px-4 py-3.5 text-sm",
-              restricted === o.value ? "border-accent" : "border-border",
-              !manage && "cursor-default",
-            )}
-          >
-            <input
-              type="radio"
-              name={`who-${playbook}`}
-              className="mt-0.5 size-4 accent-accent"
-              checked={restricted === o.value}
-              onChange={() => setRestricted(o.value)}
-            />
-            <span>
-              <strong className="block text-fg">{o.title}</strong>
-              <span className="block text-xs text-muted">{o.hint}</span>
-            </span>
-          </label>
-        ))}
+        <legend className="sr-only">Who can run it</legend>
+        <Choice
+          name={`who-${id}`}
+          checked={!restricted}
+          onSelect={() => access.update({ restricted: false })}
+          title="Everyone signed in"
+          hint="Any member can run it. New playbooks start here."
+          disabled={!manage}
+        />
+        <Choice
+          name={`who-${id}`}
+          checked={restricted}
+          onSelect={() => access.update({ restricted: true })}
+          title="Only these roles"
+          hint="Everyone else doesn't see it, its chats or its tasks."
+          disabled={!manage}
+        />
       </fieldset>
 
       {restricted ? (
         !rolesReadable ? (
           <p className="text-sm text-muted">
-            Kept to {granted.length} {granted.length === 1 ? "role" : "roles"}.
+            Kept to {granted} {granted === 1 ? "role" : "roles"}.
           </p>
         ) : roles.length === 0 ? (
           <Alert variant="warn" title="There are no custom roles yet">
@@ -161,11 +184,13 @@ function AccessForm({
           </Alert>
         ) : (
           <Table containerClassName="rounded-md border border-border" className="min-w-[520px]">
-            <caption className="sr-only">Roles that can run /{playbook}</caption>
+            <caption className="sr-only">Roles that can run it</caption>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-[45%] px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">Role</TableHead>
-                <TableHead className="px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">Access</TableHead>
+                <TableHead className="px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">Role</TableHead>
+                <TableHead className="w-px px-4 py-2.5 text-xs font-bold tracking-[0.08em] whitespace-nowrap text-muted uppercase">
+                  Access
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -174,7 +199,7 @@ function AccessForm({
                   <TableCell className="px-4 py-3">
                     <span className="block text-sm font-semibold text-fg">{r.name}</span>
                     <span className="block text-xs text-muted">
-                      {r.count} {r.count === 1 ? "person" : "people"}
+                      {r.memberCount} {r.memberCount === 1 ? "person" : "people"}
                     </span>
                   </TableCell>
                   <TableCell className="px-4 py-3">
@@ -182,8 +207,8 @@ function AccessForm({
                       type="single"
                       value={grants[r.id] ?? "none"}
                       disabled={!manage}
-                      aria-label={`${r.name} access to /${playbook}`}
-                      onValueChange={(v) => v && setGrants({ ...grants, [r.id]: v })}
+                      aria-label={`${r.name} access`}
+                      onValueChange={(v) => v && access.update({ grants: { ...grants, [r.id]: v } })}
                       className="rounded-md"
                     >
                       {[
@@ -194,7 +219,7 @@ function AccessForm({
                         <ToggleGroupItem
                           key={v}
                           value={v}
-                          className="h-8 px-3 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
+                          className="h-8 w-28 justify-center px-0 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
                         >
                           {label}
                         </ToggleGroupItem>
@@ -208,34 +233,70 @@ function AccessForm({
         )
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-soft">
-          {restricted ? (
-            <Badge variant="warn">
-              Restricted to {granted.length} {granted.length === 1 ? "role" : "roles"}
-            </Badge>
-          ) : (
-            <Badge variant="idle">Open to everybody</Badge>
-          )}
-          {!manage ? <span className="ml-2 text-muted">Admins and owners change this.</span> : null}
-        </span>
-        {manage ? (
-          <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
-            Save access
-          </Button>
-        ) : null}
+      <div className="flex flex-wrap items-center gap-2 text-sm text-soft">
+        {restricted ? (
+          <Badge variant="warn">
+            Restricted to {granted} {granted === 1 ? "role" : "roles"}
+          </Badge>
+        ) : (
+          <Badge variant="idle">Open to everybody</Badge>
+        )}
+        {!manage ? <span className="text-muted">Admins and owners change who can run it.</span> : null}
       </div>
-    </div>
+    </Part>
+  );
+}
+
+const OWN_ACCOUNTS_DETAIL =
+  "Linear and GitHub pushes run as the person who asked, never as the Linear app or the GitHub App standing in " +
+  "for them, whatever Settings → Identity allows. Somebody who hasn't connected an account is told to connect it. " +
+  "A system routine, an automatic review and somebody outside Podium are refused. The model key is not affected.";
+
+/** OwnAccountsRow is the playbook's personal_accounts: one line, and the rest behind an info icon. */
+function OwnAccountsRow({ id, own }: { id: string; own: OwnAccounts }) {
+  const switchId = `own-accounts-${id}`;
+  return (
+    <Part title="Whose accounts it uses">
+      <div className="flex items-start gap-3 rounded-md border border-border bg-panel px-4 py-3">
+        <Switch
+          id={switchId}
+          aria-label="Only the asker's own accounts"
+          checked={own.value}
+          onCheckedChange={own.onChange}
+          disabled={own.lockedReason !== ""}
+          className="mt-0.5"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <label htmlFor={switchId} className="text-sm font-semibold text-fg">
+              Only the asker&rsquo;s own accounts
+            </label>
+            <Tooltip label={<span className="block max-w-xs">{OWN_ACCOUNTS_DETAIL}</span>}>
+              <button
+                type="button"
+                aria-label="What only the asker's own accounts does"
+                className="inline-flex size-5 items-center justify-center rounded-sm text-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <Info aria-hidden className="size-3.5" />
+              </button>
+            </Tooltip>
+          </div>
+          <p className="text-xs text-muted">
+            {own.lockedReason || "Uses the asking person's own GitHub and Linear, never the apps."}
+          </p>
+        </div>
+      </div>
+    </Part>
   );
 }
 
 const OUTSIDER_CHOICES = [
   {
     value: "",
-    title: "As your identity settings say",
+    title: "Follow Identity setting",
     hint: "While it's open, it runs for them as the organization. While it's restricted, it doesn't run for them.",
   },
-  { value: "refuse", title: "Never", hint: "Even where your identity settings answer people outside Podium." },
+  { value: "refuse", title: "Never", hint: "Even where Identity answers people outside Podium." },
   {
     value: "podium",
     title: "Yes, as the organization",
@@ -253,83 +314,48 @@ const OUTSIDER_CHOICES = [
  * speaker who isn't a member, whom Settings → Identity answers. It never runs as a person: as
  * the organization, or as a service account an admin chose.
  */
-function OutsidersForm({
-  playbook,
-  outsiders: savedOutsiders,
-  runAs: savedRunAs,
-  manage,
-}: {
-  playbook: string;
-  outsiders: string;
-  runAs: string;
-  manage: boolean;
-}) {
-  const qc = useQueryClient();
-  const toast = useToast();
+function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAccessState; manage: boolean }) {
   const viewer = useViewer();
-  const [outsiders, setOutsiders] = useState(savedOutsiders);
-  const [runAs, setRunAs] = useState(savedRunAs);
+  const { outsiders, runAs } = access.draft;
   const accounts = useQuery({
     queryKey: ["service-accounts"],
     queryFn: () => users.listServiceAccounts({}),
     enabled: can(viewer, "members", "view"),
   });
   const list = accounts.data?.accounts ?? [];
-  const effectiveRunAs = outsiders === "service" ? runAs : "";
-  const dirty = outsiders !== savedOutsiders || effectiveRunAs !== savedRunAs;
-  const ready = outsiders !== "service" || runAs !== "";
   const nameOf = (login: string) => list.find((a) => a.login === login)?.name ?? login.replace(/^service:/, "");
 
-  const save = useMutation({
-    mutationFn: () => users.setPlaybookOutsiders({ playbook, outsiders, runAs: effectiveRunAs }),
-    onSuccess: async () => {
-      toast(`Saved what /${playbook} does for people outside Podium.`, "ok");
-      await qc.invalidateQueries({ queryKey: playbookAccessKey });
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
   return (
-    <div className="space-y-3 border-t border-hairline pt-4">
-      <div>
-        <h3 className="text-sm font-bold text-fg">People outside Podium</h3>
-        <p className="text-xs text-muted">
-          Someone on Slack or Linear who isn't a member, where{" "}
+    <Part
+      title="People outside Podium"
+      hint={
+        <>
+          Someone on Slack or Linear who isn&rsquo;t a member, where{" "}
           <Link to="/org/settings/identity" className="underline underline-offset-2">
             Identity
           </Link>{" "}
           answers them. It never runs as a person.
-        </p>
-      </div>
-      <fieldset className="grid gap-2" disabled={!manage}>
-        <legend className="sr-only">What /{playbook} does for people outside Podium</legend>
+        </>
+      }
+    >
+      <fieldset className="grid gap-2 sm:grid-cols-2" disabled={!manage}>
+        <legend className="sr-only">What it does for people outside Podium</legend>
         {OUTSIDER_CHOICES.map((o) => (
-          <label
+          <Choice
             key={o.value}
-            className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-md border bg-panel px-4 py-3 text-sm",
-              outsiders === o.value ? "border-accent" : "border-border",
-              !manage && "cursor-default",
-            )}
-          >
-            <input
-              type="radio"
-              name={`outsiders-${playbook}`}
-              className="mt-0.5 size-4 accent-accent"
-              checked={outsiders === o.value}
-              onChange={() => setOutsiders(o.value)}
-            />
-            <span>
-              <strong className="block text-fg">{o.title}</strong>
-              <span className="block text-xs text-muted">{o.hint}</span>
-            </span>
-          </label>
+            name={`outsiders-${id}`}
+            checked={outsiders === o.value}
+            onSelect={() => access.update({ outsiders: o.value })}
+            title={o.title}
+            hint={o.hint}
+            disabled={!manage}
+          />
         ))}
       </fieldset>
-      {outsiders === "service" && savedOutsiders === "service" && savedRunAs === "" ? (
+      {outsiders === "service" && access.saved.outsiders === "service" && access.saved.runAs === "" && runAs === "" ? (
         <Alert variant="warn" title="The service account it ran as was deleted">
-          It doesn't run for people outside Podium until {manage ? "you pick" : "an admin picks"} another account or
-          another choice.
+          It doesn&rsquo;t run for people outside Podium until {manage ? "you pick" : "an admin picks"} another account
+          or another choice.
         </Alert>
       ) : null}
       {outsiders === "service" ? (
@@ -344,11 +370,11 @@ function OutsidersForm({
             </Alert>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <label htmlFor={`run-as-${playbook}`} className="text-sm font-semibold text-fg">
+              <label htmlFor={`run-as-${id}`} className="text-sm font-semibold text-fg">
                 Runs as
               </label>
-              <Select value={runAs} onValueChange={setRunAs}>
-                <SelectTrigger id={`run-as-${playbook}`} className="max-w-sm" aria-label="Service account it runs as">
+              <Select value={runAs} onValueChange={(v) => access.update({ runAs: v })}>
+                <SelectTrigger id={`run-as-${id}`} className="max-w-sm" aria-label="Service account it runs as">
                   <SelectValue placeholder="Pick a service account" />
                 </SelectTrigger>
                 <SelectContent>
@@ -361,26 +387,10 @@ function OutsidersForm({
               </Select>
             </div>
           )
-        ) : savedRunAs ? (
-          <p className="text-sm text-soft">Runs as {nameOf(savedRunAs)}.</p>
+        ) : runAs ? (
+          <p className="text-sm text-soft">Runs as {nameOf(runAs)}.</p>
         ) : null
       ) : null}
-      {manage ? (
-        <div className="flex justify-end">
-          <Button variant="outline" onClick={() => save.mutate()} disabled={!dirty || !ready || save.isPending}>
-            Save for people outside Podium
-          </Button>
-        </div>
-      ) : null}
-    </div>
+    </Part>
   );
-}
-
-/** sorted drops "none" and orders the keys, so two equal sets compare equal. */
-function sorted(grants: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const k of Object.keys(grants).sort()) {
-    if (grants[k] === "use" || grants[k] === "edit") out[k] = grants[k];
-  }
-  return out;
 }

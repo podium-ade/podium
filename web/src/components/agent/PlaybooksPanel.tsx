@@ -21,6 +21,7 @@ import { Input } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { ConductorDown } from "./ConductorDown";
 import { PlaybookAccessCard } from "./PlaybookAccessCard";
+import { usePlaybookAccess } from "../../lib/playbookAccess";
 import { PlaybookEditor, type PlaybookEditorProps } from "./PlaybookEditor";
 import { RowActions } from "./RowActions";
 import { ReloadProfileDirButton } from "./ReloadProfileDirButton";
@@ -258,12 +259,26 @@ export function PlaybookPage() {
   const profile = useProfile();
   const editorProps = useEditorContext();
   const [saveError, setSaveError] = useState("");
+  // Who can run it is saved by Save playbook, after the definition: a new playbook needs its
+  // name before its rule can be written.
+  const access = usePlaybookAccess(creating ? undefined : name);
 
   const reload = () => qc.invalidateQueries({ queryKey: ["agent", "profile"] });
   const back = () => void navigate(LIST);
+  const saveAccess = async (pbName: string) => {
+    try {
+      await access.save(pbName);
+    } catch (err) {
+      throw new Error(`/${pbName} was saved, but who can run it was not: ${errorMessage(err)}`, { cause: err });
+    }
+  };
 
   const createPb = useMutation({
-    mutationFn: (draft: PlaybookDraft) => agent.createPlaybook({ playbook: draftToProto(draft) }),
+    mutationFn: async (draft: PlaybookDraft) => {
+      const res = await agent.createPlaybook({ playbook: draftToProto(draft) });
+      await saveAccess(draft.name);
+      return res;
+    },
     onSuccess: async (res) => {
       toast(`/${res.playbook?.name} written.`, "ok");
       setSaveError("");
@@ -273,7 +288,11 @@ export function PlaybookPage() {
     onError: (err) => setSaveError(errorMessage(err)),
   });
   const updatePb = useMutation({
-    mutationFn: (draft: PlaybookDraft) => agent.updatePlaybook({ playbook: draftToProto(draft) }),
+    mutationFn: async (draft: PlaybookDraft) => {
+      const res = await agent.updatePlaybook({ playbook: draftToProto(draft) });
+      await saveAccess(draft.name);
+      return res;
+    },
     onSuccess: async (res) => {
       toast(`/${res.playbook?.name} saved.`, "ok");
       setSaveError("");
@@ -360,19 +379,19 @@ export function PlaybookPage() {
         deleting={deletePb.isPending}
         onSubmit={(draft) => {
           setSaveError("");
+          if (access.problem) {
+            setSaveError(access.problem);
+            return;
+          }
           if (creating) createPb.mutate(draft);
           else updatePb.mutate(draft);
         }}
         onDelete={playbook ? () => deletePb.mutate(playbook.name) : undefined}
         onCancel={back}
         error={saveError}
+        accessCard={(own) => <PlaybookAccessCard playbook={playbook?.name ?? ""} access={access} own={own} />}
         {...editorProps}
       />
-      {!creating && playbook ? (
-        <div className="mt-6">
-          <PlaybookAccessCard playbook={playbook.name} />
-        </div>
-      ) : null}
     </PageFrame>
   );
 }
