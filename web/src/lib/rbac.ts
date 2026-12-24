@@ -15,6 +15,15 @@ export function rbacEnforced(v?: Viewer): boolean {
   return Boolean(v?.googleAuthEnabled && v.claimed && v.kind === IdentityKind.USER);
 }
 
+/**
+ * rolesEnforcedHere is whether this deployment applies roles to people at all: Google sign-in
+ * set up and the instance claimed. Unlike rbacEnforced it doesn't depend on who is asking, so
+ * the local token sees the same answer a person would.
+ */
+export function rolesEnforcedHere(v?: Viewer): boolean {
+  return Boolean(v?.googleAuthEnabled && v.claimed);
+}
+
 /** Highest role in the list. Empty is member: a person, not an operator. */
 export function canonicalRole(roles: string[] | undefined): string {
   if (roles?.includes(RoleOwner)) return RoleOwner;

@@ -12,6 +12,7 @@ import {
   ScopeBar,
   SectionTabs,
 } from "../components/agent/AssistantPanel";
+import { NotEnforced } from "../components/access/NotEnforced";
 import { ConnectionsPanel } from "../components/agent/ConnectionsPanel";
 import { IdentityPolicyPanel } from "../components/agent/IdentityPolicyPanel";
 import { RoutinesAdminPanel } from "../components/agent/RoutinesAdminPanel";
@@ -45,6 +46,8 @@ type Section = {
    * draws its own rows and save bar, the way an assistant's sections do.
    */
   flush?: boolean;
+  /** Its settings are roles or access, which the server applies only once it enforces roles. */
+  access?: boolean;
   render: () => ReactNode;
 };
 
@@ -75,6 +78,7 @@ const SECTIONS: Section[] = [
     lead: "The people who can sign in, and the roles each of them holds.",
     show: (v) => can(v, "members", "view"),
     flush: true,
+    access: true,
     render: () => <UsersPage />,
   },
   {
@@ -84,6 +88,7 @@ const SECTIONS: Section[] = [
     lead: "A role is what a group of people may see and change. A person can hold several roles, and what they may do adds up across them.",
     show: (v) => can(v, "members", "view"),
     flush: true,
+    access: true,
     render: () => <RolesPage />,
   },
   {
@@ -93,6 +98,7 @@ const SECTIONS: Section[] = [
     lead: "Identities that aren't people. A playbook runs as one when someone outside Podium asks for it. Each holds roles, connected accounts and secrets of its own, and can't sign in.",
     show: (v) => can(v, "members", "view"),
     flush: true,
+    access: true,
     render: () => <ServiceAccountsPage />,
   },
   {
@@ -167,6 +173,7 @@ export function OrgSettingsPage() {
           href={(sid) => `/org/settings/${sid}`}
         />
         {nested ? null : <ScopeBar>{section.lead}</ScopeBar>}
+        {section.access ? <NotEnforced className="px-4 pt-4 sm:px-6" /> : null}
         <div className={section.flush ? undefined : "px-6 py-6"}>{section.render()}</div>
       </AssistantPanel>
     </PageFrame>

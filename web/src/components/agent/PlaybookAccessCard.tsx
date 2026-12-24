@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Switch } from "../ui/switch";
 import { Tooltip } from "../ui/tooltip";
 import { LevelRow, LevelTable } from "../access/LevelTable";
+import { NotEnforced } from "../access/NotEnforced";
 import { LevelToggle } from "../access/LevelToggle";
 import { auditLogPath } from "../../lib/audit";
 import { agent, errorMessage, users } from "../../lib/client";
@@ -75,6 +76,7 @@ export function PlaybookAccessCard({
         ) : null}
       </CardHeader>
       <CardContent className="space-y-6">
+        <NotEnforced />
         {access.query.isError ? (
           <Alert variant="destructive" title="Could not read who can run it">
             {errorMessage(access.query.error)}

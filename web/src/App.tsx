@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
 import { Header } from "./components/Header";
+import { LeaveGuard } from "./components/LeaveGuard";
 import { ShellStateProvider } from "./components/shell";
 import { ToastHost } from "./components/Toast";
 import { NotificationsProvider } from "./hooks/useNotifications";
@@ -63,6 +64,7 @@ export function App() {
             {/* Transitions stay on so a screen that suspends (Memory, until its read
                 settles) does not commit a blank page in its place. */}
             <BrowserRouter>
+              <LeaveGuard />
               <NotificationsProvider>
                 <Routes>
                   <Route element={<Shell />}>
