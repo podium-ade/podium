@@ -131,14 +131,14 @@ function AccountView({ account, tab }: { account: ServiceAccount; tab: Tab }) {
         <span aria-hidden>/</span> {account.name}
       </nav>
       <Header account={account} readiness={readiness} />
-      <nav aria-label={`${account.name}'s sections`} className="flex flex-wrap gap-6 border-b border-border">
+      <nav aria-label={`${account.name}'s sections`} className="flex gap-6 overflow-x-auto border-b border-border">
         {tabs.map((t) => (
           <Link
             key={t.id}
             to={serviceAccountPath(account.name, t.id === "overview" ? undefined : t.id)}
             aria-current={t.id === tab ? "page" : undefined}
             className={cn(
-              "-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 px-0.5 text-sm",
+              "inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-0.5 text-sm whitespace-nowrap",
               t.id === tab ? "border-accent font-semibold text-fg" : "border-transparent text-muted hover:text-fg",
             )}
           >
@@ -174,7 +174,7 @@ function Header({ account, readiness }: { account: ServiceAccount; readiness: Re
   });
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 flex-1 items-start gap-3.5">
+      <div className="flex min-w-0 flex-1 basis-[28rem] items-start gap-3.5">
         <span className="grid size-12 shrink-0 place-items-center rounded-md border border-line-strong bg-raised text-fg">
           <Bot aria-hidden className="size-6" />
         </span>
@@ -467,12 +467,16 @@ function NeedRow({ account, need }: { account: ServiceAccount; need: Need }) {
   const ok = need.state === "ok";
   return (
     <Row>
-      <StateIcon ok={ok} />
-      <span className="min-w-0 flex-1 basis-64">
-        <span className="block text-sm font-semibold">
-          {need.kind === "mcp" ? "MCP server" : "Secret"} <code className="font-mono">{need.name}</code>
+      <span className="flex min-w-0 flex-1 basis-64 items-start gap-4">
+        <span className="pt-0.5">
+          <StateIcon ok={ok} />
         </span>
-        <span className="block text-sm text-muted">{need.detail}</span>
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">
+            {need.kind === "mcp" ? "MCP server" : "Secret"} <code className="font-mono break-all">{need.name}</code>
+          </span>
+          <span className="block text-sm text-muted">{need.detail}</span>
+        </span>
       </span>
       {ok ? null : (
         <Button asChild size="sm">
@@ -995,8 +999,9 @@ function SecretsTab({ account, readiness }: { account: ServiceAccount; readiness
     return (
       <div key={name}>
         <Row>
-          {askedBy ? <StateIcon ok={Boolean(secret)} /> : <span className="w-4" aria-hidden />}
-          <span className="min-w-0 flex-1 basis-64">
+          <span className="flex min-w-0 flex-1 basis-64 items-start gap-4">
+          <span className="w-4 shrink-0 pt-0.5">{askedBy ? <StateIcon ok={Boolean(secret)} /> : null}</span>
+          <span className="min-w-0">
             <code className="block font-mono text-sm font-semibold break-all">{name}</code>
             <span className="block text-sm text-muted">
               {[
@@ -1006,6 +1011,7 @@ function SecretsTab({ account, readiness }: { account: ServiceAccount; readiness
                 .filter(Boolean)
                 .join(" · ")}
             </span>
+          </span>
           </span>
           {editing ? null : secret ? (
             <span className="flex gap-2">
