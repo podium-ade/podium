@@ -135,7 +135,10 @@ function sectionsFor(v: Viewer | undefined): Section[] {
  */
 export function OrgSettingsPage() {
   const viewer = useViewer();
-  const id = useParams()["*"]?.split("/").filter(Boolean)[1] ?? "";
+  const parts = useParams()["*"]?.split("/").filter(Boolean) ?? [];
+  const id = parts[1] ?? "";
+  // A section's own page under it (one service account) says what it is itself.
+  const nested = parts.length > 2;
   const sections = sectionsFor(viewer);
   const section = sections.find((s) => s.id === id);
   if (!section) return <Navigate to={`/org/settings/${sections[0]?.id ?? "general"}`} replace />;
@@ -152,7 +155,7 @@ export function OrgSettingsPage() {
           current={section.id}
           href={(sid) => `/org/settings/${sid}`}
         />
-        <ScopeBar>{section.lead}</ScopeBar>
+        {nested ? null : <ScopeBar>{section.lead}</ScopeBar>}
         <div className={section.flush ? undefined : "px-6 py-6"}>{section.render()}</div>
       </AssistantPanel>
     </PageFrame>
