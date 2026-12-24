@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
+import { Plus, Users, X } from "lucide-react";
 import { Empty } from "../components/Empty";
 import { TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -131,8 +131,17 @@ function RoleList({
                   selected === r.id && "bg-raised",
                 )}
               >
-                <span className="block text-sm font-semibold text-fg">{r.name}</span>
-                <span className="block text-xs text-muted">{roleSummary(r)}</span>
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 truncate text-sm font-semibold text-fg">{r.name}</span>
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums"
+                    aria-label={`${r.memberCount} ${r.memberCount === 1 ? "person" : "people"}`}
+                  >
+                    <Users aria-hidden className="size-3.5 translate-y-[2px]" />
+                    {r.memberCount}
+                  </span>
+                </span>
+                {roleSummary(r) ? <span className="mt-0.5 block text-xs text-muted">{roleSummary(r)}</span> : null}
               </button>
             </li>
           ))}
@@ -142,13 +151,12 @@ function RoleList({
   );
 }
 
+/** roleSummary is the line under a role's name: what it is, without its head count. */
 function roleSummary(r: Role): string {
-  const n = r.memberCount;
-  const people = `${n} ${n === 1 ? "person" : "people"}`;
-  if (r.id === RoleOwner) return `Everything, including people and roles · ${people}`;
-  if (r.id === RoleAdmin) return `Everything except people and roles · ${people}`;
-  if (r.id === RoleMember) return `Everybody signed in · ${people}`;
-  return people;
+  if (r.id === RoleOwner) return "Everything, including people and roles";
+  if (r.id === RoleAdmin) return "Everything except people and roles";
+  if (r.id === RoleMember) return "Everybody signed in";
+  return r.description;
 }
 
 type Draft = { name: string; description: string; permissions: Record<string, string> };
@@ -275,10 +283,6 @@ function RoleEditor({
           {role.id === RoleOwner
             ? "Owners can do everything, including changing people and roles. Give someone this role on Members."
             : "Admins can do everything except change people and roles, and can run every playbook."}
-        </Alert>
-      ) : isMember ? (
-        <Alert variant="info" title="Everybody signed in gets this">
-          Narrow Member to keep everybody out of what only some groups need, then give those groups a custom role.
         </Alert>
       ) : null}
 

@@ -106,7 +106,11 @@ func (s *UserService) ListRoles(
 	roles = append(roles, custom...)
 	out := make([]*podiumv1.Role, 0, len(roles))
 	for _, r := range roles {
-		if r.Builtin {
+		switch {
+		case r.ID == store.RoleMemberID:
+			// Member is everybody's, whatever else they hold.
+			r.MemberCount = len(users)
+		case r.Builtin:
 			r.MemberCount = counts[r.ID]
 		}
 		out = append(out, roleToProto(r))

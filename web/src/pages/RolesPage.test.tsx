@@ -105,7 +105,8 @@ describe("RolesPage", () => {
 
   it("opens Member, which everybody gets and an owner may narrow", async () => {
     mount(owner);
-    expect(await screen.findByText("Everybody signed in gets this")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Member" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Member.*3 people/ })).toBeInTheDocument();
     // Members offers view alone: changing people and roles is the owner's.
     expect(within(access("Members and roles")).getByRole("radio", { name: "Edit" })).toBeDisabled();
 
@@ -151,7 +152,7 @@ describe("RolesPage", () => {
 
   it("is read-only for anybody but an owner", async () => {
     mount({ ...owner, roles: [RoleMember], permissions: { members: "view" } });
-    await screen.findByText("Everybody signed in gets this");
+    await screen.findByRole("heading", { name: "Member" });
     expect(screen.queryByRole("button", { name: "Add a role" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     expect(within(access("Tasks")).getByRole("radio", { name: "None" })).toBeDisabled();

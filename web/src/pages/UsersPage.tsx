@@ -93,20 +93,21 @@ export function UsersPage() {
 
   return (
     <div>
-      <p className="px-4 pt-4 text-sm text-soft">
-        What each role allows is on <Link to="/org/settings/roles" className="underline underline-offset-2">Roles</Link>.
-      </p>
-
-      {rows.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border p-4">
-          <span className="inline-flex min-h-7 items-center rounded-sm border border-border bg-raised px-2 text-xs font-bold">
-            {rows.length} {rows.length === 1 ? "person" : "people"}
-          </span>
-          <span className="inline-flex min-h-7 items-center rounded-sm border border-border bg-raised px-2 text-xs font-bold">
-            {owners} {owners === 1 ? "owner" : "owners"}
-          </span>
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4">
+        <p className="text-sm text-soft">
+          What each role allows is on <Link to="/org/settings/roles" className="underline underline-offset-2">Roles</Link>.
+        </p>
+        {rows.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex min-h-7 items-center rounded-sm border border-border bg-raised px-2 text-xs font-bold">
+              {rows.length} {rows.length === 1 ? "person" : "people"}
+            </span>
+            <span className="inline-flex min-h-7 items-center rounded-sm border border-border bg-raised px-2 text-xs font-bold">
+              {owners} {owners === 1 ? "owner" : "owners"}
+            </span>
+          </div>
+        ) : null}
+      </div>
 
       {!manage ? (
         <div className="border-t border-border p-4">
