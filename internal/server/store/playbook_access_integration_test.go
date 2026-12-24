@@ -102,7 +102,7 @@ func TestAPlaybooksOutsiderRuleSaysWhatSomebodyOutsidePodiumRunsAndAsWhom(t *tes
 	s := newStore(t)
 	_, err := s.UpsertUser(ctx, "maya@acme.com", "Maya")
 	require.NoError(t, err)
-	bot, err := s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", "", "maya@acme.com")
+	bot, err := s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", "")
 	require.NoError(t, err)
 
 	// Restricted "billing", open "general", "triage" and "notes".
