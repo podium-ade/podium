@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Bot, Check, KeyRound, Plus } from "lucide-react";
+import { AlertCircle, Bot, Check, KeyRound, Pencil, Plus } from "lucide-react";
 import { BrandTile } from "../components/agent/BrandIcon";
 import { ConnectDialog, McpServerList, type McpSeed } from "../components/agent/McpPanel";
 import { Empty } from "../components/Empty";
@@ -126,12 +126,6 @@ function AccountView({ account, tab }: { account: ServiceAccount; tab: Tab }) {
 
   return (
     <div className="flex flex-col gap-5 p-6">
-      <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link to={LIST_PATH} className="font-semibold text-accent hover:text-accent-hover">
-          Service accounts
-        </Link>{" "}
-        <span aria-hidden>/</span> {account.name}
-      </nav>
       <Header account={account} readiness={readiness} />
       <nav aria-label={`${account.name}'s sections`} className="flex gap-6 overflow-x-auto border-b border-border">
         {tabs.map((t) => (
@@ -163,20 +157,10 @@ function AccountView({ account, tab }: { account: ServiceAccount; tab: Tab }) {
 
 function Header({ account, readiness }: { account: ServiceAccount; readiness: Readiness }) {
   const admin = canManageInfra(useViewer());
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [draft, setDraft] = useState<string>();
-  const save = useMutation({
-    mutationFn: (description: string) => users.updateServiceAccount({ login: account.login, description }),
-    onSuccess: async () => {
-      setDraft(undefined);
-      toast(`${account.name} saved.`, "ok");
-      await qc.invalidateQueries({ queryKey: serviceAccountsKey });
-    },
-  });
+  const [editing, setEditing] = useState(false);
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 flex-1 basis-[28rem] items-start gap-3.5">
+      <div className="flex min-w-0 flex-1 basis-[24rem] items-start gap-3.5">
         <span className="grid size-12 shrink-0 place-items-center rounded-md border border-line-strong bg-raised text-fg">
           <Bot aria-hidden className="size-6" />
         </span>
@@ -186,66 +170,94 @@ function Header({ account, readiness }: { account: ServiceAccount; readiness: Re
             <Badge>Service account</Badge>
             <Badge>Can&rsquo;t sign in</Badge>
           </div>
-          {draft === undefined ? (
-            <p className="mt-0.5 text-sm text-muted">
-              <code className="font-mono">{account.login}</code>
-              {account.description ? ` · ${account.description}` : ""}
-              {admin ? (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    className="font-semibold text-accent hover:text-accent-hover"
-                    onClick={() => {
-                      save.reset();
-                      setDraft(account.description);
-                    }}
-                  >
-                    {account.description ? "Edit" : "Say what it's for"}
-                  </button>
-                </>
-              ) : null}
-            </p>
-          ) : (
-            <form
-              className="mt-2 flex max-w-2xl flex-col gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                save.mutate(draft.trim());
-              }}
-            >
-              <Label htmlFor="sa-description">What it&rsquo;s for</Label>
-              <Textarea
-                id="sa-description"
-                value={draft}
-                rows={2}
-                maxLength={SERVICE_DESCRIPTION_MAX}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted tabular-nums">
-                  {draft.length} / {SERVICE_DESCRIPTION_MAX}
-                </span>
-                <span className="flex gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setDraft(undefined)} disabled={save.isPending}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm" disabled={save.isPending || draft.trim() === account.description}>
-                    {save.isPending ? "Saving…" : "Save"}
-                  </Button>
-                </span>
-              </div>
-              {save.error ? (
-                <Alert variant="destructive" title="Not saved">
-                  {errorMessage(save.error)}
-                </Alert>
-              ) : null}
-            </form>
-          )}
+          <p className="mt-0.5 font-mono text-xs text-muted">{account.login}</p>
+          <p className={cn("mt-1.5 max-w-prose text-sm", account.description ? "text-soft" : "text-muted italic")}>
+            {account.description || "No description yet."}
+          </p>
         </div>
       </div>
-      <ReadinessBadge readiness={readiness} />
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <ReadinessBadge readiness={readiness} />
+        {admin ? (
+          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Pencil /> Edit details
+          </Button>
+        ) : null}
+      </div>
+      {editing ? <DetailsDialog account={account} onClose={() => setEditing(false)} /> : null}
     </div>
+  );
+}
+
+/**
+ * DetailsDialog edits what a service account is for. Its name is how the audit log and the
+ * playbooks that run as it know it, so it is shown but can't change.
+ */
+function DetailsDialog({ account, onClose }: { account: ServiceAccount; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [description, setDescription] = useState(account.description);
+  const changed = description.trim() !== account.description;
+  const save = useMutation({
+    mutationFn: () => users.updateServiceAccount({ login: account.login, description: description.trim() }),
+    onSuccess: async () => {
+      toast(`${account.name} saved.`, "ok");
+      await qc.invalidateQueries({ queryKey: serviceAccountsKey });
+      onClose();
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && !save.isPending && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <form
+          className="flex flex-col gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (changed) save.mutate();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Edit {account.name}</DialogTitle>
+            <DialogDescription>What it&rsquo;s for shows on its page and in the list of service accounts.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="sa-name">Name</Label>
+            <Input id="sa-name" value={account.name} readOnly disabled className="font-mono" />
+            <p className="text-xs text-muted">A name can&rsquo;t change: the audit log and its playbooks know it by it.</p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="sa-description">What it&rsquo;s for</Label>
+              <span className="text-xs text-muted tabular-nums">
+                {description.length} / {SERVICE_DESCRIPTION_MAX}
+              </span>
+            </div>
+            <Textarea
+              id="sa-description"
+              autoFocus
+              value={description}
+              rows={3}
+              maxLength={SERVICE_DESCRIPTION_MAX}
+              placeholder="Answers incident triage for people in #ops who aren't in Podium."
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          {save.error ? (
+            <Alert variant="destructive" title="Not saved">
+              {errorMessage(save.error)}
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!changed || save.isPending}>
+              {save.isPending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

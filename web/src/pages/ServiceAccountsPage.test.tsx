@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useParams } from "react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IdentityKind } from "../gen/podium/v1/identity_pb";
@@ -8,6 +8,7 @@ import { SecretScope } from "../gen/podium/v1/secret_pb";
 import { ViewerContext, type Viewer } from "../lib/identity";
 import { RoleAdmin, RoleMember, RoleOwner } from "../lib/rbac";
 import { ToastHost } from "../components/Toast";
+import { ServiceAccountPage } from "./ServiceAccountPage";
 import { ServiceAccountsPage } from "./ServiceAccountsPage";
 
 const listServiceAccounts = vi.fn();
@@ -105,6 +106,11 @@ const opsBot = {
   manageable: true,
 };
 
+function AccountAt() {
+  const { name = "", tab = "overview" } = useParams();
+  return <ServiceAccountPage name={name} tab={tab} />;
+}
+
 function mount(who: Viewer, path = "/org/settings/service-accounts") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -113,6 +119,8 @@ function mount(who: Viewer, path = "/org/settings/service-accounts") {
         <ViewerContext value={who}>
           <MemoryRouter initialEntries={[path]}>
             <Routes>
+              {/* As OrgSettingsPage routes them: the list, and one account as a page of its own. */}
+              <Route path="/org/settings/service-accounts/:name/:tab?" element={<AccountAt />} />
               <Route path="/org/*" element={<ServiceAccountsPage />} />
             </Routes>
           </MemoryRouter>
@@ -167,6 +175,29 @@ describe("ServiceAccountsPage", () => {
     // sentry isn't shared and PAGERDUTY_SERVICE_ID isn't set.
     expect(await within(row).findByText("2 missing")).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "ops-bot" })).toHaveAttribute("href", page());
+  });
+
+  it("opens an account from anywhere on its row", async () => {
+    mount(viewer("rosa@acme.com", RoleOwner));
+    const row = (await screen.findByRole("link", { name: "ops-bot" })).closest("tr")!;
+    await userEvent.click(within(row).getByText("Incident triage"));
+    expect(await screen.findByRole("heading", { level: 2, name: "ops-bot" })).toBeInTheDocument();
+  });
+
+  it("edits what it's for in a dialog, its name shown but fixed", async () => {
+    updateServiceAccount.mockResolvedValue({ account: { ...opsBot, description: "Triage for #ops" } });
+    mount(viewer("rosa@acme.com", RoleOwner), page());
+    await userEvent.click(await screen.findByRole("button", { name: "Edit details" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit ops-bot" });
+    expect(within(dialog).getByLabelText("Name")).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.clear(within(dialog).getByLabelText("What it’s for"));
+    await userEvent.type(within(dialog).getByLabelText("What it’s for"), "Triage for #ops");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(updateServiceAccount).toHaveBeenCalledWith({ login: "service:ops-bot", description: "Triage for #ops" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("lets a member see the accounts but not add or manage them", async () => {

@@ -28,6 +28,7 @@ import { can, canManageInfra } from "../lib/rbac";
 import { relative } from "../lib/format";
 import { AuditLogPage } from "./AuditLogPage";
 import { RolesPage } from "./RolesPage";
+import { ServiceAccountPage } from "./ServiceAccountPage";
 import { ServiceAccountsPage } from "./ServiceAccountsPage";
 import { UsersPage } from "./UsersPage";
 
@@ -154,11 +155,29 @@ export function OrgSettingsPage() {
   const viewer = useViewer();
   const parts = useParams()["*"]?.split("/").filter(Boolean) ?? [];
   const id = parts[1] ?? "";
-  // A section's own page under it (one service account) says what it is itself.
-  const nested = parts.length > 2;
   const sections = sectionsFor(viewer);
   const section = sections.find((s) => s.id === id);
   if (!section) return <Navigate to={`/org/settings/${sections[0]?.id ?? "general"}`} replace />;
+
+  // One service account is a page of its own, as one task or one node is: the bar says what it
+  // is and leads back to the list, and the settings tabs give way to the account's own, so
+  // there is one row of tabs and one obvious way back.
+  if (section.id === "service-accounts" && parts[2]) {
+    const name = decodeURIComponent(parts[2]);
+    return (
+      // Keyed so the account opens at its top, not at the list's scroll position.
+      <PageFrame
+        key={`service-account:${name}`}
+        title={name}
+        back={{ to: "/org/settings/service-accounts", label: "Service accounts" }}
+        bodyClassName="p-6"
+      >
+        <AssistantPanel label={`Service account ${name}`}>
+          <ServiceAccountPage name={name} tab={parts[3] ?? "overview"} />
+        </AssistantPanel>
+      </PageFrame>
+    );
+  }
 
   // Drawn in the same parts as an assistant (components/agent/AssistantPanel): one panel,
   // a tab strip of links so each section keeps its address, the raised bar saying what the
@@ -172,7 +191,7 @@ export function OrgSettingsPage() {
           current={section.id}
           href={(sid) => `/org/settings/${sid}`}
         />
-        {nested ? null : <ScopeBar>{section.lead}</ScopeBar>}
+        <ScopeBar>{section.lead}</ScopeBar>
         {section.access ? <NotEnforced className="px-4 pt-4 sm:px-6" /> : null}
         <div className={section.flush ? undefined : "px-6 py-6"}>{section.render()}</div>
       </AssistantPanel>

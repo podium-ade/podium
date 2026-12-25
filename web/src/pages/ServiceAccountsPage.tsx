@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Info, Plus } from "lucide-react";
+import { Bot, Check, ChevronRight, Info, Plus } from "lucide-react";
 import { Empty } from "../components/Empty";
 import { TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -44,7 +44,6 @@ import {
   serviceMcpKey,
   useServiceAccountReadiness,
 } from "../lib/serviceAccounts";
-import { ServiceAccountPage } from "./ServiceAccountPage";
 
 const headCell =
   "px-4 py-3 text-xs font-[750] leading-[normal] tracking-[0.08em] text-muted uppercase";
@@ -53,16 +52,10 @@ const headCell =
  * ServiceAccountsPage is Organization settings → Service accounts: identities that are not
  * people. Each holds custom roles, connected accounts and secrets of its own, and cannot sign
  * in. It is the organization's: admins and owners manage it, and only owners change which
- * roles it holds, as for a person. /org/settings/service-accounts/<name>[/<tab>] opens one.
+ * roles it holds, as for a person. /org/settings/service-accounts/<name>[/<tab>] opens one, as
+ * a page of its own (OrgSettingsPage).
  */
 export function ServiceAccountsPage() {
-  const parts = useParams()["*"]?.split("/").filter(Boolean) ?? [];
-  const name = parts[2];
-  if (name) return <ServiceAccountPage name={decodeURIComponent(name)} tab={parts[3] ?? "overview"} />;
-  return <ServiceAccountList />;
-}
-
-function ServiceAccountList() {
   const viewer = useViewer();
   const admin = canManageInfra(viewer);
   const navigate = useNavigate();
@@ -117,6 +110,7 @@ function ServiceAccountList() {
               <TableHead className={headCell}>Connected accounts</TableHead>
               <TableHead className={headCell}>Runs for outsiders on</TableHead>
               <TableHead className={headCell}>Setup</TableHead>
+              <TableHead className="w-10" aria-label="Open" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -148,11 +142,22 @@ function ServiceAccountList() {
 
 function AccountRow({ account, roles, access }: { account: ServiceAccount; roles: Role[]; access: PlaybookAccess[] }) {
   const viewer = useViewer();
+  const navigate = useNavigate();
   const runsFor = runsForOf(access, account.login);
+  const to = serviceAccountPath(account.name);
   return (
-    <TableRow>
+    // The whole row opens the account, as a task's row does. The name stays a real link, for
+    // the keyboard and for a new tab; anything that is already a control keeps its own click.
+    <TableRow
+      className="group/row cursor-pointer"
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("a,button")) return;
+        if (window.getSelection()?.toString()) return;
+        void navigate(to);
+      }}
+    >
       <TableCell className="px-4 py-4">
-        <Link to={serviceAccountPath(account.name)} className="block text-sm font-bold text-fg hover:text-accent">
+        <Link to={to} className="block text-sm font-bold text-fg group-hover/row:text-accent">
           {account.name}
         </Link>
         {account.description ? <span className="mt-1 block text-xs text-soft">{account.description}</span> : null}
@@ -182,6 +187,9 @@ function AccountRow({ account, roles, access }: { account: ServiceAccount; roles
       </TableCell>
       <TableCell data-label="Setup" className="px-4 py-4">
         <SetupCell account={account} />
+      </TableCell>
+      <TableCell className="w-10 px-2 py-4 text-right">
+        <ChevronRight aria-hidden className="ml-auto size-4 text-muted group-hover/row:text-fg" />
       </TableCell>
     </TableRow>
   );
