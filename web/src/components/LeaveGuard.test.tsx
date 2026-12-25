@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
@@ -48,5 +48,21 @@ describe("LeaveGuard", () => {
     await userEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
     await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
     expect(await screen.findByText("Somewhere else")).toBeInTheDocument();
+  });
+
+  it("asks before Back drops unsaved edits, and gives Back its entry again once saved", async () => {
+    const guarded = () => Boolean((window.history.state as Record<string, unknown> | null)?.podiumLeaveGuard);
+    const { unmount } = mount();
+    await userEvent.type(screen.getByLabelText("Name"), "Ops");
+    expect(guarded()).toBe(true);
+    window.history.back();
+    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Stay" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Ops");
+    expect(guarded()).toBe(true);
+    // Clearing the edit (as a save or Discard would) takes the extra entry away.
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await waitFor(() => expect(guarded()).toBe(false));
+    unmount();
   });
 });
