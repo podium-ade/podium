@@ -310,11 +310,15 @@ type Role struct {
 	Permissions map[string]string `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Builtin     bool              `protobuf:"varint,5,opt,name=builtin,proto3" json:"builtin,omitempty"`
 	// member_count is how many people hold the role. For member it is everybody recorded.
-	MemberCount   int32                  `protobuf:"varint,6,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
-	UpdatedBy     string                 `protobuf:"bytes,7,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Service accounts are not people and are counted apart.
+	MemberCount int32                  `protobuf:"varint,6,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	UpdatedBy   string                 `protobuf:"bytes,7,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// service_account_count is how many service accounts hold the role. Only a custom role can
+	// be held by one.
+	ServiceAccountCount int32 `protobuf:"varint,9,opt,name=service_account_count,json=serviceAccountCount,proto3" json:"service_account_count,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Role) Reset() {
@@ -401,6 +405,13 @@ func (x *Role) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Role) GetServiceAccountCount() int32 {
+	if x != nil {
+		return x.ServiceAccountCount
+	}
+	return 0
 }
 
 // PermissionArea is one area a role can grant, and the levels it offers besides "none".
@@ -943,8 +954,15 @@ type PlaybookAccess struct {
 	Playbook string                 `protobuf:"bytes,1,opt,name=playbook,proto3" json:"playbook,omitempty"`
 	// restricted keeps the playbook to the roles in grants, and to owners and admins. False is
 	// open to everybody signed in; grants then wait until it is restricted.
-	Restricted    bool              `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
-	Grants        map[string]string `protobuf:"bytes,3,rep,name=grants,proto3" json:"grants,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Restricted bool              `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	Grants     map[string]string `protobuf:"bytes,3,rep,name=grants,proto3" json:"grants,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// outsiders is what the playbook does for somebody outside Podium whom the organization's
+	// identity policy answers on Slack or Linear: "" runs an open playbook as Podium and refuses
+	// a restricted one, "refuse" never runs it, "podium" runs it as Podium and "service" as the
+	// service account in run_as, restricted or not. SetPlaybookOutsiders sets both;
+	// SetPlaybookAccess ignores them and leaves them as they are.
+	Outsiders     string `protobuf:"bytes,4,opt,name=outsiders,proto3" json:"outsiders,omitempty"`
+	RunAs         string `protobuf:"bytes,5,opt,name=run_as,json=runAs,proto3" json:"run_as,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1000,14 +1018,31 @@ func (x *PlaybookAccess) GetGrants() map[string]string {
 	return nil
 }
 
+func (x *PlaybookAccess) GetOutsiders() string {
+	if x != nil {
+		return x.Outsiders
+	}
+	return ""
+}
+
+func (x *PlaybookAccess) GetRunAs() string {
+	if x != nil {
+		return x.RunAs
+	}
+	return ""
+}
+
 // PlaybookScope is which playbooks one login may run: all of them, or every playbook not in
 // restricted plus the restricted ones in usable.
 type PlaybookScope struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	All           bool                   `protobuf:"varint,1,opt,name=all,proto3" json:"all,omitempty"`
-	Restricted    []string               `protobuf:"bytes,2,rep,name=restricted,proto3" json:"restricted,omitempty"`
-	Usable        []string               `protobuf:"bytes,3,rep,name=usable,proto3" json:"usable,omitempty"`
-	Editable      []string               `protobuf:"bytes,4,rep,name=editable,proto3" json:"editable,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	All        bool                   `protobuf:"varint,1,opt,name=all,proto3" json:"all,omitempty"`
+	Restricted []string               `protobuf:"bytes,2,rep,name=restricted,proto3" json:"restricted,omitempty"`
+	Usable     []string               `protobuf:"bytes,3,rep,name=usable,proto3" json:"usable,omitempty"`
+	Editable   []string               `protobuf:"bytes,4,rep,name=editable,proto3" json:"editable,omitempty"`
+	// run_as is, in the scope of somebody outside Podium, the service account each playbook
+	// that runs as one acts as. A Podium person always acts as themselves.
+	RunAs         map[string]string `protobuf:"bytes,5,rep,name=run_as,json=runAs,proto3" json:"run_as,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1066,6 +1101,13 @@ func (x *PlaybookScope) GetUsable() []string {
 func (x *PlaybookScope) GetEditable() []string {
 	if x != nil {
 		return x.Editable
+	}
+	return nil
+}
+
+func (x *PlaybookScope) GetRunAs() map[string]string {
+	if x != nil {
+		return x.RunAs
 	}
 	return nil
 }
@@ -1238,6 +1280,110 @@ func (x *SetPlaybookAccessResponse) GetAccess() *PlaybookAccess {
 	return nil
 }
 
+type SetPlaybookOutsidersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Playbook      string                 `protobuf:"bytes,1,opt,name=playbook,proto3" json:"playbook,omitempty"`
+	Outsiders     string                 `protobuf:"bytes,2,opt,name=outsiders,proto3" json:"outsiders,omitempty"`
+	RunAs         string                 `protobuf:"bytes,3,opt,name=run_as,json=runAs,proto3" json:"run_as,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPlaybookOutsidersRequest) Reset() {
+	*x = SetPlaybookOutsidersRequest{}
+	mi := &file_podium_v1_user_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPlaybookOutsidersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPlaybookOutsidersRequest) ProtoMessage() {}
+
+func (x *SetPlaybookOutsidersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPlaybookOutsidersRequest.ProtoReflect.Descriptor instead.
+func (*SetPlaybookOutsidersRequest) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *SetPlaybookOutsidersRequest) GetPlaybook() string {
+	if x != nil {
+		return x.Playbook
+	}
+	return ""
+}
+
+func (x *SetPlaybookOutsidersRequest) GetOutsiders() string {
+	if x != nil {
+		return x.Outsiders
+	}
+	return ""
+}
+
+func (x *SetPlaybookOutsidersRequest) GetRunAs() string {
+	if x != nil {
+		return x.RunAs
+	}
+	return ""
+}
+
+type SetPlaybookOutsidersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Access        *PlaybookAccess        `protobuf:"bytes,1,opt,name=access,proto3" json:"access,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPlaybookOutsidersResponse) Reset() {
+	*x = SetPlaybookOutsidersResponse{}
+	mi := &file_podium_v1_user_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPlaybookOutsidersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPlaybookOutsidersResponse) ProtoMessage() {}
+
+func (x *SetPlaybookOutsidersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPlaybookOutsidersResponse.ProtoReflect.Descriptor instead.
+func (*SetPlaybookOutsidersResponse) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *SetPlaybookOutsidersResponse) GetAccess() *PlaybookAccess {
+	if x != nil {
+		return x.Access
+	}
+	return nil
+}
+
 type GetPlaybookScopeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// login is the Podium person, or empty for somebody outside Podium.
@@ -1248,7 +1394,7 @@ type GetPlaybookScopeRequest struct {
 
 func (x *GetPlaybookScopeRequest) Reset() {
 	*x = GetPlaybookScopeRequest{}
-	mi := &file_podium_v1_user_proto_msgTypes[23]
+	mi := &file_podium_v1_user_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1260,7 +1406,7 @@ func (x *GetPlaybookScopeRequest) String() string {
 func (*GetPlaybookScopeRequest) ProtoMessage() {}
 
 func (x *GetPlaybookScopeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[23]
+	mi := &file_podium_v1_user_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1273,7 +1419,7 @@ func (x *GetPlaybookScopeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlaybookScopeRequest.ProtoReflect.Descriptor instead.
 func (*GetPlaybookScopeRequest) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{23}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetPlaybookScopeRequest) GetLogin() string {
@@ -1292,7 +1438,7 @@ type GetPlaybookScopeResponse struct {
 
 func (x *GetPlaybookScopeResponse) Reset() {
 	*x = GetPlaybookScopeResponse{}
-	mi := &file_podium_v1_user_proto_msgTypes[24]
+	mi := &file_podium_v1_user_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1304,7 +1450,7 @@ func (x *GetPlaybookScopeResponse) String() string {
 func (*GetPlaybookScopeResponse) ProtoMessage() {}
 
 func (x *GetPlaybookScopeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[24]
+	mi := &file_podium_v1_user_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1317,7 +1463,7 @@ func (x *GetPlaybookScopeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlaybookScopeResponse.ProtoReflect.Descriptor instead.
 func (*GetPlaybookScopeResponse) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{24}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetPlaybookScopeResponse) GetScope() *PlaybookScope {
@@ -1345,7 +1491,7 @@ type ServiceAccount struct {
 
 func (x *ServiceAccount) Reset() {
 	*x = ServiceAccount{}
-	mi := &file_podium_v1_user_proto_msgTypes[25]
+	mi := &file_podium_v1_user_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1357,7 +1503,7 @@ func (x *ServiceAccount) String() string {
 func (*ServiceAccount) ProtoMessage() {}
 
 func (x *ServiceAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[25]
+	mi := &file_podium_v1_user_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1370,7 +1516,7 @@ func (x *ServiceAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceAccount.ProtoReflect.Descriptor instead.
 func (*ServiceAccount) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{25}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ServiceAccount) GetLogin() string {
@@ -1430,7 +1576,7 @@ type ListServiceAccountsRequest struct {
 
 func (x *ListServiceAccountsRequest) Reset() {
 	*x = ListServiceAccountsRequest{}
-	mi := &file_podium_v1_user_proto_msgTypes[26]
+	mi := &file_podium_v1_user_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1442,7 +1588,7 @@ func (x *ListServiceAccountsRequest) String() string {
 func (*ListServiceAccountsRequest) ProtoMessage() {}
 
 func (x *ListServiceAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[26]
+	mi := &file_podium_v1_user_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1455,7 +1601,7 @@ func (x *ListServiceAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListServiceAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{26}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{28}
 }
 
 type ListServiceAccountsResponse struct {
@@ -1467,7 +1613,7 @@ type ListServiceAccountsResponse struct {
 
 func (x *ListServiceAccountsResponse) Reset() {
 	*x = ListServiceAccountsResponse{}
-	mi := &file_podium_v1_user_proto_msgTypes[27]
+	mi := &file_podium_v1_user_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1479,7 +1625,7 @@ func (x *ListServiceAccountsResponse) String() string {
 func (*ListServiceAccountsResponse) ProtoMessage() {}
 
 func (x *ListServiceAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[27]
+	mi := &file_podium_v1_user_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,7 +1638,7 @@ func (x *ListServiceAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListServiceAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{27}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListServiceAccountsResponse) GetAccounts() []*ServiceAccount {
@@ -1512,7 +1658,7 @@ type CreateServiceAccountRequest struct {
 
 func (x *CreateServiceAccountRequest) Reset() {
 	*x = CreateServiceAccountRequest{}
-	mi := &file_podium_v1_user_proto_msgTypes[28]
+	mi := &file_podium_v1_user_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1524,7 +1670,7 @@ func (x *CreateServiceAccountRequest) String() string {
 func (*CreateServiceAccountRequest) ProtoMessage() {}
 
 func (x *CreateServiceAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[28]
+	mi := &file_podium_v1_user_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1537,7 +1683,7 @@ func (x *CreateServiceAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateServiceAccountRequest.ProtoReflect.Descriptor instead.
 func (*CreateServiceAccountRequest) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{28}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CreateServiceAccountRequest) GetName() string {
@@ -1563,7 +1709,7 @@ type CreateServiceAccountResponse struct {
 
 func (x *CreateServiceAccountResponse) Reset() {
 	*x = CreateServiceAccountResponse{}
-	mi := &file_podium_v1_user_proto_msgTypes[29]
+	mi := &file_podium_v1_user_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1575,7 +1721,7 @@ func (x *CreateServiceAccountResponse) String() string {
 func (*CreateServiceAccountResponse) ProtoMessage() {}
 
 func (x *CreateServiceAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[29]
+	mi := &file_podium_v1_user_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1588,7 +1734,7 @@ func (x *CreateServiceAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateServiceAccountResponse.ProtoReflect.Descriptor instead.
 func (*CreateServiceAccountResponse) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{29}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CreateServiceAccountResponse) GetAccount() *ServiceAccount {
@@ -1608,7 +1754,7 @@ type UpdateServiceAccountRequest struct {
 
 func (x *UpdateServiceAccountRequest) Reset() {
 	*x = UpdateServiceAccountRequest{}
-	mi := &file_podium_v1_user_proto_msgTypes[30]
+	mi := &file_podium_v1_user_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1620,7 +1766,7 @@ func (x *UpdateServiceAccountRequest) String() string {
 func (*UpdateServiceAccountRequest) ProtoMessage() {}
 
 func (x *UpdateServiceAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[30]
+	mi := &file_podium_v1_user_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1633,7 +1779,7 @@ func (x *UpdateServiceAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateServiceAccountRequest.ProtoReflect.Descriptor instead.
 func (*UpdateServiceAccountRequest) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{30}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *UpdateServiceAccountRequest) GetLogin() string {
@@ -1659,7 +1805,7 @@ type UpdateServiceAccountResponse struct {
 
 func (x *UpdateServiceAccountResponse) Reset() {
 	*x = UpdateServiceAccountResponse{}
-	mi := &file_podium_v1_user_proto_msgTypes[31]
+	mi := &file_podium_v1_user_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1671,7 +1817,7 @@ func (x *UpdateServiceAccountResponse) String() string {
 func (*UpdateServiceAccountResponse) ProtoMessage() {}
 
 func (x *UpdateServiceAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[31]
+	mi := &file_podium_v1_user_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1684,7 +1830,7 @@ func (x *UpdateServiceAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateServiceAccountResponse.ProtoReflect.Descriptor instead.
 func (*UpdateServiceAccountResponse) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{31}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UpdateServiceAccountResponse) GetAccount() *ServiceAccount {
@@ -1703,7 +1849,7 @@ type DeleteServiceAccountRequest struct {
 
 func (x *DeleteServiceAccountRequest) Reset() {
 	*x = DeleteServiceAccountRequest{}
-	mi := &file_podium_v1_user_proto_msgTypes[32]
+	mi := &file_podium_v1_user_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1715,7 +1861,7 @@ func (x *DeleteServiceAccountRequest) String() string {
 func (*DeleteServiceAccountRequest) ProtoMessage() {}
 
 func (x *DeleteServiceAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[32]
+	mi := &file_podium_v1_user_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1728,7 +1874,7 @@ func (x *DeleteServiceAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServiceAccountRequest.ProtoReflect.Descriptor instead.
 func (*DeleteServiceAccountRequest) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{32}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *DeleteServiceAccountRequest) GetLogin() string {
@@ -1746,7 +1892,7 @@ type DeleteServiceAccountResponse struct {
 
 func (x *DeleteServiceAccountResponse) Reset() {
 	*x = DeleteServiceAccountResponse{}
-	mi := &file_podium_v1_user_proto_msgTypes[33]
+	mi := &file_podium_v1_user_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1758,7 +1904,7 @@ func (x *DeleteServiceAccountResponse) String() string {
 func (*DeleteServiceAccountResponse) ProtoMessage() {}
 
 func (x *DeleteServiceAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[33]
+	mi := &file_podium_v1_user_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1771,7 +1917,7 @@ func (x *DeleteServiceAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServiceAccountResponse.ProtoReflect.Descriptor instead.
 func (*DeleteServiceAccountResponse) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{33}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{35}
 }
 
 type GetServiceAccountRequest struct {
@@ -1783,7 +1929,7 @@ type GetServiceAccountRequest struct {
 
 func (x *GetServiceAccountRequest) Reset() {
 	*x = GetServiceAccountRequest{}
-	mi := &file_podium_v1_user_proto_msgTypes[34]
+	mi := &file_podium_v1_user_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1795,7 +1941,7 @@ func (x *GetServiceAccountRequest) String() string {
 func (*GetServiceAccountRequest) ProtoMessage() {}
 
 func (x *GetServiceAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[34]
+	mi := &file_podium_v1_user_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1808,7 +1954,7 @@ func (x *GetServiceAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceAccountRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceAccountRequest) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{34}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetServiceAccountRequest) GetLogin() string {
@@ -1827,7 +1973,7 @@ type GetServiceAccountResponse struct {
 
 func (x *GetServiceAccountResponse) Reset() {
 	*x = GetServiceAccountResponse{}
-	mi := &file_podium_v1_user_proto_msgTypes[35]
+	mi := &file_podium_v1_user_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1839,7 +1985,7 @@ func (x *GetServiceAccountResponse) String() string {
 func (*GetServiceAccountResponse) ProtoMessage() {}
 
 func (x *GetServiceAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_podium_v1_user_proto_msgTypes[35]
+	mi := &file_podium_v1_user_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1852,7 +1998,7 @@ func (x *GetServiceAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceAccountResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceAccountResponse) Descriptor() ([]byte, []int) {
-	return file_podium_v1_user_proto_rawDescGZIP(), []int{35}
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetServiceAccountResponse) GetAccount() *ServiceAccount {
@@ -1884,7 +2030,7 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\":\n" +
 	"\x13SetUserRoleResponse\x12#\n" +
-	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user\"\xe7\x02\n" +
+	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user\"\x9b\x03\n" +
 	"\x04Role\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -1895,7 +2041,8 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\a \x01(\tR\tupdatedBy\x129\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x1a>\n" +
+	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x122\n" +
+	"\x15service_account_count\x18\t \x01(\x05R\x13serviceAccountCount\x1a>\n" +
 	"\x10PermissionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +
@@ -1932,29 +2079,42 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12\x19\n" +
 	"\brole_ids\x18\x02 \x03(\tR\aroleIds\"A\n" +
 	"\x1aSetUserCustomRolesResponse\x12#\n" +
-	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user\"\xc6\x01\n" +
+	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user\"\xfb\x01\n" +
 	"\x0ePlaybookAccess\x12\x1a\n" +
 	"\bplaybook\x18\x01 \x01(\tR\bplaybook\x12\x1e\n" +
 	"\n" +
 	"restricted\x18\x02 \x01(\bR\n" +
 	"restricted\x12=\n" +
-	"\x06grants\x18\x03 \x03(\v2%.podium.v1.PlaybookAccess.GrantsEntryR\x06grants\x1a9\n" +
+	"\x06grants\x18\x03 \x03(\v2%.podium.v1.PlaybookAccess.GrantsEntryR\x06grants\x12\x1c\n" +
+	"\toutsiders\x18\x04 \x01(\tR\toutsiders\x12\x15\n" +
+	"\x06run_as\x18\x05 \x01(\tR\x05runAs\x1a9\n" +
 	"\vGrantsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"u\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xeb\x01\n" +
 	"\rPlaybookScope\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12\x1e\n" +
 	"\n" +
 	"restricted\x18\x02 \x03(\tR\n" +
 	"restricted\x12\x16\n" +
 	"\x06usable\x18\x03 \x03(\tR\x06usable\x12\x1a\n" +
-	"\beditable\x18\x04 \x03(\tR\beditable\"\x1b\n" +
+	"\beditable\x18\x04 \x03(\tR\beditable\x12:\n" +
+	"\x06run_as\x18\x05 \x03(\v2#.podium.v1.PlaybookScope.RunAsEntryR\x05runAs\x1a8\n" +
+	"\n" +
+	"RunAsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1b\n" +
 	"\x19ListPlaybookAccessRequest\"O\n" +
 	"\x1aListPlaybookAccessResponse\x121\n" +
 	"\x06access\x18\x01 \x03(\v2\x19.podium.v1.PlaybookAccessR\x06access\"M\n" +
 	"\x18SetPlaybookAccessRequest\x121\n" +
 	"\x06access\x18\x01 \x01(\v2\x19.podium.v1.PlaybookAccessR\x06access\"N\n" +
 	"\x19SetPlaybookAccessResponse\x121\n" +
+	"\x06access\x18\x01 \x01(\v2\x19.podium.v1.PlaybookAccessR\x06access\"n\n" +
+	"\x1bSetPlaybookOutsidersRequest\x12\x1a\n" +
+	"\bplaybook\x18\x01 \x01(\tR\bplaybook\x12\x1c\n" +
+	"\toutsiders\x18\x02 \x01(\tR\toutsiders\x12\x15\n" +
+	"\x06run_as\x18\x03 \x01(\tR\x05runAs\"Q\n" +
+	"\x1cSetPlaybookOutsidersResponse\x121\n" +
 	"\x06access\x18\x01 \x01(\v2\x19.podium.v1.PlaybookAccessR\x06access\"/\n" +
 	"\x17GetPlaybookScopeRequest\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\"J\n" +
@@ -1991,8 +2151,7 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\x18GetServiceAccountRequest\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\"P\n" +
 	"\x19GetServiceAccountResponse\x123\n" +
-	"\aaccount\x18\x01 \x01(\v2\x19.podium.v1.ServiceAccountR\aaccount2\xd0\n" +
-	"\n" +
+	"\aaccount\x18\x01 \x01(\v2\x19.podium.v1.ServiceAccountR\aaccount2\xb9\v\n" +
 	"\vUserService\x12F\n" +
 	"\tListUsers\x12\x1b.podium.v1.ListUsersRequest\x1a\x1c.podium.v1.ListUsersResponse\x12L\n" +
 	"\vSetUserRole\x12\x1d.podium.v1.SetUserRoleRequest\x1a\x1e.podium.v1.SetUserRoleResponse\x12F\n" +
@@ -2005,7 +2164,8 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"DeleteRole\x12\x1c.podium.v1.DeleteRoleRequest\x1a\x1d.podium.v1.DeleteRoleResponse\x12a\n" +
 	"\x12SetUserCustomRoles\x12$.podium.v1.SetUserCustomRolesRequest\x1a%.podium.v1.SetUserCustomRolesResponse\x12a\n" +
 	"\x12ListPlaybookAccess\x12$.podium.v1.ListPlaybookAccessRequest\x1a%.podium.v1.ListPlaybookAccessResponse\x12^\n" +
-	"\x11SetPlaybookAccess\x12#.podium.v1.SetPlaybookAccessRequest\x1a$.podium.v1.SetPlaybookAccessResponse\x12[\n" +
+	"\x11SetPlaybookAccess\x12#.podium.v1.SetPlaybookAccessRequest\x1a$.podium.v1.SetPlaybookAccessResponse\x12g\n" +
+	"\x14SetPlaybookOutsiders\x12&.podium.v1.SetPlaybookOutsidersRequest\x1a'.podium.v1.SetPlaybookOutsidersResponse\x12[\n" +
 	"\x10GetPlaybookScope\x12\".podium.v1.GetPlaybookScopeRequest\x1a#.podium.v1.GetPlaybookScopeResponse\x12d\n" +
 	"\x13ListServiceAccounts\x12%.podium.v1.ListServiceAccountsRequest\x1a&.podium.v1.ListServiceAccountsResponse\x12g\n" +
 	"\x14CreateServiceAccount\x12&.podium.v1.CreateServiceAccountRequest\x1a'.podium.v1.CreateServiceAccountResponse\x12g\n" +
@@ -2027,7 +2187,7 @@ func file_podium_v1_user_proto_rawDescGZIP() []byte {
 	return file_podium_v1_user_proto_rawDescData
 }
 
-var file_podium_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_podium_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_podium_v1_user_proto_goTypes = []any{
 	(*User)(nil),                         // 0: podium.v1.User
 	(*ListUsersRequest)(nil),             // 1: podium.v1.ListUsersRequest
@@ -2052,83 +2212,90 @@ var file_podium_v1_user_proto_goTypes = []any{
 	(*ListPlaybookAccessResponse)(nil),   // 20: podium.v1.ListPlaybookAccessResponse
 	(*SetPlaybookAccessRequest)(nil),     // 21: podium.v1.SetPlaybookAccessRequest
 	(*SetPlaybookAccessResponse)(nil),    // 22: podium.v1.SetPlaybookAccessResponse
-	(*GetPlaybookScopeRequest)(nil),      // 23: podium.v1.GetPlaybookScopeRequest
-	(*GetPlaybookScopeResponse)(nil),     // 24: podium.v1.GetPlaybookScopeResponse
-	(*ServiceAccount)(nil),               // 25: podium.v1.ServiceAccount
-	(*ListServiceAccountsRequest)(nil),   // 26: podium.v1.ListServiceAccountsRequest
-	(*ListServiceAccountsResponse)(nil),  // 27: podium.v1.ListServiceAccountsResponse
-	(*CreateServiceAccountRequest)(nil),  // 28: podium.v1.CreateServiceAccountRequest
-	(*CreateServiceAccountResponse)(nil), // 29: podium.v1.CreateServiceAccountResponse
-	(*UpdateServiceAccountRequest)(nil),  // 30: podium.v1.UpdateServiceAccountRequest
-	(*UpdateServiceAccountResponse)(nil), // 31: podium.v1.UpdateServiceAccountResponse
-	(*DeleteServiceAccountRequest)(nil),  // 32: podium.v1.DeleteServiceAccountRequest
-	(*DeleteServiceAccountResponse)(nil), // 33: podium.v1.DeleteServiceAccountResponse
-	(*GetServiceAccountRequest)(nil),     // 34: podium.v1.GetServiceAccountRequest
-	(*GetServiceAccountResponse)(nil),    // 35: podium.v1.GetServiceAccountResponse
-	nil,                                  // 36: podium.v1.Role.PermissionsEntry
-	nil,                                  // 37: podium.v1.CreateRoleRequest.PermissionsEntry
-	nil,                                  // 38: podium.v1.UpdateRoleRequest.PermissionsEntry
-	nil,                                  // 39: podium.v1.PlaybookAccess.GrantsEntry
-	(*timestamppb.Timestamp)(nil),        // 40: google.protobuf.Timestamp
+	(*SetPlaybookOutsidersRequest)(nil),  // 23: podium.v1.SetPlaybookOutsidersRequest
+	(*SetPlaybookOutsidersResponse)(nil), // 24: podium.v1.SetPlaybookOutsidersResponse
+	(*GetPlaybookScopeRequest)(nil),      // 25: podium.v1.GetPlaybookScopeRequest
+	(*GetPlaybookScopeResponse)(nil),     // 26: podium.v1.GetPlaybookScopeResponse
+	(*ServiceAccount)(nil),               // 27: podium.v1.ServiceAccount
+	(*ListServiceAccountsRequest)(nil),   // 28: podium.v1.ListServiceAccountsRequest
+	(*ListServiceAccountsResponse)(nil),  // 29: podium.v1.ListServiceAccountsResponse
+	(*CreateServiceAccountRequest)(nil),  // 30: podium.v1.CreateServiceAccountRequest
+	(*CreateServiceAccountResponse)(nil), // 31: podium.v1.CreateServiceAccountResponse
+	(*UpdateServiceAccountRequest)(nil),  // 32: podium.v1.UpdateServiceAccountRequest
+	(*UpdateServiceAccountResponse)(nil), // 33: podium.v1.UpdateServiceAccountResponse
+	(*DeleteServiceAccountRequest)(nil),  // 34: podium.v1.DeleteServiceAccountRequest
+	(*DeleteServiceAccountResponse)(nil), // 35: podium.v1.DeleteServiceAccountResponse
+	(*GetServiceAccountRequest)(nil),     // 36: podium.v1.GetServiceAccountRequest
+	(*GetServiceAccountResponse)(nil),    // 37: podium.v1.GetServiceAccountResponse
+	nil,                                  // 38: podium.v1.Role.PermissionsEntry
+	nil,                                  // 39: podium.v1.CreateRoleRequest.PermissionsEntry
+	nil,                                  // 40: podium.v1.UpdateRoleRequest.PermissionsEntry
+	nil,                                  // 41: podium.v1.PlaybookAccess.GrantsEntry
+	nil,                                  // 42: podium.v1.PlaybookScope.RunAsEntry
+	(*timestamppb.Timestamp)(nil),        // 43: google.protobuf.Timestamp
 }
 var file_podium_v1_user_proto_depIdxs = []int32{
-	40, // 0: podium.v1.User.last_seen_at:type_name -> google.protobuf.Timestamp
+	43, // 0: podium.v1.User.last_seen_at:type_name -> google.protobuf.Timestamp
 	0,  // 1: podium.v1.ListUsersResponse.users:type_name -> podium.v1.User
 	0,  // 2: podium.v1.SetUserRoleResponse.user:type_name -> podium.v1.User
-	36, // 3: podium.v1.Role.permissions:type_name -> podium.v1.Role.PermissionsEntry
-	40, // 4: podium.v1.Role.updated_at:type_name -> google.protobuf.Timestamp
+	38, // 3: podium.v1.Role.permissions:type_name -> podium.v1.Role.PermissionsEntry
+	43, // 4: podium.v1.Role.updated_at:type_name -> google.protobuf.Timestamp
 	5,  // 5: podium.v1.ListRolesResponse.roles:type_name -> podium.v1.Role
 	6,  // 6: podium.v1.ListRolesResponse.areas:type_name -> podium.v1.PermissionArea
-	37, // 7: podium.v1.CreateRoleRequest.permissions:type_name -> podium.v1.CreateRoleRequest.PermissionsEntry
+	39, // 7: podium.v1.CreateRoleRequest.permissions:type_name -> podium.v1.CreateRoleRequest.PermissionsEntry
 	5,  // 8: podium.v1.CreateRoleResponse.role:type_name -> podium.v1.Role
-	38, // 9: podium.v1.UpdateRoleRequest.permissions:type_name -> podium.v1.UpdateRoleRequest.PermissionsEntry
+	40, // 9: podium.v1.UpdateRoleRequest.permissions:type_name -> podium.v1.UpdateRoleRequest.PermissionsEntry
 	5,  // 10: podium.v1.UpdateRoleResponse.role:type_name -> podium.v1.Role
 	0,  // 11: podium.v1.SetUserCustomRolesResponse.user:type_name -> podium.v1.User
-	39, // 12: podium.v1.PlaybookAccess.grants:type_name -> podium.v1.PlaybookAccess.GrantsEntry
-	17, // 13: podium.v1.ListPlaybookAccessResponse.access:type_name -> podium.v1.PlaybookAccess
-	17, // 14: podium.v1.SetPlaybookAccessRequest.access:type_name -> podium.v1.PlaybookAccess
-	17, // 15: podium.v1.SetPlaybookAccessResponse.access:type_name -> podium.v1.PlaybookAccess
-	18, // 16: podium.v1.GetPlaybookScopeResponse.scope:type_name -> podium.v1.PlaybookScope
-	40, // 17: podium.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
-	25, // 18: podium.v1.ListServiceAccountsResponse.accounts:type_name -> podium.v1.ServiceAccount
-	25, // 19: podium.v1.CreateServiceAccountResponse.account:type_name -> podium.v1.ServiceAccount
-	25, // 20: podium.v1.UpdateServiceAccountResponse.account:type_name -> podium.v1.ServiceAccount
-	25, // 21: podium.v1.GetServiceAccountResponse.account:type_name -> podium.v1.ServiceAccount
-	1,  // 22: podium.v1.UserService.ListUsers:input_type -> podium.v1.ListUsersRequest
-	3,  // 23: podium.v1.UserService.SetUserRole:input_type -> podium.v1.SetUserRoleRequest
-	7,  // 24: podium.v1.UserService.ListRoles:input_type -> podium.v1.ListRolesRequest
-	9,  // 25: podium.v1.UserService.CreateRole:input_type -> podium.v1.CreateRoleRequest
-	11, // 26: podium.v1.UserService.UpdateRole:input_type -> podium.v1.UpdateRoleRequest
-	13, // 27: podium.v1.UserService.DeleteRole:input_type -> podium.v1.DeleteRoleRequest
-	15, // 28: podium.v1.UserService.SetUserCustomRoles:input_type -> podium.v1.SetUserCustomRolesRequest
-	19, // 29: podium.v1.UserService.ListPlaybookAccess:input_type -> podium.v1.ListPlaybookAccessRequest
-	21, // 30: podium.v1.UserService.SetPlaybookAccess:input_type -> podium.v1.SetPlaybookAccessRequest
-	23, // 31: podium.v1.UserService.GetPlaybookScope:input_type -> podium.v1.GetPlaybookScopeRequest
-	26, // 32: podium.v1.UserService.ListServiceAccounts:input_type -> podium.v1.ListServiceAccountsRequest
-	28, // 33: podium.v1.UserService.CreateServiceAccount:input_type -> podium.v1.CreateServiceAccountRequest
-	30, // 34: podium.v1.UserService.UpdateServiceAccount:input_type -> podium.v1.UpdateServiceAccountRequest
-	32, // 35: podium.v1.UserService.DeleteServiceAccount:input_type -> podium.v1.DeleteServiceAccountRequest
-	34, // 36: podium.v1.UserService.GetServiceAccount:input_type -> podium.v1.GetServiceAccountRequest
-	2,  // 37: podium.v1.UserService.ListUsers:output_type -> podium.v1.ListUsersResponse
-	4,  // 38: podium.v1.UserService.SetUserRole:output_type -> podium.v1.SetUserRoleResponse
-	8,  // 39: podium.v1.UserService.ListRoles:output_type -> podium.v1.ListRolesResponse
-	10, // 40: podium.v1.UserService.CreateRole:output_type -> podium.v1.CreateRoleResponse
-	12, // 41: podium.v1.UserService.UpdateRole:output_type -> podium.v1.UpdateRoleResponse
-	14, // 42: podium.v1.UserService.DeleteRole:output_type -> podium.v1.DeleteRoleResponse
-	16, // 43: podium.v1.UserService.SetUserCustomRoles:output_type -> podium.v1.SetUserCustomRolesResponse
-	20, // 44: podium.v1.UserService.ListPlaybookAccess:output_type -> podium.v1.ListPlaybookAccessResponse
-	22, // 45: podium.v1.UserService.SetPlaybookAccess:output_type -> podium.v1.SetPlaybookAccessResponse
-	24, // 46: podium.v1.UserService.GetPlaybookScope:output_type -> podium.v1.GetPlaybookScopeResponse
-	27, // 47: podium.v1.UserService.ListServiceAccounts:output_type -> podium.v1.ListServiceAccountsResponse
-	29, // 48: podium.v1.UserService.CreateServiceAccount:output_type -> podium.v1.CreateServiceAccountResponse
-	31, // 49: podium.v1.UserService.UpdateServiceAccount:output_type -> podium.v1.UpdateServiceAccountResponse
-	33, // 50: podium.v1.UserService.DeleteServiceAccount:output_type -> podium.v1.DeleteServiceAccountResponse
-	35, // 51: podium.v1.UserService.GetServiceAccount:output_type -> podium.v1.GetServiceAccountResponse
-	37, // [37:52] is the sub-list for method output_type
-	22, // [22:37] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	41, // 12: podium.v1.PlaybookAccess.grants:type_name -> podium.v1.PlaybookAccess.GrantsEntry
+	42, // 13: podium.v1.PlaybookScope.run_as:type_name -> podium.v1.PlaybookScope.RunAsEntry
+	17, // 14: podium.v1.ListPlaybookAccessResponse.access:type_name -> podium.v1.PlaybookAccess
+	17, // 15: podium.v1.SetPlaybookAccessRequest.access:type_name -> podium.v1.PlaybookAccess
+	17, // 16: podium.v1.SetPlaybookAccessResponse.access:type_name -> podium.v1.PlaybookAccess
+	17, // 17: podium.v1.SetPlaybookOutsidersResponse.access:type_name -> podium.v1.PlaybookAccess
+	18, // 18: podium.v1.GetPlaybookScopeResponse.scope:type_name -> podium.v1.PlaybookScope
+	43, // 19: podium.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
+	27, // 20: podium.v1.ListServiceAccountsResponse.accounts:type_name -> podium.v1.ServiceAccount
+	27, // 21: podium.v1.CreateServiceAccountResponse.account:type_name -> podium.v1.ServiceAccount
+	27, // 22: podium.v1.UpdateServiceAccountResponse.account:type_name -> podium.v1.ServiceAccount
+	27, // 23: podium.v1.GetServiceAccountResponse.account:type_name -> podium.v1.ServiceAccount
+	1,  // 24: podium.v1.UserService.ListUsers:input_type -> podium.v1.ListUsersRequest
+	3,  // 25: podium.v1.UserService.SetUserRole:input_type -> podium.v1.SetUserRoleRequest
+	7,  // 26: podium.v1.UserService.ListRoles:input_type -> podium.v1.ListRolesRequest
+	9,  // 27: podium.v1.UserService.CreateRole:input_type -> podium.v1.CreateRoleRequest
+	11, // 28: podium.v1.UserService.UpdateRole:input_type -> podium.v1.UpdateRoleRequest
+	13, // 29: podium.v1.UserService.DeleteRole:input_type -> podium.v1.DeleteRoleRequest
+	15, // 30: podium.v1.UserService.SetUserCustomRoles:input_type -> podium.v1.SetUserCustomRolesRequest
+	19, // 31: podium.v1.UserService.ListPlaybookAccess:input_type -> podium.v1.ListPlaybookAccessRequest
+	21, // 32: podium.v1.UserService.SetPlaybookAccess:input_type -> podium.v1.SetPlaybookAccessRequest
+	23, // 33: podium.v1.UserService.SetPlaybookOutsiders:input_type -> podium.v1.SetPlaybookOutsidersRequest
+	25, // 34: podium.v1.UserService.GetPlaybookScope:input_type -> podium.v1.GetPlaybookScopeRequest
+	28, // 35: podium.v1.UserService.ListServiceAccounts:input_type -> podium.v1.ListServiceAccountsRequest
+	30, // 36: podium.v1.UserService.CreateServiceAccount:input_type -> podium.v1.CreateServiceAccountRequest
+	32, // 37: podium.v1.UserService.UpdateServiceAccount:input_type -> podium.v1.UpdateServiceAccountRequest
+	34, // 38: podium.v1.UserService.DeleteServiceAccount:input_type -> podium.v1.DeleteServiceAccountRequest
+	36, // 39: podium.v1.UserService.GetServiceAccount:input_type -> podium.v1.GetServiceAccountRequest
+	2,  // 40: podium.v1.UserService.ListUsers:output_type -> podium.v1.ListUsersResponse
+	4,  // 41: podium.v1.UserService.SetUserRole:output_type -> podium.v1.SetUserRoleResponse
+	8,  // 42: podium.v1.UserService.ListRoles:output_type -> podium.v1.ListRolesResponse
+	10, // 43: podium.v1.UserService.CreateRole:output_type -> podium.v1.CreateRoleResponse
+	12, // 44: podium.v1.UserService.UpdateRole:output_type -> podium.v1.UpdateRoleResponse
+	14, // 45: podium.v1.UserService.DeleteRole:output_type -> podium.v1.DeleteRoleResponse
+	16, // 46: podium.v1.UserService.SetUserCustomRoles:output_type -> podium.v1.SetUserCustomRolesResponse
+	20, // 47: podium.v1.UserService.ListPlaybookAccess:output_type -> podium.v1.ListPlaybookAccessResponse
+	22, // 48: podium.v1.UserService.SetPlaybookAccess:output_type -> podium.v1.SetPlaybookAccessResponse
+	24, // 49: podium.v1.UserService.SetPlaybookOutsiders:output_type -> podium.v1.SetPlaybookOutsidersResponse
+	26, // 50: podium.v1.UserService.GetPlaybookScope:output_type -> podium.v1.GetPlaybookScopeResponse
+	29, // 51: podium.v1.UserService.ListServiceAccounts:output_type -> podium.v1.ListServiceAccountsResponse
+	31, // 52: podium.v1.UserService.CreateServiceAccount:output_type -> podium.v1.CreateServiceAccountResponse
+	33, // 53: podium.v1.UserService.UpdateServiceAccount:output_type -> podium.v1.UpdateServiceAccountResponse
+	35, // 54: podium.v1.UserService.DeleteServiceAccount:output_type -> podium.v1.DeleteServiceAccountResponse
+	37, // 55: podium.v1.UserService.GetServiceAccount:output_type -> podium.v1.GetServiceAccountResponse
+	40, // [40:56] is the sub-list for method output_type
+	24, // [24:40] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_podium_v1_user_proto_init() }
@@ -2142,7 +2309,7 @@ func file_podium_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_podium_v1_user_proto_rawDesc), len(file_podium_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   40,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

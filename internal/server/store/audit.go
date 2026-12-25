@@ -32,6 +32,8 @@ const (
 	ActionRoleUpdate         = "role.update"
 	ActionRoleDelete         = "role.delete"
 	ActionPlaybookAccessSet  = "playbook.access.set"
+	// ActionPlaybookOutsidersSet is SetPlaybookOutsiders.
+	ActionPlaybookOutsidersSet = "playbook.outsiders.set"
 
 	ActionServiceAccountCreate = "service_account.create"
 	ActionServiceAccountUpdate = "service_account.update"
@@ -72,6 +74,60 @@ func (s *Store) Audit(ctx context.Context, actor, action, subject string, detail
 		return fmt.Errorf("audit %s: %w", action, err)
 	}
 	return nil
+}
+
+// AuditQuery narrows ListAuditPage. Every empty field means "any".
+type AuditQuery struct {
+	// Prefixes keeps actions that start with any of them.
+	Prefixes []string
+	Actor    string
+	Subject  string
+	// BeforeID keeps entries older than it; zero starts at the newest.
+	BeforeID int64
+	Limit    int
+}
+
+// ListAuditPage returns entries newest first, narrowed by q, and whether older ones match too.
+func (s *Store) ListAuditPage(ctx context.Context, q AuditQuery) ([]AuditEntry, bool, error) {
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	limit = min(limit, 200)
+	prefixes := q.Prefixes
+	if prefixes == nil {
+		prefixes = []string{}
+	}
+	// One more than asked says whether there is another page without counting.
+	rows, err := s.q.ListAuditPage(ctx, db.ListAuditPageParams{
+		Prefixes: prefixes, Actor: q.Actor, Subject: q.Subject, BeforeID: q.BeforeID, RowLimit: int32(limit + 1),
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("list audit: %w", err)
+	}
+	more := len(rows) > limit
+	if more {
+		rows = rows[:limit]
+	}
+	out := make([]AuditEntry, 0, len(rows))
+	for _, row := range rows {
+		entry, err := auditEntry(row)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, entry)
+	}
+	return out, more, nil
+}
+
+func auditEntry(row db.AuditLog) (AuditEntry, error) {
+	entry := AuditEntry{ID: row.ID, TS: row.Ts.UTC(), Actor: row.Actor, Action: row.Action, Subject: row.Subject}
+	if len(row.Details) > 0 {
+		if err := json.Unmarshal(row.Details, &entry.Details); err != nil {
+			return AuditEntry{}, fmt.Errorf("list audit: decode details of %d: %w", row.ID, err)
+		}
+	}
+	return entry, nil
 }
 
 // ListAudit returns the most recent entries, newest first, optionally narrowed to one

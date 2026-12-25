@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import {
+  Bot,
   ChevronLeft,
   ChevronRight,
   Globe,
@@ -27,8 +28,14 @@ import {
   presetFor,
   presetNamed,
   rememberPending,
+  scopeOwnerLabel,
+  scopeTarget,
+  serverScope,
+  serverTarget,
   tokenHelp,
   type McpPreset,
+  type McpReturn,
+  type McpScope,
 } from "../../lib/mcp";
 import { absolute, relative } from "../../lib/format";
 import { cn } from "../../lib/utils";
@@ -141,7 +148,7 @@ export function McpPanel() {
   const [startPreset, setStartPreset] = useState<McpPreset | undefined>(() =>
     personal ? presetNamed(params.get(MCP_ADD_PARAM)) : undefined,
   );
-  const [editing, setEditing] = useState<McpServer | "new" | "new-bot" | undefined>(() =>
+  const [creating, setCreating] = useState<"new" | "new-bot" | undefined>(() =>
     startPreset ? "new" : undefined,
   );
   const hasAddParam = params.has(MCP_ADD_PARAM);
@@ -159,49 +166,9 @@ export function McpPanel() {
   // A person opens on their own list. The local token has no personal registry,
   // so it opens on Global and the Yours tab stays read-only.
   const [tab, setTab] = useState<"yours" | "global">(personal ? "yours" : "global");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const list = useQuery({ queryKey: mcpServersKey, queryFn: () => agent.listMcpServers({}) });
   const reload = () => qc.invalidateQueries({ queryKey: mcpServersKey });
-
-  const setEnabled = useMutation({
-    // Enabling is an update of the whole registration, which is the only write there is: the
-    // switch sends back what the row already said with one field flipped.
-    mutationFn: (v: { server: McpServer; enabled: boolean; fallback?: boolean }) =>
-      agent.updateMcpServer({
-        server: definitionOf(v.server, { enabled: v.enabled, fallback: v.fallback }),
-        forBot: !v.server.owner,
-      }),
-    onMutate: async (v) => {
-      // Drop a list refresh that started before the click, then put the click back. The
-      // handler already painted it, so this only guards the response that arrives late.
-      await qc.cancelQueries({ queryKey: mcpServersKey });
-      qc.setQueryData(mcpServersKey, (current: { servers: McpServer[] } | undefined) =>
-        patchMcpList(current, v),
-      );
-    },
-    onSuccess: (_res, v) => {
-      const what =
-        v.fallback === undefined
-          ? `${v.server.name} is ${v.enabled ? "enabled" : "disabled"}.`
-          : `${v.server.name} ${v.fallback ? "is shared when someone has no server of this name" : "is no longer shared"}.`;
-      toast(`${what} It applies to the next turn.`, "ok");
-    },
-    onError: (err) => toast(errorMessage(err)),
-    onSettled: () => {
-      void reload();
-    },
-  });
-
-  const remove = useMutation({
-    mutationFn: (v: { name: string; forBot: boolean }) =>
-      agent.deleteMcpServer({ name: v.name, forBot: v.forBot }),
-    onSuccess: async (_res, v) => {
-      toast(`${v.name} removed, and its token with it.`, "ok");
-      await reload();
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
 
   const servers = list.data?.servers ?? [];
   const yours = servers.filter((s) => Boolean(s.owner));
@@ -210,68 +177,20 @@ export function McpPanel() {
   // never sees Global. Someone who is not a person cannot write a personal server.
   const showTabs = manage;
   const creatingGlobal = showTabs ? tab === "global" : !personal;
-  const creating = editing === "new" || editing === "new-bot";
-  const editingServer = typeof editing === "object" ? editing : undefined;
-  const editingForBot = editing === "new-bot" || (editingServer !== undefined && !editingServer.owner);
   const loaded = !list.isPending && !(list.isError && isAgentUnreachable(list.error));
   const singleList = personal ? yours : global;
 
-  const startCreate = (personalScope: boolean) => setEditing(personalScope ? "new" : "new-bot");
+  const startCreate = (personalScope: boolean) => setCreating(personalScope ? "new" : "new-bot");
 
-  // Paint the switch on the click, before the request and the list reload. Waiting for
-  // those left the row on the old value, faded, until the list came back.
-  const stageToggle = (server: McpServer, enabled: boolean, fallback?: boolean) => {
-    const v = { server, enabled, fallback };
-    const previous = qc.getQueryData(mcpServersKey);
-    qc.setQueryData(mcpServersKey, (current: { servers: McpServer[] } | undefined) =>
-      patchMcpList(current, v),
-    );
-    setEnabled.mutate(v, {
-      onError: () => qc.setQueryData(mcpServersKey, previous),
-    });
-  };
-
-  const renderList = (testId: string, rows: McpServer[], readOnly: boolean, personalScope: boolean) => {
-    const open = rows.find((s) => serverKey(s) === selectedKey);
-    return (
-      <div data-testid={testId}>
-        {rows.length === 0 ? (
-          <McpEmpty personal={personalScope} canAdd={!readOnly && (personalScope ? personal : manage)} />
-        ) : (
-          <ul className="m-0 list-none p-0">
-            {rows.map((s) => (
-              <ServerRow
-                key={serverKey(s)}
-                server={s}
-                busy={remove.isPending && remove.variables?.name === s.name}
-                readOnly={readOnly}
-                onOpen={() => setSelectedKey(serverKey(s))}
-                onToggle={(enabled) => stageToggle(s, enabled)}
-                onFallback={(fallback) => stageToggle(s, s.enabled, fallback)}
-              />
-            ))}
-          </ul>
-        )}
-        {open ? (
-          <ServerDetail
-            server={open}
-            busy={remove.isPending && remove.variables?.name === open.name}
-            readOnly={readOnly}
-            onBack={() => setSelectedKey(null)}
-            onToggle={(enabled) => stageToggle(open, enabled)}
-            onFallback={(fallback) => stageToggle(open, open.enabled, fallback)}
-            onEdit={() => {
-              // The edit form is its own dialog. Closing this one keeps a single modal open.
-              setSelectedKey(null);
-              setEditing(open);
-            }}
-            onDelete={() => remove.mutate({ name: open.name, forBot: !open.owner })}
-            onTokenChanged={reload}
-          />
-        ) : null}
-      </div>
-    );
-  };
+  const renderList = (testId: string, rows: McpServer[], readOnly: boolean, personalScope: boolean) => (
+    <div data-testid={testId}>
+      {rows.length === 0 ? (
+        <McpEmpty personal={personalScope} canAdd={!readOnly && (personalScope ? personal : manage)} />
+      ) : (
+        <McpServerList servers={rows} queryKey={mcpServersKey} readOnly={readOnly} />
+      )}
+    </div>
+  );
 
   if (list.isError && !isAgentUnreachable(list.error)) {
     return (
@@ -306,13 +225,7 @@ export function McpPanel() {
         >
 
           {showTabs ? (
-            <Tabs
-              value={tab}
-              onValueChange={(value) => {
-                setTab(value as "yours" | "global");
-                setSelectedKey(null);
-              }}
-            >
+            <Tabs value={tab} onValueChange={(value) => setTab(value as "yours" | "global")}>
               <TabsList className="px-4" aria-label="MCP server ownership">
                 <TabsTrigger
                   value="yours"
@@ -357,32 +270,144 @@ export function McpPanel() {
       ) : null}
 
       <ConnectDialog
-        key={`${editing}:${startPreset?.name ?? ""}`}
-        forBot={editing === "new-bot"}
-        preset={editing === "new" ? startPreset : undefined}
-        open={creating}
-        taken={new Set((editing === "new-bot" ? global : yours).map((s) => s.name))}
+        key={`${creating}:${startPreset?.name ?? ""}`}
+        scope={creating === "new-bot" ? { kind: "global" } : { kind: "personal" }}
+        preset={creating === "new" ? startPreset : undefined}
+        open={creating !== undefined}
+        taken={new Set((creating === "new-bot" ? global : yours).map((s) => s.name))}
         onOpenChange={(open) => {
           if (!open) {
-            setEditing(undefined);
+            setCreating(undefined);
             setStartPreset(undefined);
           }
         }}
         onDone={async (name, signInError) => {
-          setEditing(undefined);
+          setCreating(undefined);
           setStartPreset(undefined);
           toast(`${name} added. It applies to the next turn.`, "ok");
           if (signInError) toast(`Signing in to ${name} could not start: ${signInError} Sign in from its details.`);
           await reload();
         }}
       />
+    </PageFrame>
+  );
+}
+
+/**
+ * McpServerList is a list of registrations with everything a row offers: the enabled and
+ * fallback switches, the details (credential, edit, remove) and the edit form. Each server is
+ * written back to its own registry, read from its owner, so the same list serves a person's
+ * servers, the organization's and a service account's.
+ */
+export function McpServerList({
+  servers,
+  queryKey,
+  readOnly,
+  returnTo,
+}: {
+  servers: McpServer[];
+  /** queryKey is the list query these rows came from: switches patch it, writes reload it. */
+  queryKey: readonly unknown[];
+  readOnly: boolean;
+  /** returnTo is where a sign-in's callback sends the browser back, when not MCP servers. */
+  returnTo?: McpReturn;
+}) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [editing, setEditing] = useState<McpServer>();
+  const reload = () => qc.invalidateQueries({ queryKey });
+
+  const setEnabled = useMutation({
+    // Enabling is an update of the whole registration, which is the only write there is: the
+    // switch sends back what the row already said with one field flipped.
+    mutationFn: (v: { server: McpServer; enabled: boolean; fallback?: boolean }) =>
+      agent.updateMcpServer({
+        server: definitionOf(v.server, { enabled: v.enabled, fallback: v.fallback }),
+        ...serverTarget(v.server),
+      }),
+    onMutate: async (v) => {
+      // Drop a list refresh that started before the click, then put the click back. The
+      // handler already painted it, so this only guards the response that arrives late.
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData(queryKey, (current: { servers: McpServer[] } | undefined) => patchMcpList(current, v));
+    },
+    onSuccess: (_res, v) => {
+      const what =
+        v.fallback === undefined
+          ? `${v.server.name} is ${v.enabled ? "enabled" : "disabled"}.`
+          : `${v.server.name} ${v.fallback ? "is shared when someone has no server of this name" : "is no longer shared"}.`;
+      toast(`${what} It applies to the next turn.`, "ok");
+    },
+    onError: (err) => toast(errorMessage(err)),
+    onSettled: () => {
+      void reload();
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: (server: McpServer) => agent.deleteMcpServer({ name: server.name, ...serverTarget(server) }),
+    onSuccess: async (_res, server) => {
+      setSelectedKey(null);
+      toast(`${server.name} removed, and its token with it.`, "ok");
+      await reload();
+    },
+    onError: (err) => toast(errorMessage(err)),
+  });
+
+  // Paint the switch on the click, before the request and the list reload. Waiting for
+  // those left the row on the old value, faded, until the list came back.
+  const stageToggle = (server: McpServer, enabled: boolean, fallback?: boolean) => {
+    const v = { server, enabled, fallback };
+    const previous = qc.getQueryData(queryKey);
+    qc.setQueryData(queryKey, (current: { servers: McpServer[] } | undefined) => patchMcpList(current, v));
+    setEnabled.mutate(v, {
+      onError: () => qc.setQueryData(queryKey, previous),
+    });
+  };
+
+  const busyWith = (s: McpServer) => remove.isPending && remove.variables !== undefined && sameServer(remove.variables, s);
+  const open = servers.find((s) => serverKey(s) === selectedKey);
+
+  return (
+    <>
+      <ul className="m-0 list-none p-0">
+        {servers.map((s) => (
+          <ServerRow
+            key={serverKey(s)}
+            server={s}
+            busy={busyWith(s)}
+            readOnly={readOnly}
+            onOpen={() => setSelectedKey(serverKey(s))}
+            onToggle={(enabled) => stageToggle(s, enabled)}
+            onFallback={(fallback) => stageToggle(s, s.enabled, fallback)}
+          />
+        ))}
+      </ul>
+      {open ? (
+        <ServerDetail
+          server={open}
+          busy={busyWith(open)}
+          readOnly={readOnly}
+          returnTo={returnTo}
+          onBack={() => setSelectedKey(null)}
+          onToggle={(enabled) => stageToggle(open, enabled)}
+          onFallback={(fallback) => stageToggle(open, open.enabled, fallback)}
+          onEdit={() => {
+            // The edit form is its own dialog. Closing this one keeps a single modal open.
+            setSelectedKey(null);
+            setEditing(open);
+          }}
+          onDelete={() => remove.mutate(open)}
+          onTokenChanged={reload}
+        />
+      ) : null}
       <ServerDialog
-        key={editingServer?.name ?? "closed"}
-        server={editingServer}
-        forBot={editingForBot}
-        open={editingServer !== undefined}
-        onOpenChange={(open) => {
-          if (!open) setEditing(undefined);
+        key={editing ? serverKey(editing) : "closed"}
+        server={editing}
+        open={editing !== undefined}
+        onOpenChange={(next) => {
+          if (!next) setEditing(undefined);
         }}
         onDone={async (name) => {
           setEditing(undefined);
@@ -390,7 +415,7 @@ export function McpPanel() {
           await reload();
         }}
       />
-    </PageFrame>
+    </>
   );
 }
 
@@ -602,10 +627,12 @@ function ServerDetail({
   onEdit,
   onDelete,
   onTokenChanged,
+  returnTo,
 }: {
   server: McpServer;
   busy: boolean;
   readOnly?: boolean;
+  returnTo?: McpReturn;
   onBack: () => void;
   onToggle: (enabled: boolean) => void;
   onFallback: (fallback: boolean) => void;
@@ -617,7 +644,8 @@ function ServerDetail({
   const [tokenOpen, setTokenOpen] = useState(false);
   const [signInError, setSignInError] = useState<string>();
   const uid = useId();
-  const personal = Boolean(server.owner);
+  const scope = serverScope(server);
+  const personal = scope.kind !== "global";
   const playbooks =
     server.playbooks.length > 0
       ? server.playbooks.map((p) => `/${p}`).join(", ")
@@ -628,7 +656,7 @@ function ServerDetail({
       agent.startMcpOAuth({
         name: server.name,
         redirectUri: callbackURL(),
-        forBot: !server.owner,
+        ...serverTarget(server),
       }),
     onSuccess: (res) => {
       setSignInError(undefined);
@@ -637,6 +665,8 @@ function ServerDetail({
         state: res.state,
         name: server.name,
         issuer: res.issuer,
+        returnTo: returnTo?.path,
+        returnLabel: returnTo?.label,
       });
       window.location.assign(res.authorizeUrl);
     },
@@ -663,7 +693,7 @@ function ServerDetail({
           <ServerIcon server={server} large />
           <div className="min-w-0">
             <p className="mb-1 text-xs font-bold tracking-[0.08em] text-muted uppercase">
-              {personal ? "Personal MCP server" : "Global MCP server"}
+              {scope.kind === "service" ? `${scope.name}'s MCP server` : personal ? "Personal MCP server" : "Global MCP server"}
             </p>
             <DialogTitle className="text-2xl leading-tight font-bold tracking-normal break-all">
               {server.name}
@@ -764,7 +794,11 @@ function ServerDetail({
           {server.url}
         </DetailField>
         <DetailField label="Ownership">
-          {personal ? "Yours · personal to your account" : "Global · shared with the workspace"}
+          {scope.kind === "service"
+            ? `${scope.name}'s own · only its playbooks`
+            : personal
+              ? "Yours · personal to your account"
+              : "Global · shared with the workspace"}
         </DetailField>
         <DetailField label="Credential">
           {server.tokenSet
@@ -821,7 +855,7 @@ function ServerDetail({
           <div className="min-w-0">
             <h4 className="m-0 text-base font-bold">Remove server</h4>
             <p className="mt-1 mb-0 text-sm text-soft">
-              Remove this registration from {personal ? "your account" : "the workspace"}. This
+              Remove this registration from {scopeOwnerLabel(scope)}. This
               action needs confirmation.
             </p>
           </div>
@@ -857,7 +891,7 @@ function ServerDetail({
               Remove MCP server?
             </DialogTitle>
             <DialogDescription className="text-base text-soft">
-              Remove {server.name} from {personal ? "Yours" : "Global"}? The stored token goes
+              Remove {server.name} from {scope.kind === "service" ? scope.name : personal ? "Yours" : "Global"}? The stored token goes
               with it. There is no undo.
             </DialogDescription>
           </DialogHeader>
@@ -922,13 +956,11 @@ function DetailField({
  */
 function ServerDialog({
   server,
-  forBot = false,
   open,
   onOpenChange,
   onDone,
 }: {
   server?: McpServer;
-  forBot?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: (name: string) => void | Promise<void>;
@@ -942,6 +974,7 @@ function ServerDialog({
   const [error, setError] = useState<string>();
   const name = server?.name ?? "";
   const description = server?.description ?? "";
+  const forBot = server !== undefined && !server.owner;
 
   const { changeUrl, changeConfig, toggleAdvanced } = entrySync({ url, setUrl, config, setConfig, setAdvanced });
 
@@ -956,7 +989,7 @@ function ServerDialog({
           config: config.trim(),
           fallback: forBot ? fallback : false,
         },
-        forBot,
+        ...serverTarget(server ?? {}),
       }),
     onSuccess: async () => {
       await onDone(name);
@@ -1176,6 +1209,9 @@ function ToggleRow({
 
 type AuthChoice = "signin" | "token" | "none";
 
+/** McpSeed is a server's definition a new registration starts from. */
+export type McpSeed = { name: string; url: string; description: string; config: string };
+
 type ConnectResult = { redirecting: true } | { redirecting: false; signInError?: string };
 
 /** The categories the presets use, in a stable order, so the rail does not reshuffle. */
@@ -1188,23 +1224,33 @@ const MCP_CATEGORIES = [...new Set(MCP_PRESETS.map((p) => p.category))].sort();
  * says no. The second sets it up, and asks how Podium should sign in: a sign-in starts right
  * after the server is added, since the OAuth flow needs a registration to attach to.
  */
-function ConnectDialog({
-  forBot,
+export function ConnectDialog({
+  scope,
   preset: startPreset,
+  seed,
   open,
   taken,
+  shadows,
+  returnTo,
   onOpenChange,
   onDone,
 }: {
-  forBot: boolean;
+  scope: McpScope;
   /** preset starts on a product rather than on the list (?add=linear). */
   preset?: McpPreset;
+  /** seed starts on the form, filled in from a server somebody else has (the organization's). */
+  seed?: McpSeed;
   open: boolean;
   taken: Set<string>;
+  /** shadows are names this scope may reuse, which take the place of the organization's. */
+  shadows?: Set<string>;
+  returnTo?: McpReturn;
   onOpenChange: (open: boolean) => void;
   onDone: (name: string, signInError?: string) => void | Promise<void>;
 }) {
-  const [picked, setPicked] = useState<McpPreset | "custom" | undefined>(startPreset);
+  const [picked, setPicked] = useState<McpPreset | "custom" | undefined>(
+    startPreset ?? (seed ? (presetFor(seed) ?? "custom") : undefined),
+  );
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>("All");
 
@@ -1213,7 +1259,7 @@ function ConnectDialog({
       <DialogContent className="flex h-[min(780px,calc(100vh-2rem))] max-w-[880px] flex-col gap-0 overflow-hidden p-0">
         {picked === undefined ? (
           <ServicePicker
-            forBot={forBot}
+            scope={scope}
             taken={taken}
             query={query}
             onQuery={setQuery}
@@ -1226,8 +1272,11 @@ function ConnectDialog({
           <ConnectForm
             key={picked === "custom" ? "custom" : picked.name}
             preset={picked === "custom" ? undefined : picked}
-            forBot={forBot}
+            seed={seed}
+            scope={scope}
             taken={taken}
+            shadows={shadows}
+            returnTo={returnTo}
             onBack={() => setPicked(undefined)}
             onDone={onDone}
           />
@@ -1237,17 +1286,23 @@ function ConnectDialog({
   );
 }
 
-function ScopeChip({ forBot }: { forBot: boolean }) {
+function ScopeChip({ scope }: { scope: McpScope }) {
   return (
     <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong bg-raised px-2 text-xs font-bold text-soft">
-      {forBot ? <Globe aria-hidden className="size-3" /> : <User aria-hidden className="size-3" />}
-      {forBot ? "Global" : "Personal"}
+      {scope.kind === "global" ? (
+        <Globe aria-hidden className="size-3" />
+      ) : scope.kind === "service" ? (
+        <Bot aria-hidden className="size-3" />
+      ) : (
+        <User aria-hidden className="size-3" />
+      )}
+      {scope.kind === "global" ? "Global" : scope.kind === "service" ? `For ${scope.name}` : "Personal"}
     </span>
   );
 }
 
 function ServicePicker({
-  forBot,
+  scope,
   taken,
   query,
   onQuery,
@@ -1256,7 +1311,7 @@ function ServicePicker({
   onPick,
   onCancel,
 }: {
-  forBot: boolean;
+  scope: McpScope;
   taken: Set<string>;
   query: string;
   onQuery: (q: string) => void;
@@ -1283,7 +1338,7 @@ function ServicePicker({
       <div className="grid gap-3.5 border-b border-border px-6 pt-5 pb-4">
         <div className="flex flex-wrap items-center gap-2.5 pr-8">
           <DialogTitle className="text-2xl leading-tight font-bold tracking-normal">Connect an MCP server</DialogTitle>
-          <ScopeChip forBot={forBot} />
+          <ScopeChip scope={scope} />
         </div>
         <DialogDescription className="sr-only">
           Pick a service to fill in its endpoint, or connect any server by its URL.
@@ -1428,33 +1483,45 @@ function ServicePicker({
 
 function ConnectForm({
   preset,
-  forBot,
+  seed,
+  scope,
   taken,
+  shadows,
+  returnTo,
   onBack,
   onDone,
 }: {
   preset?: McpPreset;
-  forBot: boolean;
+  seed?: McpSeed;
+  scope: McpScope;
   taken: Set<string>;
+  shadows?: Set<string>;
+  returnTo?: McpReturn;
   onBack: () => void;
   onDone: (name: string, signInError?: string) => void | Promise<void>;
 }) {
   const brand = useBrand();
   const uid = useId();
-  const [name, setName] = useState(preset?.name ?? "");
-  const [url, setUrl] = useState(preset?.url ?? "");
+  const forBot = scope.kind === "global";
+  const service = scope.kind === "service";
+  const [name, setName] = useState(seed?.name ?? preset?.name ?? "");
+  const [url, setUrl] = useState(seed?.url ?? preset?.url ?? "");
   // A known service almost always signs in. A custom server may need nothing at all, and a
-  // sign-in it does not support would only fail after the server is added.
-  const [auth, setAuth] = useState<AuthChoice>(preset ? "signin" : "none");
+  // sign-in it does not support would only fail after the server is added. A service account
+  // is usually given a key made for it, since a sign-in has to be as its own user.
+  const [auth, setAuth] = useState<AuthChoice>(
+    service && !preset?.signInOnly ? "token" : preset || seed ? "signin" : "none",
+  );
   const [token, setToken] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [fallback, setFallback] = useState(false);
-  const [config, setConfig] = useState("");
-  const [advanced, setAdvanced] = useState(false);
+  const [config, setConfig] = useState(seed?.config ?? "");
+  const [advanced, setAdvanced] = useState(Boolean(seed?.config));
   const [error, setError] = useState<string>();
   const help = tokenHelp(preset);
   const label = preset?.label ?? "OAuth";
-  const description = preset?.description ?? "";
+  const description = seed?.description || preset?.description || "";
+  const target = scopeTarget(scope);
 
   const { changeUrl, changeConfig, toggleAdvanced } = entrySync({ url, setUrl, config, setConfig, setAdvanced });
 
@@ -1471,14 +1538,21 @@ function ConnectForm({
           fallback: forBot ? fallback : false,
         },
         token: auth === "token" ? token.trim() : "",
-        forBot,
+        ...target,
       });
       if (auth !== "signin") return { redirecting: false };
       // The server is stored by now, so a sign-in that cannot start is not a failed add:
       // it is reported, and the details dialog can try again.
       try {
-        const res = await agent.startMcpOAuth({ name: n, redirectUri: callbackURL(), forBot });
-        rememberPending({ flowId: res.flowId, state: res.state, name: n, issuer: res.issuer });
+        const res = await agent.startMcpOAuth({ name: n, redirectUri: callbackURL(), ...target });
+        rememberPending({
+          flowId: res.flowId,
+          state: res.state,
+          name: n,
+          issuer: res.issuer,
+          returnTo: returnTo?.path,
+          returnLabel: returnTo?.label,
+        });
         window.location.assign(res.authorizeUrl);
         return { redirecting: true };
       } catch (err) {
@@ -1496,6 +1570,7 @@ function ConnectForm({
   if (name.trim() !== "" && taken.has(name.trim())) {
     problems.push(`A server named ${name.trim()} is already registered.`);
   }
+  const shadowing = name.trim() !== "" && !taken.has(name.trim()) && (shadows?.has(name.trim()) ?? false);
   const configProblems = configProblemsOf(config);
   const ready =
     name.trim() !== "" &&
@@ -1509,10 +1584,12 @@ function ConnectForm({
     {
       id: "signin",
       title: `Sign in with ${label}`,
-      body: preset
-        ? `Add the server, then sign in on ${preset.label} and come straight back.`
-        : "Add the server, then sign in on its authorization server and come straight back.",
-      recommended: Boolean(preset),
+      body: service
+        ? `Add the server, then sign in on ${preset?.label ?? "its authorization server"} as ${scope.name}'s own user and come straight back.`
+        : preset
+          ? `Add the server, then sign in on ${preset.label} and come straight back.`
+          : "Add the server, then sign in on its authorization server and come straight back.",
+      recommended: !service && Boolean(preset),
     },
     ...(preset?.signInOnly
       ? []
@@ -1520,7 +1597,10 @@ function ConnectForm({
           {
             id: "token" as const,
             title: preset ? "Paste an API key" : "Paste a token",
-            body: "For a key scoped to one project, or a service account. Sent as Authorization: Bearer.",
+            body: service
+              ? `A key made for ${scope.name}, scoped to what it needs. Sent as Authorization: Bearer.`
+              : "For a key scoped to one project, or a service account. Sent as Authorization: Bearer.",
+            recommended: service,
           },
         ]),
     {
@@ -1566,7 +1646,11 @@ function ConnectForm({
             <div>
               <dt className="text-xs font-bold text-muted">Scope</dt>
               <dd className="m-0 mt-0.5 text-sm">
-                {forBot ? "Global · shared with the workspace" : "Personal · only your playbooks"}
+                {service
+                  ? `${scope.name}'s own · only its playbooks`
+                  : forBot
+                    ? "Global · shared with the workspace"
+                    : "Personal · only your playbooks"}
               </dd>
             </div>
           </dl>
@@ -1595,7 +1679,11 @@ function ConnectForm({
                 label="Name"
                 required
                 problems={problems}
-                hint="Playbooks name it. It can't change later."
+                hint={
+                  shadowing
+                    ? `The organization has one of this name. ${scopeOwnerLabel(scope)} uses this one instead.`
+                    : "Playbooks name it. It can't change later."
+                }
               >
                 {(control) => (
                   <Input
@@ -1646,7 +1734,9 @@ function ConnectForm({
                   <span className="grid min-w-0 gap-0.5">
                     <span className="flex flex-wrap items-center gap-2">
                       <strong className="text-[15px]">{o.title}</strong>
-                      {o.recommended ? <Badge variant="run">Recommended</Badge> : null}
+                      {o.recommended ? (
+                        <Badge variant="run">{service ? "Usual for a service account" : "Recommended"}</Badge>
+                      ) : null}
                     </span>
                     <span className="text-sm leading-snug text-soft">{o.body}</span>
                   </span>
@@ -1674,7 +1764,11 @@ function ConnectForm({
           <ToggleRow
             id={`${uid}-enabled`}
             title="Enabled"
-            body="Available to playbooks that name it from the next turn."
+            body={
+              service
+                ? "Available to its playbooks that name it, from the next turn."
+                : "Available to playbooks that name it from the next turn."
+            }
             checked={enabled}
             onChange={setEnabled}
           />
@@ -1764,7 +1858,7 @@ function TokenDialog({
 
   const save = useMutation({
     mutationFn: () =>
-      agent.setMcpServerToken({ name: server.name, token: token.trim(), forBot: !server.owner }),
+      agent.setMcpServerToken({ name: server.name, token: token.trim(), ...serverTarget(server) }),
     onSuccess: () => {
       toast(`${server.name}'s token is stored. It applies to the next turn.`, "ok");
       done();
@@ -1773,7 +1867,7 @@ function TokenDialog({
   });
 
   const clear = useMutation({
-    mutationFn: () => agent.clearMcpServerToken({ name: server.name, forBot: !server.owner }),
+    mutationFn: () => agent.clearMcpServerToken({ name: server.name, ...serverTarget(server) }),
     onSuccess: () => {
       toast(`${server.name}'s token is removed. It stays registered.`, "ok");
       done();

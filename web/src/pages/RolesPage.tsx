@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Users, X } from "lucide-react";
-import { Empty } from "../components/Empty";
+import { Bot, Copy, History, Plus, User, Users, X } from "lucide-react";
+import { HolderPicker, type Holder } from "../components/access/HolderPicker";
+import { LevelRow, LevelTable } from "../components/access/LevelTable";
+import { LevelToggle } from "../components/access/LevelToggle";
 import { TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { Alert } from "../components/ui/alert";
-import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
   Dialog,
@@ -17,14 +19,14 @@ import {
 } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
-import type { Role } from "../gen/podium/v1/user_pb";
+import type { PlaybookAccess, Role, ServiceAccount, User as Person } from "../gen/podium/v1/user_pb";
+import { auditLogPath } from "../lib/audit";
 import { agent, errorMessage, users } from "../lib/client";
 import { useViewer } from "../lib/identity";
+import { serviceAccountPath } from "../lib/mcp";
 import {
   AREA_GROUPS,
+  PLAYBOOK_LEVELS,
   areaLabel,
   levelLabel,
   levelRank,
@@ -32,23 +34,56 @@ import {
   type AreaGroup,
 } from "../lib/permissions";
 import { canManageInfra, canManageUsers, RoleAdmin, RoleMember, RoleOwner } from "../lib/rbac";
+import { serviceAccountsKey } from "../lib/serviceAccounts";
+import { useLeaveWarning } from "../lib/unsaved";
 import { cn } from "../lib/utils";
 
 const rolesKey = ["roles"];
 const NEW = "new";
 
+/** Open is the role the editor shows: a stored one, or a new one, perhaps copied from another. */
+type Open = { id: string; from?: undefined } | { id: typeof NEW; from?: Role };
+
 /**
- * RolesPage is Settings → Roles: every role, and for the one open, what it allows and who
- * holds it. Owner and admin hold everything and are shown, not edited. Member is what
- * everybody signed in gets, and an owner may narrow or widen it. A custom role adds to Member.
- * Only an owner changes any of it; everybody who may see Members may read it.
+ * RolesPage is Settings → Roles: every role, and for the one open, what it allows, which
+ * restricted playbooks it runs and who holds it. Owner and admin hold everything and are shown,
+ * not edited. Member is what everybody signed in gets, and an owner may narrow or widen it. A
+ * custom role adds to Member. An owner changes a role and who holds it; an admin, which
+ * playbooks it runs. Everybody who may see Members may read it.
  */
 export function RolesPage() {
   const viewer = useViewer();
-  const manage = canManageUsers(viewer);
+  const owner = canManageUsers(viewer);
   const rolesQuery = useQuery({ queryKey: rolesKey, queryFn: () => users.listRoles({}) });
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => users.listUsers({}) });
-  const [selected, setSelected] = useState<string>(RoleMember);
+  const accountsQuery = useQuery({ queryKey: serviceAccountsKey, queryFn: () => users.listServiceAccounts({}) });
+  const accessQuery = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}) });
+  const [open, setOpen] = useState<Open>({ id: RoleMember });
+  // The open role's form has edits not saved yet: switching asks first rather than drop them.
+  const [unsaved, setUnsaved] = useState(false);
+  const [pending, setPending] = useState<Open>();
+  const listRef = useRef<HTMLElement>(null);
+  const editorRef = useRef<HTMLElement>(null);
+  const picked = useRef(false);
+  // On a narrow screen the editor sits under the list, so a tapped role would open out of
+  // sight: bring it into view. Not on first load, and not where the two sit side by side.
+  useEffect(() => {
+    if (!picked.current) return;
+    picked.current = false;
+    const list = listRef.current?.getBoundingClientRect();
+    const editor = editorRef.current;
+    if (list && editor && editor.getBoundingClientRect().top >= list.bottom - 1) {
+      editor.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    }
+  }, [open]);
+  const show = (next: Open) => {
+    picked.current = true;
+    setOpen(next);
+  };
+  const go = (next: Open) => {
+    if (unsaved && (next.id !== open.id || next.id === NEW)) setPending(next);
+    else show(next);
+  };
 
   const roles = useMemo(() => rolesQuery.data?.roles ?? [], [rolesQuery.data]);
   const offered = useMemo(() => {
@@ -71,39 +106,72 @@ export function RolesPage() {
   const builtin = roles.filter((r) => r.builtin);
   const custom = roles.filter((r) => !r.builtin);
   const member = roles.find((r) => r.id === RoleMember);
-  const open = selected === NEW ? undefined : (roles.find((r) => r.id === selected) ?? member);
+  const role = open.id === NEW ? undefined : (roles.find((r) => r.id === open.id) ?? member);
+  const selected = open.id === NEW ? NEW : role?.id;
 
   return (
-    <div className="flex flex-wrap items-start gap-6 p-6">
-      <aside className="flex min-w-0 flex-[1_1_240px] flex-col gap-2" aria-label="Roles">
-        <RoleList title="Built in" roles={builtin} selected={open?.id} onSelect={setSelected} />
+    <div className="flex flex-wrap items-start gap-6 p-4 sm:p-6">
+      <aside ref={listRef} className="flex min-w-0 flex-[1_1_240px] flex-col gap-2" aria-label="Roles">
+        <RoleList title="Built in" roles={builtin} selected={selected} onSelect={(id) => go({ id })} />
         <RoleList
           title="Custom"
           roles={custom}
-          selected={selected === NEW ? NEW : open?.id}
-          onSelect={setSelected}
+          selected={selected}
+          onSelect={(id) => go({ id })}
           empty="No custom roles yet. Add one to give a group of people more than Member."
         />
-        {manage ? (
-          <Button variant="outline" className="mt-2" onClick={() => setSelected(NEW)}>
+        {owner ? (
+          <Button variant="outline" className="mt-2" onClick={() => go({ id: NEW })}>
             <Plus /> Add a role
           </Button>
         ) : null}
       </aside>
-      <section className="min-w-0 flex-[999_1_600px] rounded-md border border-border bg-panel">
+      <section ref={editorRef} className="min-w-0 flex-[999_1_600px] scroll-mt-4 rounded-md border border-border bg-panel">
         <RoleEditor
-          // Keyed so switching roles, or a save landing, starts the form from what is stored.
-          key={open ? `${open.id}:${open.updatedAt?.seconds ?? ""}` : NEW}
-          role={open}
+          // Keyed so switching roles starts the form from what is stored.
+          key={open.id === NEW ? `${NEW}:${open.from?.id ?? ""}` : (role?.id ?? "")}
+          role={role}
+          template={open.id === NEW ? open.from : undefined}
           member={member}
           offered={offered}
           people={usersQuery.data?.users ?? []}
-          manage={manage}
-          onCreated={(id) => setSelected(id)}
-          onDeleted={() => setSelected(RoleMember)}
+          accounts={accountsQuery.data?.accounts ?? []}
+          access={accessQuery.data?.access ?? []}
+          accessError={accessQuery.error ?? undefined}
           roleNames={new Map(roles.map((r) => [r.id, r.name]))}
+          takenNames={roles.map((r) => r.name.toLowerCase())}
+          onCreated={(id) => setOpen({ id })}
+          onDeleted={() => setOpen({ id: RoleMember })}
+          onDuplicate={(from) => go({ id: NEW, from })}
+          onUnsaved={setUnsaved}
         />
       </section>
+      <Dialog open={pending !== undefined} onOpenChange={(o) => !o && setPending(undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard your changes?</DialogTitle>
+            <DialogDescription>
+              {role ? `What you changed in ${role.name}` : "The role you were adding"} isn&rsquo;t saved. Leaving it
+              drops those changes.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPending(undefined)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (pending) show(pending);
+                setPending(undefined);
+                setUnsaved(false);
+              }}
+            >
+              Discard changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -141,13 +209,7 @@ function RoleList({
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0 truncate text-sm font-semibold text-fg">{r.name}</span>
-                  <span
-                    className="inline-flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums"
-                    aria-label={`${r.memberCount} ${r.memberCount === 1 ? "person" : "people"}`}
-                  >
-                    <Users aria-hidden className="size-3.5 translate-y-[2px]" />
-                    {r.memberCount}
-                  </span>
+                  <HeadCount role={r} />
                 </span>
                 {roleSummary(r) ? <span className="mt-0.5 block text-xs text-muted">{roleSummary(r)}</span> : null}
               </button>
@@ -159,6 +221,32 @@ function RoleList({
   );
 }
 
+/** HeadCount is how many people hold a role, and beside it how many service accounts, if any. */
+function HeadCount({ role }: { role: Role }) {
+  const people = role.memberCount;
+  const services = role.serviceAccountCount;
+  const label = [
+    `${people} ${people === 1 ? "person" : "people"}`,
+    services ? `${services} service ${services === 1 ? "account" : "accounts"}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <span className="inline-flex shrink-0 items-center gap-2.5 text-xs text-muted tabular-nums" aria-label={label}>
+      <span className="inline-flex items-center gap-1">
+        <Users aria-hidden className="size-3.5 translate-y-[2px]" />
+        {people}
+      </span>
+      {services ? (
+        <span className="inline-flex items-center gap-1">
+          <Bot aria-hidden className="size-3.5 translate-y-[2px]" />
+          {services}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /** roleSummary is the line under a role's name: what it is, without its head count. */
 function roleSummary(r: Role): string {
   if (r.id === RoleOwner) return "Everything, including people and roles";
@@ -167,58 +255,199 @@ function roleSummary(r: Role): string {
   return r.description;
 }
 
-type Draft = { name: string; description: string; permissions: Record<string, string> };
+/**
+ * Edits are what the open role's form changes and has not saved. Each part is kept as a change
+ * over what is stored, so a list that refreshes underneath (somebody else's save) shows through
+ * wherever this form changed nothing.
+ */
+type Edits = {
+  name?: string;
+  description?: string;
+  permissions?: Record<string, string>;
+  /** grants is a level per restricted playbook. */
+  grants: Record<string, string>;
+  added: string[];
+  removed: string[];
+};
+
+const NO_EDITS: Edits = { grants: {}, added: [], removed: [] };
 
 function RoleEditor({
   role,
+  template,
   member,
   offered,
   people,
-  manage,
+  accounts,
+  access,
+  accessError,
+  roleNames,
+  takenNames,
   onCreated,
   onDeleted,
-  roleNames,
+  onDuplicate,
+  onUnsaved,
 }: {
-  roleNames: Map<string, string>;
   role?: Role;
+  template?: Role;
   member?: Role;
   offered: Map<string, string[]>;
-  people: { login: string; displayName: string; customRoleIds: string[] }[];
-  manage: boolean;
+  people: Person[];
+  accounts: ServiceAccount[];
+  access: PlaybookAccess[];
+  accessError?: Error;
+  roleNames: Map<string, string>;
+  takenNames: string[];
   onCreated: (id: string) => void;
   onDeleted: () => void;
+  onDuplicate: (from: Role) => void;
+  onUnsaved: (unsaved: boolean) => void;
 }) {
+  const viewer = useViewer();
+  const owner = canManageUsers(viewer);
+  const admin = canManageInfra(viewer);
   const qc = useQueryClient();
   const toast = useToast();
   const creating = !role;
   const fixed = role?.id === RoleOwner || role?.id === RoleAdmin;
   const isMember = role?.id === RoleMember;
-  const editable = manage && !fixed;
-  const initial: Draft = {
+  const custom = creating || !role.builtin;
+  // An owner changes a role and who holds it; an admin, which playbooks it runs.
+  const editFields = owner && !fixed;
+  const editGrants = admin && custom;
+  const editHolders = owner && custom;
+
+  const [edits, setEdits] = useState<Edits>(() =>
+    template
+      ? {
+          ...NO_EDITS,
+          name: `${template.name} copy`,
+          description: template.description,
+          permissions: { ...template.permissions },
+          grants: Object.fromEntries(
+            access.filter((a) => a.restricted && a.grants[template.id]).map((a) => [a.playbook, a.grants[template.id]]),
+          ),
+        }
+      : NO_EDITS,
+  );
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [failure, setFailure] = useState<string>();
+
+  const savedFields = {
     name: role?.name ?? "",
     description: role?.description ?? "",
-    permissions: { ...(role?.permissions ?? {}) },
+    permissions: role?.permissions ?? {},
   };
-  const [draft, setDraft] = useState<Draft>(initial);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const name = edits.name ?? savedFields.name;
+  const description = edits.description ?? savedFields.description;
+  const permissions = edits.permissions ?? savedFields.permissions;
+  const restricted = access.filter((a) => a.restricted);
+  const savedGrant = (a: PlaybookAccess) => (role ? (a.grants[role.id] ?? "none") : "none");
+  const grantOf = (a: PlaybookAccess) => edits.grants[a.playbook] ?? savedGrant(a);
+  const changedGrants = restricted.filter((a) => grantOf(a) !== savedGrant(a));
 
-  const refresh = async () => {
-    await qc.invalidateQueries({ queryKey: rolesKey });
-    await qc.invalidateQueries({ queryKey: ["users"] });
-  };
+  const everyone: Holder[] = [
+    ...people.map((p) => ({ login: p.login, name: p.displayName || p.login, kind: "person" as const, detail: p.login })),
+    ...accounts.map((a) => ({
+      login: a.login,
+      name: a.name,
+      kind: "service" as const,
+      detail: a.description || "Service account",
+    })),
+  ];
+  const rolesOf = (login: string) =>
+    people.find((p) => p.login === login)?.customRoleIds ?? accounts.find((a) => a.login === login)?.customRoleIds ?? [];
+  const savedHolders = role ? everyone.filter((h) => rolesOf(h.login).includes(role.id)) : [];
+  const holders = [
+    ...savedHolders.filter((h) => !edits.removed.includes(h.login)),
+    ...everyone.filter((h) => edits.added.includes(h.login)),
+  ];
+  const candidates = everyone.filter((h) => !holders.some((x) => x.login === h.login));
+
+  const fieldsDirty =
+    name.trim() !== savedFields.name ||
+    description.trim() !== savedFields.description ||
+    JSON.stringify(normalized(permissions)) !== JSON.stringify(normalized(savedFields.permissions));
+  const dirty = creating || fieldsDirty || changedGrants.length > 0 || edits.added.length > 0 || edits.removed.length > 0;
+  // A new role counts as unsaved once anything was typed or picked; an untouched one doesn't.
+  const unsaved = creating
+    ? Boolean(
+        edits.name?.trim() ||
+          edits.description?.trim() ||
+          edits.permissions ||
+          Object.keys(edits.grants).length ||
+          edits.added.length,
+      )
+    : dirty;
+  useLeaveWarning(unsaved);
+  useEffect(() => {
+    onUnsaved(unsaved);
+  }, [unsaved, onUnsaved]);
+  useEffect(() => () => onUnsaved(false), [onUnsaved]);
+  const nameTaken = name.trim() !== "" && name.trim().toLowerCase() !== savedFields.name.toLowerCase() && takenNames.includes(name.trim().toLowerCase());
+  const nameProblem = !isMember && !fixed && name.trim() === "" ? "Give it a name." : nameTaken ? "Another role has this name." : undefined;
+
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: rolesKey }),
+      qc.invalidateQueries({ queryKey: ["users"] }),
+      qc.invalidateQueries({ queryKey: serviceAccountsKey }),
+      qc.invalidateQueries({ queryKey: playbookAccessKey }),
+    ]);
+
+  // A save is the role, then each playbook, then each holder, in that order. What lands is
+  // taken out of the edits as it lands, so a step that fails leaves only what didn't save.
   const save = useMutation({
     mutationFn: async () => {
-      const body = { name: draft.name.trim(), description: draft.description.trim(), permissions: draft.permissions };
-      if (creating) return (await users.createRole(body)).role;
-      return (await users.updateRole({ id: role.id, ...body })).role;
+      let id = role?.id ?? "";
+      const body = { name: name.trim(), description: description.trim(), permissions };
+      if (creating) {
+        const created = (await users.createRole(body)).role;
+        if (!created) throw new Error("The server did not return the new role.");
+        id = created.id;
+      } else if (fieldsDirty) {
+        await users.updateRole({ id, ...body });
+      }
+      setEdits((e) => ({ ...e, name: undefined, description: undefined, permissions: undefined }));
+      for (const a of changedGrants) {
+        const grants = { ...a.grants };
+        const level = grantOf(a);
+        if (level === "none") delete grants[id];
+        else grants[id] = level;
+        try {
+          await users.setPlaybookAccess({ access: { playbook: a.playbook, restricted: true, grants } });
+        } catch (err) {
+          throw new Error(`/${a.playbook}: ${errorMessage(err)}`, { cause: err });
+        }
+        setEdits((e) => {
+          const next = { ...e.grants };
+          delete next[a.playbook];
+          return { ...e, grants: next };
+        });
+      }
+      for (const login of [...edits.added, ...edits.removed]) {
+        const now = rolesOf(login);
+        const roleIds = edits.added.includes(login) ? [...new Set([...now, id])] : now.filter((r) => r !== id);
+        try {
+          await users.setUserCustomRoles({ login, roleIds });
+        } catch (err) {
+          throw new Error(`${everyone.find((h) => h.login === login)?.name ?? login}: ${errorMessage(err)}`, { cause: err });
+        }
+        setEdits((e) => ({ ...e, added: e.added.filter((x) => x !== login), removed: e.removed.filter((x) => x !== login) }));
+      }
+      return { id, name: body.name };
     },
-    onSuccess: async (saved) => {
-      toast(creating ? `${saved?.name} added.` : `${saved?.name} saved.`, "ok");
+    onMutate: () => setFailure(undefined),
+    onSuccess: async ({ id, name: saved }) => {
       await refresh();
-      if (creating && saved) onCreated(saved.id);
+      toast(creating ? `${saved} added.` : `${saved || role?.name} saved.`, "ok");
+      setEdits(NO_EDITS);
+      if (creating) onCreated(id);
     },
-    onError: (err) => toast(errorMessage(err)),
+    onError: async (err) => {
+      setFailure(errorMessage(err));
+      await refresh();
+    },
   });
   const remove = useMutation({
     mutationFn: () => users.deleteRole({ id: role?.id ?? "" }),
@@ -232,102 +461,263 @@ function RoleEditor({
   });
 
   const title = creating ? "New role" : role.name;
+  const shownName = name.trim() || (creating ? "this role" : title);
   const groups = groupsFor(offered);
   // A custom role adds to Member, so where Member already gives as much the setting does
   // nothing; say so rather than let an owner think they took something away.
-  const floor = role?.builtin ? undefined : member?.permissions;
+  const floor = custom ? member?.permissions : undefined;
+  const editable = editFields || editGrants || editHolders;
+  const affected = savedHolders.length;
 
   return (
-    <div className="flex flex-col gap-7 p-6">
-      <div className="flex flex-wrap items-end gap-4">
-        {isMember || fixed ? (
-          <div className="min-w-0 flex-[1_1_320px]">
-            <h2 className="text-lg font-bold text-fg">{title}</h2>
-            <p className="text-sm text-soft">{role?.description}</p>
-          </div>
-        ) : (
-          <>
-            <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
-              <Label htmlFor="role-name">Role name</Label>
-              <Input
-                id="role-name"
-                value={draft.name}
-                maxLength={40}
-                disabled={!editable}
-                placeholder="Ops"
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
+    <div className="flex flex-col">
+      <div className="flex flex-col gap-8 p-4 sm:p-6">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold break-words text-fg">{title}</h2>
+              <p className="text-sm text-soft">
+                {fixed
+                  ? roleSummary(role)
+                  : isMember
+                    ? "What everybody signed in gets. Custom roles add to it."
+                    : creating
+                      ? template
+                        ? `A copy of ${template.name}: its access and playbooks, but nobody in it yet.`
+                        : "What a group of people may see and change, on top of Member."
+                      : `Adds to Member for the ${affected === 1 ? "one holder" : `${affected} holders`} below.`}
+              </p>
             </div>
-            <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-1.5">
-              <Label htmlFor="role-description">Description</Label>
-              <Input
-                id="role-description"
-                value={draft.description}
-                maxLength={200}
-                disabled={!editable}
-                placeholder="What this group works on"
-                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-              />
-            </div>
-          </>
-        )}
-        {editable ? (
-          <div className="flex gap-2">
-            {!creating && !isMember ? (
-              <Button variant="outline" className="text-err" onClick={() => setConfirmDelete(true)}>
-                Delete role
-              </Button>
+            {!creating && custom && (owner || admin) ? (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {admin ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={auditLogPath({ subject: role.id })}>
+                      <History /> History
+                    </Link>
+                  </Button>
+                ) : null}
+                {owner ? (
+                  <Button variant="outline" size="sm" onClick={() => onDuplicate(role)}>
+                    <Copy /> Duplicate
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
-            <Button
-              onClick={() => save.mutate()}
-              disabled={!dirty || save.isPending || (!isMember && draft.name.trim() === "")}
-            >
-              {creating ? "Add role" : "Save changes"}
-            </Button>
           </div>
+          {custom ? (
+            <div className="flex flex-wrap gap-4">
+              <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
+                <Label htmlFor="role-name">Role name</Label>
+                <Input
+                  id="role-name"
+                  value={name}
+                  maxLength={40}
+                  disabled={!editFields}
+                  placeholder="Ops"
+                  aria-invalid={nameTaken || undefined}
+                  aria-describedby={nameTaken ? "role-name-problem" : undefined}
+                  onChange={(e) => setEdits({ ...edits, name: e.target.value })}
+                />
+                {nameTaken ? (
+                  <p id="role-name-problem" className="text-sm text-err">
+                    Another role has this name.
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-1.5">
+                <Label htmlFor="role-description">Description</Label>
+                <Input
+                  id="role-description"
+                  value={description}
+                  maxLength={200}
+                  disabled={!editFields}
+                  placeholder="What this group works on"
+                  onChange={(e) => setEdits({ ...edits, description: e.target.value })}
+                />
+              </div>
+            </div>
+          ) : null}
+          {fixed ? (
+            <Alert variant="info" title={`${title} holds everything`}>
+              {role.id === RoleOwner
+                ? "Owners can do everything, including changing people and roles. Give someone this role on Members."
+                : "Admins can do everything except change people and roles, and can run every playbook."}
+            </Alert>
+          ) : null}
+        </div>
+
+        <Section
+          title={`What ${shownName} can see and change`}
+          hint="View shows a page and what is on it. Edit also lets them change it. None hides it."
+        >
+          {groups.map((g) => (
+            <AreaTable
+              key={g.label}
+              group={g}
+              offered={offered}
+              value={fixed ? fullOf(offered) : permissions}
+              floor={floor}
+              disabled={!editFields}
+              onChange={(area, level) => setEdits({ ...edits, permissions: { ...permissions, [area]: level } })}
+            />
+          ))}
+        </Section>
+
+        {custom ? (
+          <RolePlaybooks
+            shownName={shownName}
+            roleId={role?.id}
+            restricted={restricted}
+            levelOf={grantOf}
+            editable={editGrants}
+            error={accessError}
+            roleNames={roleNames}
+            onChange={(playbook, level) => setEdits({ ...edits, grants: { ...edits.grants, [playbook]: level } })}
+          />
+        ) : null}
+
+        {custom ? (
+          <Section
+            title={`Who holds ${shownName}`}
+            hint="Roles add up: someone in two roles gets both. A service account gets nothing but its roles."
+            action={
+              editHolders ? (
+                <HolderPicker
+                  label={`Add people to ${shownName}`}
+                  candidates={candidates}
+                  onPick={(h) =>
+                    setEdits({
+                      ...edits,
+                      added: savedHolders.some((x) => x.login === h.login) ? edits.added : [...edits.added, h.login],
+                      removed: edits.removed.filter((x) => x !== h.login),
+                    })
+                  }
+                />
+              ) : null
+            }
+          >
+            {holders.length === 0 ? (
+              <p className="rounded-md border border-dashed border-border px-4 py-5 text-sm text-muted">
+                Nobody holds it yet.{editHolders ? " Add people here, or on Members." : ""}
+              </p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {holders.map((h) => {
+                  const pending = edits.added.includes(h.login);
+                  const others = rolesOf(h.login).filter((id) => id !== role?.id).length;
+                  return (
+                    <li
+                      key={h.login}
+                      className={cn(
+                        "inline-flex min-h-9 items-center gap-2 rounded-sm border py-1 pr-1 pl-2.5 text-sm",
+                        pending ? "border-accent border-dashed bg-run-bg/40" : "border-border",
+                      )}
+                    >
+                      {h.kind === "service" ? (
+                        <Bot aria-label="Service account" className="size-4 shrink-0 text-muted" />
+                      ) : (
+                        <User aria-hidden className="size-4 shrink-0 text-muted" />
+                      )}
+                      {h.kind === "service" ? (
+                        <Link to={serviceAccountPath(h.name)} className="truncate text-fg">
+                          {h.name}
+                        </Link>
+                      ) : (
+                        <span className="truncate">{h.name}</span>
+                      )}
+                      {others > 0 ? <span className="text-xs text-muted">+{others} more</span> : null}
+                      {pending ? <span className="text-xs font-semibold text-run">New</span> : null}
+                      {editHolders ? (
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Remove ${h.name} from ${shownName}`}
+                          onClick={() =>
+                            setEdits({
+                              ...edits,
+                              added: edits.added.filter((x) => x !== h.login),
+                              removed: pending ? edits.removed : [...edits.removed, h.login],
+                            })
+                          }
+                        >
+                          <X />
+                        </Button>
+                      ) : (
+                        <span className="w-1" />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {edits.removed.length > 0 ? (
+              <p className="text-sm text-muted">
+                Taken out when you save: {edits.removed.map((l) => everyone.find((h) => h.login === l)?.name ?? l).join(", ")}.
+              </p>
+            ) : null}
+          </Section>
+        ) : null}
+
+        {!creating && custom && owner ? (
+          <section
+            aria-labelledby="role-delete"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-err px-4 py-4"
+          >
+            <div className="min-w-0 flex-1 basis-72">
+              <h3 id="role-delete" className="text-base font-bold">
+                Delete {role.name}
+              </h3>
+              <p className="text-sm text-muted">
+                Everybody who holds it loses what it gave them, and keeps their other roles.
+              </p>
+            </div>
+            <Button variant="outline" className="text-err" onClick={() => setConfirmDelete(true)}>
+              Delete…
+            </Button>
+          </section>
         ) : null}
       </div>
 
-      {fixed ? (
-        <Alert variant="info" title={`${title} holds everything`}>
-          {role.id === RoleOwner
-            ? "Owners can do everything, including changing people and roles. Give someone this role on Members."
-            : "Admins can do everything except change people and roles, and can run every playbook."}
-        </Alert>
-      ) : null}
-
-      <div className="flex flex-col gap-3">
-        <div>
-          <h3 className="text-lg font-bold text-fg">What {creating ? "this role" : title} can see and change</h3>
-          <p className="text-sm text-muted">
-            View shows a page and what is on it. Edit also lets them change it. None hides it.
+      {editable ? (
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-b-md border-t border-border bg-panel/95 px-4 py-3 backdrop-blur sm:px-6">
+          <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
+            {failure ? (
+              <span className="text-err">Not everything was saved. {failure} What&rsquo;s left is still unsaved.</span>
+            ) : nameProblem && dirty ? (
+              <span className="text-err">{nameProblem}</span>
+            ) : creating ? (
+              "Nothing is added until you add the role."
+            ) : dirty ? (
+              "Unsaved changes."
+            ) : (
+              "Everything is saved."
+            )}
           </p>
+          <span className="flex gap-2">
+            {creating ? null : (
+              <Button variant="outline" onClick={() => setEdits(NO_EDITS)} disabled={!dirty || save.isPending}>
+                Discard
+              </Button>
+            )}
+            <Button onClick={() => save.mutate()} disabled={!dirty || Boolean(nameProblem) || save.isPending}>
+              {save.isPending ? "Saving…" : creating ? "Add role" : "Save changes"}
+            </Button>
+          </span>
         </div>
-        {groups.map((g) => (
-          <AreaTable
-            key={g.label}
-            group={g}
-            offered={offered}
-            value={fixed ? fullOf(offered) : draft.permissions}
-            floor={floor}
-            disabled={!editable}
-            onChange={(area, level) =>
-              setDraft({ ...draft, permissions: { ...draft.permissions, [area]: level } })
-            }
-          />
-        ))}
-      </div>
-
-      {!creating && !role.builtin ? <RolePlaybooks role={role} roleNames={roleNames} /> : null}
-
-      {!creating && !role.builtin ? <RolePeople role={role} people={people} manage={manage} /> : null}
+      ) : null}
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Delete {title}?</DialogTitle>
             <DialogDescription>
-              Everybody who holds it loses what it gave them, and keeps their other roles.
+              {affected > 0
+                ? `${affected === 1 ? "Its one holder loses" : `Its ${affected} holders lose`} what it gave them, and keep their other roles.`
+                : "Nobody holds it."}{" "}
+              {restricted.some((a) => role && a.grants[role.id])
+                ? "The restricted playbooks it opened stay restricted to the roles left on them."
+                : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -341,6 +731,36 @@ function RoleEditor({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** normalized drops "none", so a role that never set an area and one set to none compare equal. */
+function normalized(p: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(p).filter(([, l]) => l !== "none").sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function Section({
+  title,
+  hint,
+  action,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h3 className="text-lg font-bold text-fg">{title}</h3>
+          {hint ? <p className="text-sm text-muted">{hint}</p> : null}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -377,145 +797,38 @@ function AreaTable({
   onChange: (area: string, level: string) => void;
 }) {
   return (
-    <Table containerClassName="rounded-md border border-border" className="min-w-[560px]">
-      <caption className="sr-only">{group.label}</caption>
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead className="px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase">
-            {group.label}
-          </TableHead>
-          {/* As wide as its toggle and no wider, so every toggle ends on the table's right edge. */}
-          <TableHead className="w-px px-4 py-2.5 text-xs font-bold tracking-[0.08em] whitespace-nowrap text-muted uppercase">
-            Access
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {group.areas.map((a) => {
-          const levels = offered.get(a.area) ?? [];
-          const current = value[a.area] ?? "none";
-          const through = floor?.[a.area] ?? "none";
-          const covered = levelRank(through) > 0 && levelRank(through) >= levelRank(current);
-          return (
-            <TableRow key={a.area}>
-              <TableCell className="px-4 py-3 align-top">
-                <span className="block text-sm font-semibold text-fg">{a.label}</span>
-                {a.hint ? <span className="block text-xs text-muted">{a.hint}</span> : null}
-                {covered ? (
-                  <span className="mt-1 block text-xs text-soft">
-                    Everybody has {levelLabel(through).toLowerCase()} through Member.
-                  </span>
-                ) : null}
-              </TableCell>
-              <TableCell className="px-4 py-3 align-middle">
-                <ToggleGroup
-                  type="single"
-                  value={current}
-                  disabled={disabled}
-                  aria-label={`${a.label} access`}
-                  onValueChange={(v) => v && onChange(a.area, v)}
-                  className="rounded-md"
-                >
-                  {["none", "view", "edit"].map((l) => (
-                    <ToggleGroupItem
-                      key={l}
-                      value={l}
-                      disabled={disabled || (l !== "none" && !levels.includes(l))}
-                      // Equal widths: None, View and Edit fall in the same place on every row.
-                      className="h-8 w-16 justify-center px-0 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
-                    >
-                      {levelLabel(l)}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
-  );
-}
-
-function RolePeople({
-  role,
-  people,
-  manage,
-}: {
-  role: Role;
-  people: { login: string; displayName: string; customRoleIds: string[] }[];
-  manage: boolean;
-}) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const holders = people.filter((p) => (p.customRoleIds ?? []).includes(role.id));
-  const others = people.filter((p) => !(p.customRoleIds ?? []).includes(role.id));
-  const set = useMutation({
-    mutationFn: (v: { login: string; roleIds: string[] }) => users.setUserCustomRoles(v),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["users"] });
-      await qc.invalidateQueries({ queryKey: rolesKey });
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-bold text-fg">People in {role.name}</h3>
-          <p className="text-sm text-muted">Roles add up. Someone in two roles gets both.</p>
-        </div>
-        {manage && others.length > 0 ? (
-          <Select
-            value=""
-            onValueChange={(login) => {
-              const p = others.find((o) => o.login === login);
-              if (p) set.mutate({ login, roleIds: [...p.customRoleIds, role.id] });
-            }}
+    <LevelTable caption={group.label} head={group.label}>
+      {group.areas.map((a) => {
+        const levels = offered.get(a.area) ?? [];
+        const current = value[a.area] ?? "none";
+        const through = floor?.[a.area] ?? "none";
+        const covered = levelRank(through) > 0 && levelRank(through) >= levelRank(current);
+        return (
+          <LevelRow
+            key={a.area}
+            toggle={
+              <LevelToggle
+                value={current}
+                disabled={disabled}
+                label={`${a.label} access`}
+                onChange={(v) => onChange(a.area, v)}
+                options={["none", "view", "edit"].map((l) => ({
+                  value: l,
+                  label: levelLabel(l),
+                  disabled: l !== "none" && !levels.includes(l),
+                }))}
+              />
+            }
           >
-            <SelectTrigger className="w-56" aria-label={`Add someone to ${role.name}`}>
-              <SelectValue placeholder="Add people" />
-            </SelectTrigger>
-            <SelectContent>
-              {others.map((p) => (
-                <SelectItem key={p.login} value={p.login}>
-                  {p.displayName || p.login}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-      </div>
-      {holders.length === 0 ? (
-        <Empty title="Nobody holds this role yet" hint="Add people here, or on Members." />
-      ) : (
-        <ul className="flex flex-wrap gap-2">
-          {holders.map((p) => (
-            <li
-              key={p.login}
-              className="inline-flex items-center gap-2 rounded-sm border border-border py-1 pr-1 pl-2.5 text-sm"
-            >
-              <span className="truncate">{p.displayName || p.login}</span>
-              {p.customRoleIds.length > 1 ? <Badge variant="idle">{p.customRoleIds.length} roles</Badge> : null}
-              {manage ? (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove ${p.displayName || p.login} from ${role.name}`}
-                  disabled={set.isPending}
-                  onClick={() =>
-                    set.mutate({ login: p.login, roleIds: p.customRoleIds.filter((id) => id !== role.id) })
-                  }
-                >
-                  <X />
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+            <span className="block text-sm font-semibold text-fg">{a.label}</span>
+            {a.hint ? <span className="block text-xs text-muted">{a.hint}</span> : null}
+            {covered ? (
+              <span className="mt-1 block text-xs text-soft">Everybody has {levelLabel(through).toLowerCase()} through Member.</span>
+            ) : null}
+          </LevelRow>
+        );
+      })}
+    </LevelTable>
   );
 }
 
@@ -524,119 +837,86 @@ function RolePeople({
  * everybody's and are named in a line, not given a row: a grant on one would do nothing until
  * it is restricted, which is decided on the playbook. Admins and owners change it.
  */
-function RolePlaybooks({ role, roleNames }: { role: Role; roleNames: Map<string, string> }) {
+function RolePlaybooks({
+  shownName,
+  roleId,
+  restricted,
+  levelOf,
+  editable,
+  error,
+  roleNames,
+  onChange,
+}: {
+  shownName: string;
+  roleId?: string;
+  restricted: PlaybookAccess[];
+  levelOf: (a: PlaybookAccess) => string;
+  editable: boolean;
+  error?: Error;
+  roleNames: Map<string, string>;
+  onChange: (playbook: string, level: string) => void;
+}) {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
-  const qc = useQueryClient();
-  const toast = useToast();
-  const accessQuery = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}) });
   const playbooksQuery = useQuery({
     queryKey: ["agent", "playbooks"],
     queryFn: () => agent.listPlaybooks({}),
     enabled: viewer?.agentEnabled === true,
   });
-  const set = useMutation({
-    mutationFn: (v: { playbook: string; grants: Record<string, string> }) =>
-      users.setPlaybookAccess({ access: { playbook: v.playbook, restricted: true, grants: v.grants } }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: playbookAccessKey });
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
-  const restricted = (accessQuery.data?.access ?? []).filter((a) => a.restricted);
   const restrictedNames = new Set(restricted.map((a) => a.playbook));
   const open = (playbooksQuery.data?.playbooks ?? []).map((p) => p.name).filter((n) => !restrictedNames.has(n));
 
   return (
-    <div className="flex flex-col gap-3">
-      <div>
-        <h3 className="text-lg font-bold text-fg">Playbooks {role.name} can run</h3>
-        <p className="text-sm text-muted">
-          Use runs the playbook and shows its chats, tasks and artifacts. Edit also changes it. Admins and owners can
-          always run every playbook.
-        </p>
-      </div>
-      {accessQuery.isError ? (
+    <Section
+      title={`Playbooks ${shownName} can run`}
+      hint={`Use runs the playbook and shows its chats, tasks and artifacts; Use and edit also changes it. Admins and owners can always run every playbook.${editable ? "" : " Admins and owners change these."}`}
+    >
+      {error ? (
         <Alert variant="destructive" title="Could not read playbook access">
-          {errorMessage(accessQuery.error)}
+          {errorMessage(error)}
         </Alert>
       ) : restricted.length === 0 ? (
-        <Empty
-          title="No playbook is restricted"
-          hint="Every playbook is open to everybody. Keep one to some roles from its page under Playbooks."
-        />
+        <p className="rounded-md border border-dashed border-border px-4 py-5 text-sm text-muted">
+          No playbook is restricted, so everybody can run every one. Keep one to some roles under{" "}
+          <strong className="text-fg">Who can run it</strong> on its page in Playbooks.
+        </p>
       ) : (
-        <Table containerClassName="rounded-md border border-border" className="min-w-[600px]">
-          <caption className="sr-only">Playbooks {role.name} can run</caption>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              {["Playbook", "Also open to", "Access"].map((h, i) => (
-                <TableHead
-                  key={h}
-                  className={cn(
-                    "px-4 py-2.5 text-xs font-bold tracking-[0.08em] text-muted uppercase",
-                    i === 0 && "w-[38%]",
-                    i === 1 && "w-[28%]",
-                  )}
+        <LevelTable caption={`Playbooks ${shownName} can run`} head="Playbook">
+          {restricted.map((a) => {
+            const others = Object.entries(a.grants)
+              .filter(([id, l]) => id !== roleId && (l === "use" || l === "edit"))
+              .map(([id]) => roleNames.get(id) ?? id);
+            return (
+              <LevelRow
+                key={a.playbook}
+                toggle={
+                  <LevelToggle
+                    value={levelOf(a)}
+                    disabled={!editable}
+                    label={`${shownName} access to ${a.playbook}`}
+                    onChange={(v) => onChange(a.playbook, v)}
+                    options={PLAYBOOK_LEVELS}
+                  />
+                }
+              >
+                <Link
+                  to={`/agent/playbooks/${encodeURIComponent(a.playbook)}`}
+                  className="block font-mono text-[13px] font-semibold text-fg"
                 >
-                  {h}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {restricted.map((a) => {
-              const others = Object.entries(a.grants)
-                .filter(([id, l]) => id !== role.id && (l === "use" || l === "edit"))
-                .map(([id]) => roleNames.get(id) ?? id);
-              return (
-                <TableRow key={a.playbook}>
-                  <TableCell className="px-4 py-3 font-mono text-[13px] text-fg">{a.playbook}</TableCell>
-                  <TableCell className="px-4 py-3 text-sm text-soft">
-                    {others.length > 0 ? others.join(", ") : "No other role"}
-                  </TableCell>
-                  <TableCell className="px-4 py-3">
-                    <ToggleGroup
-                      type="single"
-                      value={a.grants[role.id] ?? "none"}
-                      disabled={!manage || set.isPending}
-                      aria-label={`${role.name} access to ${a.playbook}`}
-                      onValueChange={(v) => {
-                        if (!v) return;
-                        const grants = { ...a.grants };
-                        if (v === "none") delete grants[role.id];
-                        else grants[role.id] = v;
-                        set.mutate({ playbook: a.playbook, grants });
-                      }}
-                      className="rounded-md"
-                    >
-                      {[
-                        ["none", "None"],
-                        ["use", "Use"],
-                        ["edit", "Edit"],
-                      ].map(([v, label]) => (
-                        <ToggleGroupItem
-                          key={v}
-                          value={v}
-                          className="h-8 px-3 text-sm data-[state=on]:bg-accent data-[state=on]:text-accent-ink"
-                        >
-                          {label}
-                        </ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                  /{a.playbook}
+                </Link>
+                <span className="block text-xs text-muted">
+                  {others.length > 0 ? `Also open to ${others.join(", ")}` : "No other role"}
+                </span>
+              </LevelRow>
+            );
+          })}
+        </LevelTable>
       )}
       {open.length > 0 ? (
         <p className="text-sm text-soft">
           Open to everybody, so not listed: <span className="font-mono text-[13px]">{open.join(", ")}</span>.
         </p>
       ) : null}
-    </div>
+    </Section>
   );
 }

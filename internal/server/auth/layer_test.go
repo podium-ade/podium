@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/podium-ade/podium/internal/proto/podium/v1/podiumv1connect"
+	"github.com/podium-ade/podium/internal/server/store"
 	"github.com/podium-ade/podium/internal/transport"
 )
 
@@ -29,7 +30,7 @@ func TestWrapNilStoreIsInner(t *testing.T) {
 	require.Equal(t, inner, Wrap(inner, nil))
 }
 
-func TestRestrictUnclaimedNoopWhenGoogleOff(t *testing.T) {
+func TestRestrictUnclaimedNoopWithoutStore(t *testing.T) {
 	t.Parallel()
 	called := false
 	h := RestrictUnclaimed(nil, false, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -39,6 +40,35 @@ func TestRestrictUnclaimedNoopWhenGoogleOff(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/podium.v1.TaskService/CreateTask", nil)
 	h.ServeHTTP(rec, req)
 	require.True(t, called)
+}
+
+// A tailnet-only deployment (Google off) asks its people to claim it too: roles mean nothing
+// without an owner. The local token, nodes and the conductor are not people and go through.
+func TestRestrictUnclaimedHoldsAPersonWithoutGoogle(t *testing.T) {
+	t.Parallel()
+	view := fakeView{instErr: store.ErrNotFound}
+	h := RestrictUnclaimed(view, false, okHandler())
+	rec := hit(h, podiumv1connect.TaskServiceCreateTaskProcedure, user("alice@acme.com"))
+	require.Equal(t, http.StatusForbidden, rec.Code)
+	require.Contains(t, rec.Body.String(), "claim it")
+	for _, path := range []string{podiumv1connect.IdentityServiceWhoAmIProcedure, podiumv1connect.IdentityServiceClaimProcedure} {
+		require.Equal(t, http.StatusOK, hit(h, path, user("alice@acme.com")).Code, path)
+	}
+	for _, kind := range []transport.IdentityKind{transport.KindLocalToken, transport.KindNode, transport.KindAgent} {
+		rec := hit(h, podiumv1connect.TaskServiceCreateTaskProcedure, transport.Identity{Kind: kind, Login: "local"})
+		require.Equal(t, http.StatusOK, rec.Code, kind)
+	}
+}
+
+// The claimed domain limits who may sign in only with Google: a tailnet holds logins from
+// several domains, and being on it is the boundary.
+func TestRestrictUnclaimedMatchesDomainOnlyWithGoogle(t *testing.T) {
+	t.Parallel()
+	view := claimedView("bob@github", store.RoleMember)
+	path := podiumv1connect.TaskServiceCreateTaskProcedure
+	require.Equal(t, http.StatusOK, hit(RestrictUnclaimed(view, false, okHandler()), path, user("bob@github")).Code)
+	require.Equal(t, http.StatusForbidden, hit(RestrictUnclaimed(view, true, okHandler()), path, user("bob@github")).Code)
+	require.Equal(t, http.StatusOK, hit(RestrictUnclaimed(view, true, okHandler()), path, user("carol@acme.com")).Code)
 }
 
 func TestUnclaimedPath(t *testing.T) {

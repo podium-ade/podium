@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, FileCode2, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Link } from "react-router";
+import type { OwnAccounts } from "./PlaybookAccessCard";
 import type { AgentBackend, PlaybookDefinition } from "../../gen/podium/agent/v1/agent_pb";
 import type { SandboxProvider } from "../../gen/podium/v1/sandbox_pb";
 import { INHERIT, type AgentChoice } from "../../lib/agents";
@@ -44,6 +45,7 @@ import { TagInput } from "../ui/tag-input";
 import { Switch } from "../ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Textarea } from "../ui/textarea";
+import { NamePicker } from "./NamePicker";
 import { YamlEditor, type YamlEditorHandle } from "../yaml/YamlEditor";
 import { YamlProblems } from "../yaml/YamlProblems";
 import { AgentPicker } from "./AgentPicker";
@@ -110,6 +112,11 @@ export type PlaybookEditorProps = {
   onCancel: () => void;
   /** Sit under a page bar that already names the playbook and links back: no back link, no heading. */
   embedded?: boolean;
+  /**
+   * accessCard renders who can run the playbook, above Save playbook, which saves it with the
+   * rest. It is given the definition's own personal_accounts to show and change there.
+   */
+  accessCard?: (own: OwnAccounts) => ReactNode;
 };
 
 type Row = { id: number; a: string; b: string; c: string };
@@ -158,6 +165,7 @@ export function PlaybookEditor({
   onCancel,
   readOnly,
   embedded,
+  accessCard,
 }: PlaybookEditorProps) {
   const brand = useBrand();
   const creating = playbook === undefined;
@@ -625,31 +633,6 @@ export function PlaybookEditor({
           title="Access"
           hint="What a turn of this playbook can reach beyond its own image."
         >
-          <div className="flex items-start gap-3 rounded-lg border border-hairline px-3 py-2.5">
-            <Switch
-              id={`${uid}-personal-accounts`}
-              aria-label="Only the person's own accounts"
-              checked={personalAccounts}
-              onCheckedChange={setPersonalAccounts}
-              className="mt-0.5"
-            />
-            <div className="min-w-0 space-y-0.5">
-              <Label htmlFor={`${uid}-personal-accounts`} className="text-fg">
-                Only the person&rsquo;s own accounts
-              </Label>
-              <p className="max-w-2xl text-2xs leading-relaxed text-faint">
-                Linear and GitHub pushes run as the person who asked, never as the Linear app or the
-                GitHub App standing in for them, whatever{" "}
-                <Link to="/org/settings/identity" className="text-accent hover:underline">
-                  Identity
-                </Link>{" "}
-                allows. Somebody who has not connected an account is told to connect it, and a
-                system routine, an automatic review or somebody outside {brand} is refused. The
-                model key is not affected.
-              </p>
-            </div>
-          </div>
-
           <div className="space-y-2.5">
             <div className="space-y-1">
               <h3 className="text-xs font-medium text-fg">Secrets</h3>
@@ -729,10 +712,19 @@ export function PlaybookEditor({
             <div className="space-y-1 pt-2">
               <h3 className="text-xs font-medium text-fg">Personal secrets</h3>
               <p className="max-w-2xl text-2xs leading-relaxed text-faint">
-                These are the signed-in person&apos;s own secrets. A Slack turn has no person,
-                so a playbook that names one fails that turn.
+                Each one is read from whoever the turn runs for: the person who asked, or the
+                service account it runs as for somebody outside Podium. A turn for somebody who
+                hasn&apos;t set one doesn&apos;t start, and says which is missing; a system
+                routine&apos;s run has nobody&apos;s, and is refused.
               </p>
             </div>
+            {userSecretRows.length > 0 ? (
+              <div aria-hidden className="hidden flex-wrap gap-2 text-2xs font-medium text-muted sm:flex">
+                <span className="w-full max-w-xs">Their secret</span>
+                <span className="w-24">Given as</span>
+                <span className="w-full max-w-xs">Variable or file path</span>
+              </div>
+            ) : null}
             {userSecretRows.map((r, i) => (
               <div key={r.id} className="flex flex-wrap items-center gap-2" data-testid="user-secret-row">
                 <Input
@@ -783,7 +775,7 @@ export function PlaybookEditor({
             <div className="space-y-1">
               <h3 className="text-xs font-medium text-fg">Agent Skills</h3>
               <p className="max-w-2xl text-2xs leading-relaxed text-faint">
-                One name per line, out of the{" "}
+                Pick from the{" "}
                 <Link to="/agent/skills" className="text-accent hover:underline">
                   Skills
                 </Link>{" "}
@@ -793,20 +785,14 @@ export function PlaybookEditor({
                 permission map that denies every skill, the harness&apos;s own included.
               </p>
             </div>
-            <datalist id="podium-skill-names">
-              {(skillNames ?? []).map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-            <Textarea
-              id={`${uid}-skills`}
-              aria-label="Agent Skills"
-              value={skills}
-              onChange={(e) => setSkills(e.target.value)}
-              rows={3}
-              spellCheck={false}
-              placeholder={"pr-review\nrelease-notes"}
-              className="max-w-md font-mono text-xs"
+            <NamePicker
+              label="Agent Skills"
+              noun="a skill"
+              names={skillNames ?? []}
+              disabledNames={disabled}
+              selected={skillList}
+              onChange={(next) => setSkills(next.join("\n"))}
+              placeholder="pr-review"
             />
             {skillList
               .filter((n) => !skillsUnknown && !installed.has(n))
@@ -843,7 +829,7 @@ export function PlaybookEditor({
             <div className="space-y-1">
               <h3 className="text-xs font-medium text-fg">MCP servers</h3>
               <p className="max-w-2xl text-2xs leading-relaxed text-faint">
-                One name per line, out of the{" "}
+                Pick from the{" "}
                 <Link to="/agent/mcp" className="text-accent hover:underline">
                   MCP
                 </Link>{" "}
@@ -853,20 +839,14 @@ export function PlaybookEditor({
                 MCP tools beyond the ones the conductor wires up itself.
               </p>
             </div>
-            <datalist id="podium-mcp-names">
-              {(mcpNames ?? []).map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-            <Textarea
-              id={`${uid}-mcp`}
-              aria-label="MCP servers"
-              value={mcpServers}
-              onChange={(e) => setMcpServers(e.target.value)}
-              rows={2}
-              spellCheck={false}
-              placeholder={"linear"}
-              className="max-w-md font-mono text-xs"
+            <NamePicker
+              label="MCP servers"
+              noun="an MCP server"
+              names={mcpNames ?? []}
+              disabledNames={disabledMcp}
+              selected={mcpList}
+              onChange={(next) => setMcpServers(next.join("\n"))}
+              placeholder="linear"
             />
             {mcpList
               .filter((n) => !mcpUnknown && !registeredMcp.has(n))
@@ -1284,8 +1264,20 @@ export function PlaybookEditor({
         </TabsContent>
       </Tabs>
 
+      {accessCard
+        ? accessCard({
+            value: personalAccounts,
+            onChange: setPersonalAccounts,
+            lockedReason: locked
+              ? "This playbook is read-only here."
+              : yamlEdited
+                ? "Set personal_accounts in the YAML while you edit the YAML."
+                : "",
+          })
+        : null}
+
       {error ? (
-        <Alert variant="destructive" role="alert" title="The conductor refused this playbook">
+        <Alert variant="destructive" role="alert" title="Saving didn&rsquo;t finish">
           {error}
         </Alert>
       ) : null}

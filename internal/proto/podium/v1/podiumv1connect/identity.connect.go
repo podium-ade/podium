@@ -43,7 +43,8 @@ const (
 type IdentityServiceClient interface {
 	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
 	// Claim binds an unclaimed instance to the caller's Google Workspace (or email) domain and
-	// makes them the owner. It is a no-op if they already claimed the same domain. Anyone else,
+	// makes them the owner. A Tailscale login claims as a Google session does; the domain limits
+	// who may sign in only with Google sign-in on. It is a no-op if they already claimed the same domain. Anyone else,
 	// or a second domain, is FailedPrecondition. KindLocalToken and KindNode cannot claim.
 	Claim(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.ClaimResponse], error)
 }
@@ -94,7 +95,8 @@ func (c *identityServiceClient) Claim(ctx context.Context, req *connect.Request[
 type IdentityServiceHandler interface {
 	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
 	// Claim binds an unclaimed instance to the caller's Google Workspace (or email) domain and
-	// makes them the owner. It is a no-op if they already claimed the same domain. Anyone else,
+	// makes them the owner. A Tailscale login claims as a Google session does; the domain limits
+	// who may sign in only with Google sign-in on. It is a no-op if they already claimed the same domain. Anyone else,
 	// or a second domain, is FailedPrecondition. KindLocalToken and KindNode cannot claim.
 	Claim(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.ClaimResponse], error)
 }

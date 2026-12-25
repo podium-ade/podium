@@ -24,6 +24,7 @@ vi.mock("../lib/client", async () => {
     users: {
       listUsers: () => Promise.resolve({ users: [] }),
       listRoles: () => Promise.resolve({ roles: [], areas: [] }),
+      listServiceAccounts: () => Promise.resolve({ accounts: [] }),
       setUserRole: vi.fn(),
     },
   };
@@ -85,7 +86,7 @@ describe("OrgSettingsPage", () => {
   it("opens General and lists every section an admin shares with the organization", async () => {
     mount("/org/settings", admin);
     expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(sections()).toEqual(["General", "Members", "Roles", "Service accounts", "Connections", "Identity", "Routines policy"]);
+    expect(sections()).toEqual(["General", "Members", "Roles", "Service accounts", "Connections", "Identity", "Routines policy", "Audit log"]);
   });
 
   it("gives a member General, Members, Roles and Service accounts, read-only", async () => {
@@ -129,5 +130,13 @@ describe("OrgSettingsPage", () => {
     await userEvent.type(deployment, "Acme <AI>");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/cannot hold a line break/)).toBeInTheDocument();
+  });
+
+  it("opens one service account as a page of its own, with a way back and one row of tabs", async () => {
+    mount("/org/settings/service-accounts/ghost-bot", admin);
+    expect(await screen.findByText("There is no service account named ghost-bot")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "ghost-bot" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Service accounts" })).toHaveAttribute("href", "/org/settings/service-accounts");
+    expect(screen.queryByRole("navigation", { name: "Organization settings" })).toBeNull();
   });
 });

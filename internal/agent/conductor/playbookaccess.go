@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/podium-ade/podium/internal/agent/store"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 )
 
@@ -33,6 +35,8 @@ type PlaybookScope struct {
 	restricted []string
 	usable     []string
 	editable   []string
+	// runAs is, for somebody outside Podium, the service account a playbook runs as for them.
+	runAs map[string]string
 }
 
 // NewPlaybookScope is a scope in which the restricted playbooks are kept to usable (and,
@@ -57,6 +61,12 @@ func (s PlaybookScope) MayEdit(playbook string) bool {
 	return s.all || !slices.Contains(s.restricted, playbook) || slices.Contains(s.editable, playbook)
 }
 
+// RunAs is the service account playbook runs as for somebody outside Podium, or "" when it
+// runs as Podium for them.
+func (s PlaybookScope) RunAs(playbook string) string {
+	return s.runAs[playbook]
+}
+
 // Restricted reports whether playbook is kept to some roles.
 func (s PlaybookScope) Restricted(playbook string) bool {
 	return slices.Contains(s.restricted, playbook)
@@ -66,7 +76,10 @@ func scopeFromProto(p *podiumv1.PlaybookScope) PlaybookScope {
 	if p == nil {
 		return PlaybookScope{}
 	}
-	return PlaybookScope{all: p.GetAll(), restricted: p.GetRestricted(), usable: p.GetUsable(), editable: p.GetEditable()}
+	return PlaybookScope{
+		all: p.GetAll(), restricted: p.GetRestricted(), usable: p.GetUsable(), editable: p.GetEditable(),
+		runAs: p.GetRunAs(),
+	}
 }
 
 // A scope is reused for scopeFresh. When podium-server cannot answer, one up to scopeStale
@@ -206,4 +219,72 @@ func (c *Conductor) eventMenu(ctx context.Context, src Source, ev InboundEvent) 
 		return nil
 	}
 	return usableMenu(menu, scope)
+}
+
+// serviceAccountPrefix starts a service account's login (internal/server/store).
+const serviceAccountPrefix = "service:"
+
+// isServiceAccount reports whether login is a service account's.
+func isServiceAccount(login string) bool { return strings.HasPrefix(login, serviceAccountPrefix) }
+
+// auditRunAs is the audit action a run as a service account for somebody outside Podium
+// records, with who asked and where.
+const auditRunAs = "identity.run_as"
+
+// outsiderAsked reports whether ev is somebody outside Podium asking: a speaker on a surface
+// who is not a Podium person, as opposed to the organization's own configuration at work.
+func outsiderAsked(src Source, ev InboundEvent) bool {
+	return ev.Login == "" && !nobodyAsked(src, ev)
+}
+
+// outsiderRunAs is the service account playbook runs as for somebody outside Podium, or ""
+// to run as Podium. An answer that cannot be read is an error: running as Podium instead
+// would be running as somebody other than the admin chose.
+func (c *Conductor) outsiderRunAs(ctx context.Context, playbook string) (string, error) {
+	scope, err := c.PlaybookScope(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	return scope.RunAs(playbook), nil
+}
+
+// auditRunAsFor records that a playbook ran as a service account, for whom and where.
+func (c *Conductor) auditRunAsFor(ctx context.Context, account, playbook, subject, turnID string, who requester) {
+	c.logger.InfoContext(ctx, "a playbook runs as a service account for somebody outside Podium",
+		"playbook", playbook, "service_account", account, "requester", who.Name, "via", who.Via,
+		"account", who.Account, "turn_id", turnID)
+	c.audit(ctx, account, auditRunAs, subject, map[string]any{
+		"playbook": playbook, "requester": who.Name, "via": who.Via, "account": who.Account, "turn_id": turnID,
+	})
+}
+
+// runAsServiceAccount makes a turn of playbook for somebody outside Podium the service
+// account's its rule names, when it names one: ev.Login becomes the account's, so the turn has
+// its roles, connected accounts and secrets and never anybody's own. They stay who it is for
+// (requesterOf reads the speaker, not the account), and the audit log says both. False is a
+// turn that must not start, already said where it was asked.
+func (c *Conductor) runAsServiceAccount(ctx context.Context, src Source, sess store.Session, ev *InboundEvent, playbook string) bool {
+	if !outsiderAsked(src, *ev) {
+		return true
+	}
+	runAs, err := c.outsiderRunAs(ctx, playbook)
+	if err != nil {
+		c.logger.WarnContext(ctx, "a turn was refused because who its playbook runs as could not be read",
+			"playbook", playbook, "error", err)
+		c.post(ctx, src, ev.Ref, Outbound{Type: OutFailure, Speaker: Speaker{Playbook: playbook},
+			Text: fmt.Sprintf("I could not check who the `%s` playbook runs as just now. Try again in a minute.", playbook)})
+		c.finish(ctx, src, ev.Ref, ReactionFailed)
+		return false
+	}
+	if runAs != "" {
+		ev.Login = runAs
+		c.auditRunAsFor(ctx, runAs, playbook, sess.ID, "", c.requesterOf(ctx, runAs, src, *ev))
+	}
+	return true
+}
+
+// outsiderGrant reports whether a delegation was asked for by somebody outside Podium: a turn
+// with a surface account behind it and no Podium login, that is not a routine's.
+func (c *Conductor) outsiderGrant(g turnGrant, login string) bool {
+	return login == "" && g.requester.Account != "" && !c.isRoutineTurn(g.turnID)
 }

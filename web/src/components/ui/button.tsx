@@ -1,6 +1,6 @@
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 
 // oxlint-disable-next-line react/only-export-components -- screens compose links with the same variants
@@ -46,11 +46,31 @@ export interface ButtonProps
   extends ComponentProps<"button">,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Takes every click of a double click, for the rare button meant to be pressed fast. */
+  repeatable?: boolean;
 }
 
-function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+/**
+ * Button ignores the second click of a double click (event.detail 2 and up). It reaches the
+ * handler before React re-renders the button disabled, so a Save or Create would otherwise
+ * send twice. A keyboard press has detail 0 and a single click 1; both go through.
+ */
+function Button({ className, variant, size, asChild = false, repeatable = false, onClick, ...props }: ButtonProps) {
   const Comp = asChild ? Slot : "button";
-  return <Comp data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />;
+  return (
+    <Comp
+      data-slot="button"
+      className={cn(buttonVariants({ variant, size, className }))}
+      onClick={(e: MouseEvent<HTMLButtonElement>) => {
+        if (!repeatable && e.detail > 1) {
+          e.preventDefault();
+          return;
+        }
+        onClick?.(e);
+      }}
+      {...props}
+    />
+  );
 }
 
 export { Button };

@@ -57,6 +57,12 @@ func TestServiceAccountIsAnIdentityThatIsNotAPerson(t *testing.T) {
 	got, err = s.UserAccess(ctx, bot.Login)
 	require.NoError(t, err)
 	require.Equal(t, access.Permissions{access.Tasks: access.View}, got.Permissions)
+	// It holds the role, but it isn't one of the role's people.
+	custom, err := s.ListCustomRoles(ctx)
+	require.NoError(t, err)
+	require.Len(t, custom, 1)
+	require.Equal(t, 0, custom[0].MemberCount)
+	require.Equal(t, 1, custom[0].ServiceAccountCount)
 
 	// A restricted playbook is its to run only through a role, like anybody's.
 	_, err = s.SetPlaybookAccess(ctx, "rosa@acme.com", PlaybookAccess{

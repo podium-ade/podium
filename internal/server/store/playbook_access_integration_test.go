@@ -96,3 +96,96 @@ func TestAHiddenPlaybooksTasksAreLeftOutOfTheList(t *testing.T) {
 	require.ElementsMatch(t, []string{mine.ID, general.ID, billing.ID}, ids(Filter{}), "nil hides nothing")
 	require.ElementsMatch(t, []string{mine.ID, general.ID}, ids(Filter{HiddenPlaybooks: []string{"billing"}}))
 }
+
+func TestAPlaybooksOutsiderRuleSaysWhatSomebodyOutsidePodiumRunsAndAsWhom(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t)
+	_, err := s.UpsertUser(ctx, "maya@acme.com", "Maya")
+	require.NoError(t, err)
+	bot, err := s.CreateServiceAccount(ctx, "rosa@acme.com", "ops-bot", "")
+	require.NoError(t, err)
+
+	// Restricted "billing", open "general", "triage" and "notes".
+	_, err = s.SetPlaybookAccess(ctx, "rosa@acme.com", PlaybookAccess{Playbook: "billing", Restricted: true})
+	require.NoError(t, err)
+	outsider, err := s.UserPlaybookScope(ctx, "")
+	require.NoError(t, err)
+	require.True(t, outsider.MayUse("general"), "by default the open ones, as before")
+	require.False(t, outsider.MayUse("billing"))
+
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "notes", OutsidersRefuse, "")
+	require.NoError(t, err)
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "billing", OutsidersService, bot.Login)
+	require.NoError(t, err)
+	got, err := s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "triage", OutsidersPodium, "")
+	require.NoError(t, err)
+	require.Equal(t, OutsidersPodium, got.Outsiders)
+	require.False(t, got.Restricted, "an outsider rule restricts nothing for Podium people")
+
+	outsider, err = s.UserPlaybookScope(ctx, "")
+	require.NoError(t, err)
+	require.False(t, outsider.MayUse("notes"), "refused, though open")
+	require.True(t, outsider.MayUse("billing"), "allowed, though restricted")
+	require.True(t, outsider.MayUse("triage"))
+	require.True(t, outsider.MayUse("general"))
+	require.Equal(t, map[string]string{"billing": bot.Login}, outsider.RunAs)
+
+	// A person's scope is untouched by outsider rules.
+	maya, err := s.UserPlaybookScope(ctx, "maya@acme.com")
+	require.NoError(t, err)
+	require.True(t, maya.MayUse("notes"))
+	require.False(t, maya.MayUse("billing"))
+	require.Empty(t, maya.RunAs)
+
+	// Where no roles are enforced a restriction keeps a playbook from nobody, and the outsider
+	// rules still hold.
+	rules, err := s.OutsiderRulesScope(ctx)
+	require.NoError(t, err)
+	require.False(t, rules.All)
+	require.True(t, rules.MayUse("billing"))
+	require.Equal(t, bot.Login, rules.RunAs["billing"])
+	require.True(t, rules.MayUse("not-in-any-rule"))
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "never", OutsidersRefuse, "")
+	require.NoError(t, err)
+	rules, err = s.OutsiderRulesScope(ctx)
+	require.NoError(t, err)
+	require.False(t, rules.MayUse("never"))
+
+	// Changing who may run it keeps the outsider rule, and opening it does too.
+	saved, err := s.SetPlaybookAccess(ctx, "rosa@acme.com", PlaybookAccess{Playbook: "billing", Restricted: false})
+	require.NoError(t, err)
+	require.Equal(t, OutsidersService, saved.Outsiders)
+	require.Equal(t, bot.Login, saved.RunAs)
+	saved, err = s.SetPlaybookAccess(ctx, "rosa@acme.com", PlaybookAccess{Playbook: "billing", Restricted: true})
+	require.NoError(t, err)
+	require.True(t, saved.Restricted)
+	require.Equal(t, OutsidersService, saved.Outsiders)
+
+	// It never runs as a person or as nobody in particular.
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "billing", OutsidersService, "maya@acme.com")
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "billing", OutsidersService, "")
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "billing", OutsidersService, "service:gone")
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "billing", OutsidersPodium, bot.Login)
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "billing", "everyone", "")
+	require.ErrorIs(t, err, ErrInvalidArgument)
+
+	// Its service account deleted, the rule refuses outsiders rather than running as Podium.
+	require.NoError(t, s.DeleteServiceAccount(ctx, bot.Login))
+	outsider, err = s.UserPlaybookScope(ctx, "")
+	require.NoError(t, err)
+	require.False(t, outsider.MayUse("billing"))
+	require.Empty(t, outsider.RunAs)
+
+	// Back to the default, an open playbook's row goes away.
+	_, err = s.SetPlaybookOutsiders(ctx, "rosa@acme.com", "triage", OutsidersDefault, "")
+	require.NoError(t, err)
+	all, err := s.ListPlaybookAccess(ctx)
+	require.NoError(t, err)
+	for _, a := range all {
+		require.NotEqual(t, "triage", a.Playbook)
+	}
+}

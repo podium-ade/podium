@@ -5,6 +5,9 @@ import userEvent from "@testing-library/user-event";
 import { create } from "@bufbuild/protobuf";
 import { MemoryRouter } from "react-router";
 import { IdentityPolicySchema, PlaybookDefinitionSchema } from "../../gen/podium/agent/v1/agent_pb";
+import { IdentityKind } from "../../gen/podium/v1/identity_pb";
+import { ViewerContext, type Viewer } from "../../lib/identity";
+import { RoleAdmin } from "../../lib/rbac";
 import { ToastHost } from "../Toast";
 import { IdentityPolicyPanel } from "./IdentityPolicyPanel";
 
@@ -21,6 +24,17 @@ vi.mock("../../lib/client", async () => {
       setIdentityPolicy: (...a: unknown[]) => setIdentityPolicy(...a),
       getProfile: (...a: unknown[]) => getProfile(...a),
     },
+    users: {
+      listPlaybookAccess: () =>
+        Promise.resolve({
+          access: [
+            { playbook: "incident-triage", restricted: true, grants: {}, outsiders: "service", runAs: "service:ops-bot" },
+            { playbook: "order-triage", restricted: false, grants: {}, outsiders: "refuse", runAs: "" },
+            { playbook: "notes", restricted: false, grants: {}, outsiders: "", runAs: "" },
+          ],
+        }),
+      listServiceAccounts: () => Promise.resolve({ accounts: [{ login: "service:ops-bot", name: "ops-bot" }] }),
+    },
   };
 });
 
@@ -34,15 +48,32 @@ const defaults = {
   linearOutsiders: "refuse",
 };
 
-function mount() {
+const admin: Viewer = {
+  login: "lena@acme.com",
+  displayName: "Lena",
+  kind: IdentityKind.USER,
+  agentEnabled: true,
+  serverVersion: "dev",
+  roles: [RoleAdmin],
+  claimed: true,
+  hostedDomain: "acme.com",
+  canClaim: false,
+  googleAuthEnabled: true,
+  claimDomain: "acme.com",
+  pictureUrl: "",
+};
+
+function mount(viewer?: Viewer) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <ToastHost>
-          <IdentityPolicyPanel />
-        </ToastHost>
-      </MemoryRouter>
+      <ViewerContext value={viewer}>
+        <MemoryRouter>
+          <ToastHost>
+            <IdentityPolicyPanel />
+          </ToastHost>
+        </MemoryRouter>
+      </ViewerContext>
     </QueryClientProvider>,
   );
 }
@@ -79,6 +110,26 @@ describe("IdentityPolicyPanel", () => {
     await screen.findByTestId("identity-linear");
     await waitFor(() => expect(getProfile).toHaveBeenCalled());
     expect(screen.queryByTestId("identity-personal-playbooks")).not.toBeInTheDocument();
+  });
+
+  it("names the playbooks with their own rule for people outside Podium", async () => {
+    mount(admin);
+    const list = await screen.findByTestId("identity-outsider-playbooks");
+    expect(list).toHaveTextContent("2 playbooks have their own rule");
+    expect(list).toHaveTextContent("incident-triage runs for them as ops-bot, even while restricted");
+    expect(list).toHaveTextContent("order-triage never runs for them");
+    expect(list).not.toHaveTextContent("notes");
+    // Both Slack and Linear refuse outsiders by default, so none of these applies yet.
+    expect(list).toHaveTextContent("none of these comes into play");
+  });
+
+  it("discards what wasn't saved", async () => {
+    mount(admin);
+    await userEvent.click(await screen.findByTestId("identity-slackOutsiders"));
+    await userEvent.click(await screen.findByRole("option", { name: /Podium/ }));
+    expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.getByText("Everything is saved.")).toBeInTheDocument();
   });
 
   it("shows the policy and saves only a change", async () => {

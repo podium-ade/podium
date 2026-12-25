@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package podium.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // AuditService lets the conductor write to the control plane's audit_log, which is where
 // every other "who did what" on an instance already lives (secrets, roles). It exists for one
 // caller: the conductor, presenting PODIUM_AGENT_API_TOKEN, recording the sharing decisions a
@@ -10,6 +12,40 @@ package podium.v1;
 // credential cannot be used to write rows that look like the server's own.
 service AuditService {
   rpc RecordAudit(RecordAuditRequest) returns (RecordAuditResponse);
+  // ListAuditLog reads audit_log, newest first, for built-in admins and owners: who changed
+  // roles, playbook access, service accounts and secrets, and who a turn ran as.
+  rpc ListAuditLog(ListAuditLogRequest) returns (ListAuditLogResponse);
+}
+
+message ListAuditLogRequest {
+  // action_prefixes keeps entries whose action starts with any of them ("role.",
+  // "service_account.", "secret.set"). Empty keeps every action.
+  repeated string action_prefixes = 1;
+  // actor keeps one login's entries. Empty keeps everybody's.
+  string actor = 2;
+  // subject keeps entries about one thing: a role id, a login, a playbook. Empty keeps all.
+  string subject = 3;
+  // before_id pages back: only entries older than this id. Zero starts at the newest.
+  int64 before_id = 4;
+  // limit is how many to return: 50 when zero, at most 200.
+  int32 limit = 5;
+}
+
+// AuditEntry is one row of audit_log.
+message AuditEntry {
+  int64 id = 1;
+  google.protobuf.Timestamp at = 2;
+  string actor = 3;
+  string action = 4;
+  string subject = 5;
+  // details_json is the entry's details, a JSON object. It never holds a secret's value.
+  string details_json = 6;
+}
+
+message ListAuditLogResponse {
+  repeated AuditEntry entries = 1;
+  // more is true when older entries match too: ask again with before_id set to the last id.
+  bool more = 2;
 }
 
 message RecordAuditRequest {

@@ -28,7 +28,7 @@ Three consequences, and they are not negotiable:
 
 - **Running the daemon as a non-root user in the `docker` group buys nothing.** It is the same
   power with a longer name. The shipped systemd unit runs as root and says so.
-- **A node host is root-equivalent to whoever can submit tasks.** After a Workspace claim a
+- **A node host is root-equivalent to whoever can submit tasks.** After a claim a
   member can still CreateTask, so in practice: every member who can reach the API can run
   arbitrary code as root on every worker. That task may name only the member's own personal
   secrets. A global secret is attached only by the conductor. Admins and owners can also drain
@@ -178,15 +178,23 @@ podium-server makes and drives. That moves the boundaries:
   internet-facing and gated only by their URL's token.
 - **Egress is open**, as it is for a container task.
 
-### 4. Anyone who can reach the API — **trusted, with a domain claim when Google is on**
+### 4. Anyone who can reach the API — **gated by roles once somebody claims the instance**
 
-Without Google Workspace sign-in, there are no roles that the API consults. Under the tailnet
-transport the server records who visited in a `users` table and then lets them do everything.
+A human is KindUser: a tailnet login (Tailscale names them at the transport), or a Google
+Workspace session when `PODIUM_GOOGLE_OAUTH_CLIENT_ID` is set. An unclaimed instance only lets
+a human call WhoAmI and Claim; the web UI shows them the claim screen, and the CLI gets a 403
+that says to claim it in a browser. Whoever claims it becomes its owner, and from then on roles
+are enforced on every KindUser, whichever way they signed in. With Google sign-in, claiming
+binds the instance to that Workspace domain and later Google sign-ins from another domain are
+refused. Without it there is no domain to match: a tailnet can hold logins from several
+domains (`alice@github`, `bob@example.com`), and being on the tailnet is the boundary. A tailnet
+login that was never given a role is a member.
 
-When `PODIUM_GOOGLE_OAUTH_CLIENT_ID` is set, a human is a Google Workspace session (or a
-tailnet login). An unclaimed instance only lets those humans call WhoAmI and Claim. Claiming
-binds the instance to that Workspace domain; later Google sign-ins from another domain are
-refused. After a claim, roles are enforced on KindUser. Every Connect procedure names what it
+Until 2026-12 a tailnet-only deployment enforced no roles at all. Upgrading one changes that: the
+first person to open the web UI afterwards is asked to claim it, and everyone else is a member
+from then on until the owner gives them more. A deployment on the local transport without
+Google has no KindUser (everybody presents the shared token), so it has nobody to apply roles
+to; the Members, Roles, Service accounts and *Who can run it* screens say so. Every Connect procedure names what it
 needs (`internal/server/auth/rbac.go`): a permission — an area such as tasks, compute or
 secrets at view or edit (`internal/access`) — a built-in admin or owner, or only that the caller
 signed in, for what is their own (their secrets, model keys, MCP servers). Owner and admin hold
@@ -1231,6 +1239,25 @@ control that keeps a secret out of a log. **The control is not printing it.**
 
 ---
 
+## The audit log
+
+`audit_log` is append-only from the API: nothing edits or deletes a row. podium-server writes
+the changes it makes itself — secrets, registry logins, sandbox providers, built-in and custom
+roles, who holds a custom role, a playbook's access and its rule for people outside Podium,
+service accounts, snapshots. The conductor writes its own through `AuditService.RecordAudit`,
+which takes a closed list of `chat.*`, `routine.*` and `identity.*` actions and only from the
+conductor's identity. A row's details carry names, versions and counts, never a secret value.
+
+Admins and owners read it in **Organization settings → Audit log** (`AuditService.ListAuditLog`,
+admin-only whatever a custom role grants, and refused to the conductor). It filters on action
+prefixes (at most 32), an exact actor and an exact subject, newest first, 50 rows a page and
+at most 200, paging by row id. The screens a change is made on (a service account, a role, a
+playbook's *Who can run it*) link to that thing's history. *Everything* leaves out
+`secret.resolve`, `secret.read`, `registry.resolve` and `sandbox_provider.resolve`, which are
+one row per task; they have their own filter.
+
+---
+
 ## Artifacts and the object store
 
 - **Nodes never talk to the object store.** An artifact travels node → server → S3 over
@@ -1265,7 +1292,7 @@ See [`SECURITY.md`](../SECURITY.md) at the repository root. Do not open a public
 
 Everything below is a real hole, not a hypothetical:
 
-- **RBAC is KindUser after a Workspace claim, not a wall around the API.** Roles are enforced
+- **RBAC is KindUser after a claim, not a wall around the API.** Roles are enforced
   on the web UI and Connect procedures. Areas gate parts of the product; a **restricted
   playbook** gates data. An admin may keep a playbook to some custom roles (0023
   `playbook_access`). Anybody else then does not run it on any surface — the assistant's menu,
@@ -1293,6 +1320,13 @@ Everything below is a real hole, not a hypothetical:
   person asking. Deleting one deletes its roles and secrets at podium-server; the web removes
   its connections at the conductor first, and a delete through the API alone leaves those rows
   behind, inert, until an account of that name is made again.
+- **A playbook can run as a service account for somebody outside Podium** (0025, the
+  playbook's outsider rule). That person then spends the service account's credentials, never a
+  person's, and only on the playbooks an admin pointed at it. A restricted playbook can be opened
+  to them this way. That is the admin's explicit choice, and the service account's own roles are
+  not checked on top. Each run is audited as `identity.run_as`, naming the account and who asked
+  and where. Admission is unchanged: only those Settings → Identity already answers reach a
+  playbook at all.
 - **No egress policy for tasks.** Whether a task can reach the host's other networks is up to
   the host, untested, and probably yes.
 - **The local transport is plaintext**, secret values included.
@@ -1408,8 +1442,9 @@ Everything below is a real hole, not a hypothetical:
   a turn reach the shared memory. It was reachable by IP before.
 - **`podium_memory` has no retention and no pruning.** Facts accumulate for the life of the
   install, and forgetting one archives it rather than deleting it.
-- **No audit for reads.** `audit_log` records secret set/delete/resolve/rotate. It does not
-  record who listed nodes, read a task's log, or downloaded an artifact.
+- **No audit for reads.** `audit_log` records changes (see *The audit log*) and which secrets a
+  task was handed. It does not record who listed nodes, read a task's log, or downloaded an
+  artifact. It has no retention either: rows stay for the life of the install.
 - **Single server process.** Sessions are in memory; a second replica would see every node as
   sessionless and start expiring leases. This is an availability problem, not a confidentiality
   one, but it is the reason there is no HA story.

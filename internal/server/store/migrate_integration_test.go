@@ -66,6 +66,7 @@ var migrationFiles = []string{
 	"0022_custom_roles.sql",
 	"0023_playbook_access.sql",
 	"0024_service_accounts.sql",
+	"0025_playbook_outsiders.sql",
 }
 
 func tableExists(t *testing.T, s *Store, name string) bool {
