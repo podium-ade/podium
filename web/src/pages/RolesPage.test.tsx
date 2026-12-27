@@ -258,7 +258,7 @@ describe("RolesPage", () => {
   it("shows owner and admin as holding everything, with nothing to change", async () => {
     mount(owner);
     await userEvent.click(await screen.findByRole("button", { name: /^Admin/ }));
-    expect(screen.getByText("Admin holds everything")).toBeInTheDocument();
+    expect(screen.queryByText("Admin holds everything")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     expect(within(access("Tasks")).getByRole("radio", { name: "Edit" })).toHaveAttribute("data-state", "on");
   });

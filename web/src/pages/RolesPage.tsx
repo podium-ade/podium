@@ -538,13 +538,6 @@ function RoleEditor({
               </div>
             </div>
           ) : null}
-          {fixed ? (
-            <Alert variant="info" title={`${title} holds everything`}>
-              {role.id === RoleOwner
-                ? "Owners can do everything, including changing people and roles. Give someone this role on Members."
-                : "Admins can do everything except change people and roles, and can run every playbook."}
-            </Alert>
-          ) : null}
         </div>
 
         <Section
