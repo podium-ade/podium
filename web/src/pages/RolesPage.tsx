@@ -111,7 +111,7 @@ export function RolesPage() {
 
   return (
     <div className="flex flex-wrap items-start gap-6 p-4 sm:p-6">
-      <aside ref={listRef} className="flex min-w-0 flex-[1_1_240px] flex-col gap-2" aria-label="Roles">
+      <aside ref={listRef} className="flex min-w-0 flex-[1_1_320px] flex-col gap-2" aria-label="Roles">
         <RoleList title="Built in" roles={builtin} selected={selected} onSelect={(id) => go({ id })} />
         <RoleList
           title="Custom"
@@ -203,15 +203,15 @@ function RoleList({
                 aria-current={selected === r.id ? "true" : undefined}
                 onClick={() => onSelect(r.id)}
                 className={cn(
-                  "block w-full px-3.5 py-3 text-left transition-colors duration-150 hover:bg-raised",
+                  "flex w-full items-center gap-4 px-3.5 py-3 text-left transition-colors duration-150 hover:bg-raised",
                   selected === r.id && "bg-raised",
                 )}
               >
-                <span className="flex h-5 items-center justify-between gap-3">
-                  <span className="min-w-0 truncate text-sm font-semibold text-fg">{r.name}</span>
-                  <HeadCount role={r} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-fg">{r.name}</span>
+                  {roleSummary(r) ? <span className="mt-0.5 block text-xs text-muted">{roleSummary(r)}</span> : null}
                 </span>
-                {roleSummary(r) ? <span className="mt-0.5 block text-xs text-muted">{roleSummary(r)}</span> : null}
+                <HeadCount role={r} />
               </button>
             </li>
           ))}
