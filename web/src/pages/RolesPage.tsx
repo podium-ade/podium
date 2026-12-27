@@ -58,7 +58,7 @@ export function RolesPage() {
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => users.listUsers({}) });
   const accountsQuery = useQuery({ queryKey: serviceAccountsKey, queryFn: () => users.listServiceAccounts({}) });
   const accessQuery = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}) });
-  const [open, setOpen] = useState<Open>({ id: RoleMember });
+  const [open, setOpen] = useState<Open>({ id: RoleOwner });
   // The open role's form has edits not saved yet: switching asks first rather than drop them.
   const [unsaved, setUnsaved] = useState(false);
   const [pending, setPending] = useState<Open>();
@@ -141,7 +141,7 @@ export function RolesPage() {
           roleNames={new Map(roles.map((r) => [r.id, r.name]))}
           takenNames={roles.map((r) => r.name.toLowerCase())}
           onCreated={(id) => setOpen({ id })}
-          onDeleted={() => setOpen({ id: RoleMember })}
+          onDeleted={() => setOpen({ id: RoleOwner })}
           onDuplicate={(from) => go({ id: NEW, from })}
           onUnsaved={setUnsaved}
         />
@@ -472,10 +472,10 @@ function RoleEditor({
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-8 p-4 sm:p-6">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 border-b border-border pb-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-lg font-bold break-words text-fg">{title}</h2>
+              <h2 className="text-xl font-bold break-words text-fg">{title}</h2>
               <p className="text-sm text-soft">
                 {fixed
                   ? roleSummary(role)

@@ -123,8 +123,10 @@ describe("RolesPage", () => {
     });
   });
 
-  it("opens Member, which everybody gets and an owner may narrow", async () => {
+  it("opens on Owner; Member, which everybody gets, an owner may narrow", async () => {
     mount(owner);
+    expect(await screen.findByRole("heading", { name: "Owner", level: 2 })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Member/ }));
     expect(await screen.findByRole("heading", { name: "Member" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Member.*3 people/ })).toBeInTheDocument();
     // Members offers view alone: changing people and roles is the owner's.
@@ -265,6 +267,8 @@ describe("RolesPage", () => {
 
   it("is read-only for anybody but an owner", async () => {
     mount({ ...owner, roles: [RoleMember], permissions: { members: "view" } });
+    await screen.findByRole("heading", { name: "Owner", level: 2 });
+    await userEvent.click(screen.getByRole("button", { name: /^Member/ }));
     await screen.findByRole("heading", { name: "Member" });
     expect(screen.queryByRole("button", { name: "Add a role" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
