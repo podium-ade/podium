@@ -112,7 +112,7 @@ describe("IdentityPolicyPanel", () => {
     expect(screen.queryByTestId("identity-personal-playbooks")).not.toBeInTheDocument();
   });
 
-  it("names the playbooks with their own rule for people without a Podium account", async () => {
+  it("names the playbooks with their own rule for people without an account", async () => {
     mount(admin);
     const list = await screen.findByTestId("identity-outsider-playbooks");
     expect(list).toHaveTextContent("2 playbooks have their own rule");

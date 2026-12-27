@@ -104,10 +104,10 @@ const ACCESS: Record<string, string> = {
   link: "anybody with the link",
 };
 const OUTSIDERS: Record<string, string> = {
-  "": "to follow the Identity setting for people without a Podium account",
-  refuse: "to never run for people without a Podium account",
-  podium: "to run for people without a Podium account as the organization",
-  service: "to run for people without a Podium account as the service account",
+  "": "to follow the Identity setting for people without an account",
+  refuse: "to never run for people without an account",
+  podium: "to run for people without an account as the organization",
+  service: "to run for people without an account as the service account",
 };
 const VIA: Record<string, string> = { slack: "Slack", linear: "Linear", github: "GitHub" };
 
@@ -179,7 +179,7 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "subject" | "detail
       };
     }
     case "playbook.outsiders.set": {
-      const rule = OUTSIDERS[str(d.outsiders)] ?? `to ${str(d.outsiders)} for people without a Podium account`;
+      const rule = OUTSIDERS[str(d.outsiders)] ?? `to ${str(d.outsiders)} for people without an account`;
       const as = str(d.outsiders) === "service" && str(d.run_as) ? ` ${who(str(d.run_as))}` : "";
       return { what: `Set ${s} ${rule}${as}`, link: playbookLink(s) };
     }
@@ -192,7 +192,7 @@ export function describeAudit(e: Pick<AuditEntry, "action" | "subject" | "detail
     case "identity.run_as": {
       const via = VIA[str(d.via)] ?? str(d.via);
       return {
-        what: `Ran ${str(d.playbook) || "a playbook"} for ${str(d.requester) || "somebody without a Podium account"}${via ? ` on ${via}` : ""}`,
+        what: `Ran ${str(d.playbook) || "a playbook"} for ${str(d.requester) || "somebody without an account"}${via ? ` on ${via}` : ""}`,
         link: playbookLink(str(d.playbook)),
       };
     }

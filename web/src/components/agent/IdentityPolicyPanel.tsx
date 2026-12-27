@@ -114,7 +114,7 @@ function valuesOf(p: IdentityPolicy): Values {
 
 /**
  * IdentityPolicyPanel is Settings → Identity, for admins and owners: whose account each kind of
- * work uses when a person is behind a turn, and what somebody without a Podium account gets when they ask
+ * work uses when a person is behind a turn, and what somebody without an account gets when they ask
  * from Slack or Linear. On GitHub, what a command from anybody runs is a routine's, and its
  * conditions say who may ask.
  */
@@ -347,7 +347,7 @@ const OUTSIDER_RULES: Record<string, string> = {
 };
 
 /**
- * OutsiderPlaybooks names the playbooks with their own rule for people without a Podium account: the
+ * OutsiderPlaybooks names the playbooks with their own rule for people without an account: the
  * exceptions to the settings above, so the whole of what outsiders get is on this page. Nothing
  * is shown while none has one, or while the rules cannot be read.
  */

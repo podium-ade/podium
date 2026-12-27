@@ -96,7 +96,7 @@ const SECTIONS: Section[] = [
     id: "service-accounts",
     icon: Bot,
     title: "Service accounts",
-    lead: "Identities that aren't people. A playbook runs as one when someone without a Podium account asks for it. Each holds roles, connected accounts and secrets of its own, and can't sign in.",
+    lead: "Identities that aren't people. A playbook runs as one when someone without an account asks for it. Each holds roles, connected accounts and secrets of its own, and can't sign in.",
     show: (v) => can(v, "members", "view"),
     flush: true,
     access: true,

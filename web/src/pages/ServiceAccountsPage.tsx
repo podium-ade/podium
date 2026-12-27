@@ -123,7 +123,7 @@ export function ServiceAccountsPage() {
 
       <p className="border-t border-border px-4 py-3 text-xs text-muted">
         Open one to set it up. A service account cannot sign in. A playbook runs as one for people
-        without a Podium account when its &ldquo;Who can run it&rdquo; says so. Every run as one, and every
+        without an account when its &ldquo;Who can run it&rdquo; says so. Every run as one, and every
         change to one, is in the audit log.
       </p>
 

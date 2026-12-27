@@ -118,7 +118,7 @@ describe("PlaybookAccessCard", () => {
   it("has no save of its own: the playbook's save writes who can run it", async () => {
     mount(admin);
     expect(await screen.findByText("Open to everybody")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Save access|Save for people without a Podium account/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Save access|Save for people without an account/ })).toBeNull();
 
     await userEvent.click(screen.getByRole("radio", { name: /Only these roles/ }));
     await userEvent.click(within(await screen.findByLabelText("Ops access")).getByRole("radio", { name: "Use" }));
@@ -133,7 +133,7 @@ describe("PlaybookAccessCard", () => {
     expect(setPlaybookOutsiders).not.toHaveBeenCalled();
   });
 
-  it("lets people without a Podium account run it as a service account an admin picks", async () => {
+  it("lets people without an account run it as a service account an admin picks", async () => {
     mount(admin);
     expect(await screen.findByRole("radio", { name: /Follow Identity setting/ })).toBeChecked();
     await userEvent.click(screen.getByRole("radio", { name: /Yes, as a service account/ }));
@@ -161,8 +161,8 @@ describe("PlaybookAccessCard", () => {
     expect(screen.getByText("sentry")).toBeInTheDocument();
     expect(screen.getByText("PD_KEY")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Set up ops-bot" })).toHaveAttribute("href", "/org/settings/service-accounts/ops-bot");
-    // Identity answers nobody without a Podium account, so the rule can't come into play: said here.
-    expect(screen.getByText("Identity refuses everybody without a Podium account")).toBeInTheDocument();
+    // Identity answers nobody without an account, so the rule can't come into play: said here.
+    expect(screen.getByText("Identity refuses everybody without an account")).toBeInTheDocument();
   });
 
   it("saves role edits and the outsiders' rule together, neither resetting the other", async () => {

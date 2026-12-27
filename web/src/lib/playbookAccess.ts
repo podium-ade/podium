@@ -5,7 +5,7 @@ import { playbookAccessKey } from "./permissions";
 
 /**
  * AccessDraft is a playbook's rule as its editor holds it: who in Podium may run it, and what it
- * does for somebody without a Podium account. It is saved with the playbook, by Save playbook.
+ * does for somebody without an account. It is saved with the playbook, by Save playbook.
  */
 export type AccessDraft = {
   restricted: boolean;
@@ -49,7 +49,7 @@ export function usePlaybookAccess(playbook: string | undefined) {
   const outsidersDirty = draft.outsiders !== saved.outsiders || runAs !== saved.runAs;
   const problem =
     draft.outsiders === "service" && draft.runAs === ""
-      ? "Pick the service account it runs as for people without a Podium account."
+      ? "Pick the service account it runs as for people without an account."
       : "";
 
   return {

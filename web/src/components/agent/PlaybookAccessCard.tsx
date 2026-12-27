@@ -246,7 +246,7 @@ function holdersLine(people: number, services: number): string {
 const OWN_ACCOUNTS_DETAIL =
   "Linear and GitHub pushes run as the person who asked, never as the Linear app or the GitHub App standing in " +
   "for them, whatever Settings → Identity allows. Somebody who hasn't connected an account is told to connect it. " +
-  "A system routine, an automatic review and somebody without a Podium account are refused. The model key is not affected.";
+  "A system routine, an automatic review and somebody without an account are refused. The model key is not affected.";
 
 /** OwnAccountsRow is the playbook's personal_accounts: one line, and the rest behind an info icon. */
 function OwnAccountsRow({ id, own }: { id: string; own: OwnAccounts }) {
@@ -292,7 +292,7 @@ const OUTSIDER_CHOICES = [
     title: "Follow Identity setting",
     hint: "While it's open, it runs for them as the organization. While it's restricted, it doesn't run for them.",
   },
-  { value: "refuse", title: "Never", hint: "Even where Identity answers people without a Podium account." },
+  { value: "refuse", title: "Never", hint: "Even where Identity answers people without an account." },
   {
     value: "podium",
     title: "Yes, as the organization",
@@ -306,7 +306,7 @@ const OUTSIDER_CHOICES = [
 ] as const;
 
 /**
- * OutsidersForm is what the playbook does for somebody without a Podium account: a Slack or Linear
+ * OutsidersForm is what the playbook does for somebody without an account: a Slack or Linear
  * speaker who isn't a member, whom Settings → Identity answers. It never runs as a person: as
  * the organization, or as a service account an admin chose.
  */
@@ -328,7 +328,7 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
 
   return (
     <Part
-      title="People without a Podium account"
+      title="People without an account"
       hint={
         <>
           Someone on Slack or Linear who isn&rsquo;t a member, where{" "}
@@ -340,7 +340,7 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
       }
     >
       <fieldset className="grid gap-2 sm:grid-cols-2" disabled={!manage}>
-        <legend className="sr-only">What it does for people without a Podium account</legend>
+        <legend className="sr-only">What it does for people without an account</legend>
         {OUTSIDER_CHOICES.map((o) => (
           <Choice
             key={o.value}
@@ -354,7 +354,7 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
         ))}
       </fieldset>
       {(outsiders === "podium" || outsiders === "service") && refusesOutsiders(policy.data?.policy) ? (
-        <Alert variant="warn" title="Identity refuses everybody without a Podium account">
+        <Alert variant="warn" title="Identity refuses everybody without an account">
           Slack and Linear members are both refused on{" "}
           <Link to="/org/settings/identity" className="underline underline-offset-2">
             Identity
@@ -364,7 +364,7 @@ function OutsidersForm({ id, access, manage }: { id: string; access: PlaybookAcc
       ) : null}
       {outsiders === "service" && access.saved.outsiders === "service" && access.saved.runAs === "" && runAs === "" ? (
         <Alert variant="warn" title="The service account it ran as was deleted">
-          It doesn&rsquo;t run for people without a Podium account until {manage ? "you pick" : "an admin picks"} another account
+          It doesn&rsquo;t run for people without an account until {manage ? "you pick" : "an admin picks"} another account
           or another choice.
         </Alert>
       ) : null}
