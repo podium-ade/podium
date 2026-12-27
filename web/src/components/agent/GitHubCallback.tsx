@@ -31,13 +31,18 @@ export function GitHubCallback() {
     complete.mutate();
   }, [code, denied, pending, complete]);
 
+  // A service account's connection goes back to Service accounts; a person's own to Account.
+  const forAccount = pending?.account;
+  const backTo = pending?.returnTo ?? "/agent/settings/account";
+  const backLabel = forAccount ? "Service accounts" : "Account";
+  const startPlace = forAccount ? "Settings → Service accounts" : "Settings → Account";
   const back = (
     <button
       type="button"
       className="text-sm text-accent hover:underline"
-      onClick={() => void navigate("/agent/settings/account", { replace: true })}
+      onClick={() => void navigate(backTo, { replace: true })}
     >
-      Back to Account
+      Back to {backLabel}
     </button>
   );
 
@@ -49,7 +54,7 @@ export function GitHubCallback() {
       <Empty
         icon={GitPullRequest}
         title="There is no GitHub connection in progress"
-        hint="Start it again from Settings → Account."
+        hint={`Start it again from ${startPlace}.`}
         action={back}
       />
     );
@@ -59,7 +64,7 @@ export function GitHubCallback() {
       <Empty
         icon={GitPullRequest}
         title="GitHub could not be connected"
-        hint={`${errorMessage(complete.error)} Start it again from Settings → Account.`}
+        hint={`${errorMessage(complete.error)} Start it again from ${startPlace}.`}
         action={back}
       />
     );
@@ -69,7 +74,11 @@ export function GitHubCallback() {
       <Empty
         icon={CheckCircle2}
         title={`Connected as @${complete.data.account?.githubLogin ?? ""}`}
-        hint="Playbooks that use your GitHub account now open pull requests as you."
+        hint={
+          forAccount
+            ? `Playbooks that run as ${forAccount} now open pull requests as this GitHub user.`
+            : "Playbooks that use your GitHub account now open pull requests as you."
+        }
         action={back}
       />
     );

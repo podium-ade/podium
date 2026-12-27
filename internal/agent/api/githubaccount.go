@@ -37,7 +37,10 @@ const (
 
 // githubFlow is one connection this conductor started and is waiting on.
 type githubFlow struct {
-	login        string
+	// login is whose account is being connected: the person's own, or a service account's.
+	login string
+	// startedBy is who started it, and the only caller who may complete it.
+	startedBy    string
 	clientID     string
 	clientSecret string
 	redirectURI  string
@@ -52,11 +55,11 @@ type githubUser struct {
 	Name  string `json:"name"`
 }
 
-// GetGitHubAccount answers for the caller only.
+// GetGitHubAccount answers for the caller, or a service account they manage.
 func (s *AgentService) GetGitHubAccount(
-	ctx context.Context, _ *connect.Request[agentv1.GetGitHubAccountRequest],
+	ctx context.Context, req *connect.Request[agentv1.GetGitHubAccountRequest],
 ) (*connect.Response[agentv1.GetGitHubAccountResponse], error) {
-	login, err := githubAccountOwner(ctx)
+	login, err := s.githubOwner(ctx, req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +74,7 @@ func (s *AgentService) GetGitHubAccount(
 func (s *AgentService) StartGitHubOAuth(
 	ctx context.Context, req *connect.Request[agentv1.StartGitHubOAuthRequest],
 ) (*connect.Response[agentv1.StartGitHubOAuthResponse], error) {
-	login, err := githubAccountOwner(ctx)
+	login, err := s.githubOwner(ctx, req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +96,7 @@ func (s *AgentService) StartGitHubOAuth(
 	}
 	f := &githubFlow{
 		login:        login,
+		startedBy:    Login(ctx),
 		clientID:     app.ClientID,
 		clientSecret: app.ClientSecret,
 		redirectURI:  redirectURI,
@@ -121,24 +125,22 @@ func (s *AgentService) StartGitHubOAuth(
 	}), nil
 }
 
-// CompleteGitHubOAuth trades the code for a user token and stores it under the person who
-// started the flow, which must also be the person completing it.
+// CompleteGitHubOAuth trades the code for a user token and stores it under the account the
+// flow was started for. Only whoever started it may complete it.
 func (s *AgentService) CompleteGitHubOAuth(
 	ctx context.Context, req *connect.Request[agentv1.CompleteGitHubOAuthRequest],
 ) (*connect.Response[agentv1.CompleteGitHubOAuthResponse], error) {
-	login, err := githubAccountOwner(ctx)
-	if err != nil {
-		return nil, err
-	}
+	caller := Login(ctx)
 	id := req.Msg.GetFlowId()
 	f, ok := s.githubFlow(id)
-	if !ok || f.expired(time.Now()) || f.login != login {
+	if !ok || f.expired(time.Now()) || caller == "" || f.startedBy != caller {
 		if ok && f.expired(time.Now()) {
 			s.dropGitHubFlow(id)
 		}
 		return nil, connect.NewError(connect.CodeDeadlineExceeded,
 			errors.New("this GitHub connection has expired or was never started; start it again"))
 	}
+	login := f.login
 	if subtle.ConstantTimeCompare([]byte(req.Msg.GetState()), []byte(f.state)) != 1 {
 		s.logger.WarnContext(ctx, "a github callback carried the wrong state; nothing was exchanged",
 			"login", login)
@@ -194,14 +196,19 @@ func (s *AgentService) CompleteGitHubOAuth(
 	// what lets them ask Podium for more than a review on a pull request, and what makes a
 	// pull request they spoke on show up in their chats. A previous account of theirs is
 	// dropped first: one person, one GitHub account, as github_accounts already has it.
-	if err := s.store.DeleteIdentitiesOf(ctx, store.ProviderGitHub, login); err != nil {
-		return nil, storeError(err)
-	}
-	if err := s.store.UpsertIdentity(ctx, store.Identity{
-		Login: login, Provider: store.ProviderGitHub, ExternalID: strconv.FormatInt(user.ID, 10),
-		Handle: user.Login, DisplayName: user.Name, VerifiedAt: time.Now().UTC(),
-	}); err != nil {
-		return nil, storeError(err)
+	//
+	// A service account's GitHub user is not a person asking for anything: what it writes is
+	// Podium's own work. It gets no identity, so its comments start nothing as a Podium person.
+	if !isServiceAccount(login) {
+		if err := s.store.DeleteIdentitiesOf(ctx, store.ProviderGitHub, login); err != nil {
+			return nil, storeError(err)
+		}
+		if err := s.store.UpsertIdentity(ctx, store.Identity{
+			Login: login, Provider: store.ProviderGitHub, ExternalID: strconv.FormatInt(user.ID, 10),
+			Handle: user.Login, DisplayName: user.Name, VerifiedAt: time.Now().UTC(),
+		}); err != nil {
+			return nil, storeError(err)
+		}
 	}
 	s.logger.InfoContext(ctx, "a github account was connected", "login", login,
 		"github_login", user.Login, "github_id", user.ID)
@@ -216,9 +223,9 @@ func (s *AgentService) CompleteGitHubOAuth(
 // DisconnectGitHubAccount deletes the caller's token and record. Doing it twice is not an
 // error.
 func (s *AgentService) DisconnectGitHubAccount(
-	ctx context.Context, _ *connect.Request[agentv1.DisconnectGitHubAccountRequest],
+	ctx context.Context, req *connect.Request[agentv1.DisconnectGitHubAccountRequest],
 ) (*connect.Response[agentv1.DisconnectGitHubAccountResponse], error) {
-	login, err := githubAccountOwner(ctx)
+	login, err := s.githubOwner(ctx, req.Msg.GetForLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +251,15 @@ func (s *AgentService) DisconnectGitHubAccount(
 		return nil, err
 	}
 	return connect.NewResponse(&agentv1.DisconnectGitHubAccountResponse{Account: account}), nil
+}
+
+// githubOwner is whose GitHub account a request touches: a service account the caller may
+// manage when it names one, else the caller's own.
+func (s *AgentService) githubOwner(ctx context.Context, forLogin string) (string, error) {
+	if strings.TrimSpace(forLogin) != "" {
+		return s.connectionOwner(ctx, forLogin, "")
+	}
+	return githubAccountOwner(ctx)
 }
 
 // githubAccountOwner is the signed-in person a connection belongs to. The dev token and

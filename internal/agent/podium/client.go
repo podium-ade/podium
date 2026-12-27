@@ -81,6 +81,16 @@ func (c *Client) PlaybookScope(ctx context.Context, login string) (*podiumv1.Pla
 	return res.Msg.GetScope(), nil
 }
 
+// ServiceAccount looks up the service account with that login. A login that is not one is a
+// connect NotFound.
+func (c *Client) ServiceAccount(ctx context.Context, login string) (*podiumv1.ServiceAccount, error) {
+	res, err := c.Users.GetServiceAccount(ctx, connect.NewRequest(&podiumv1.GetServiceAccountRequest{Login: login}))
+	if err != nil {
+		return nil, fmt.Errorf("service account %s: %w", login, err)
+	}
+	return res.Msg.GetAccount(), nil
+}
+
 // WhoAmI is what /readyz uses to decide the Podium API is reachable and the conductor's
 // credential still works.
 func (c *Client) WhoAmI(ctx context.Context) (*podiumv1.WhoAmIResponse, error) {

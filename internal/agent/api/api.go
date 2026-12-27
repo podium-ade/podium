@@ -304,6 +304,8 @@ type AgentService struct {
 	brand      func(context.Context) string
 	// scopes answers which playbooks a person may run; nil restricts nothing.
 	scopes PlaybookScoper
+	// serviceAccounts says who may manage a service account's connections; nil refuses for_login.
+	serviceAccounts ServiceAccounts
 
 	// connMu guards running and slack, which Connections swaps when a saved Slack pair or
 	// GitHub App is applied. Read them through runningConfig and slackDirectory.

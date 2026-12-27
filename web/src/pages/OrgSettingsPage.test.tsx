@@ -73,7 +73,7 @@ describe("OrgSettingsPage", () => {
     getOrganization.mockResolvedValue({ organization: { organizationName: "", deploymentName: "" } });
     mount("/org/settings", { ...member, permissions: { connections: "edit", organization: "edit", members: "view" } });
     expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(sections()).toEqual(["General", "Members", "Roles", "Connections", "Identity"]);
+    expect(sections()).toEqual(["General", "Members", "Roles", "Service accounts", "Connections", "Identity"]);
     expect(screen.queryByText(/edit access to general settings/)).toBeNull();
   });
 
@@ -85,14 +85,14 @@ describe("OrgSettingsPage", () => {
   it("opens General and lists every section an admin shares with the organization", async () => {
     mount("/org/settings", admin);
     expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(sections()).toEqual(["General", "Members", "Roles", "Connections", "Identity", "Routines policy"]);
+    expect(sections()).toEqual(["General", "Members", "Roles", "Service accounts", "Connections", "Identity", "Routines policy"]);
   });
 
-  it("gives a member General, Members and Roles, read-only", async () => {
+  it("gives a member General, Members, Roles and Service accounts, read-only", async () => {
     getOrganization.mockResolvedValue({ organization: { organizationName: "Acme Corp", deploymentName: "Acme AI" } });
     mount("/org/settings/connections", member);
     expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(sections()).toEqual(["General", "Members", "Roles"]);
+    expect(sections()).toEqual(["General", "Members", "Roles", "Service accounts"]);
     expect(await screen.findByDisplayValue("Acme AI")).toBeDisabled();
     expect(screen.getByLabelText("Organization name")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();

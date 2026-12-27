@@ -11,7 +11,16 @@ export function githubCallbackURL(): string {
 
 const PENDING_KEY = "podium.github.oauth.pending";
 
-export type PendingGitHubOAuth = { flowId: string; state: string };
+/**
+ * PendingGitHubOAuth is the connection the browser is away at GitHub for. account names a
+ * service account's when it is one, and returnTo is where the callback sends the person back.
+ */
+export type PendingGitHubOAuth = {
+  flowId: string;
+  state: string;
+  account?: string;
+  returnTo?: string;
+};
 
 export function rememberGitHubPending(p: PendingGitHubOAuth) {
   try {

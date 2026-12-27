@@ -227,6 +227,10 @@ export type PendingMcpOAuth = {
   state: string;
   name: string;
   issuer: string;
+  /** returnTo is where the callback sends the person back, when not MCP servers. */
+  returnTo?: string;
+  /** returnLabel names that place on the button. */
+  returnLabel?: string;
 };
 
 export function rememberPending(p: PendingMcpOAuth) {
