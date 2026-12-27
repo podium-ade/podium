@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { quickTimes, statusText, untilText, wallTime, whenText, whereText, zonedInstant } from "./reminders";
+import type { Reminder } from "../gen/podium/agent/v1/agent_pb";
+import { agenda, clockText, dayText, quickTimes, soon, statusText, untilText, wallTime, whenText, whereText, zoneName, zonedInstant } from "./reminders";
 
 describe("zonedInstant", () => {
   it("reads a wall-clock time in its timezone, across daylight saving", () => {
@@ -66,5 +67,48 @@ describe("quickTimes", () => {
     ]);
     const late = new Date("2026-12-23T02:00:00Z"); // 21:00 in Toronto
     expect(quickTimes(late, "America/Toronto").map((q) => q.label)).toEqual(["In 1 hour", "Tomorrow 9:00"]);
+  });
+});
+
+describe("the agenda", () => {
+  const make = (id: string, iso: string) =>
+    ({ id, status: "pending", dueAt: timestampFromDate(new Date(iso)) }) as unknown as Reminder;
+  const now = new Date("2026-12-27T18:00:00Z"); // 10:00 in Vancouver
+
+  it("puts each under the day it comes due where the viewer is, soonest first", () => {
+    const days = agenda(
+      [
+        make("later", "2026-12-30T20:00:00Z"),
+        make("tonight", "2026-12-28T06:30:00Z"), // 22:30 on the 27th in Vancouver
+        make("soon", "2026-12-27T18:25:00Z"),
+        make("tomorrow", "2026-12-28T17:00:00Z"),
+      ],
+      now,
+      "America/Vancouver",
+    );
+    expect(days.map((d) => [d.title, d.date, d.reminders.map((r) => r.id)])).toEqual([
+      ["Today", "Sun 27 Dec", ["soon", "tonight"]],
+      ["Tomorrow", "Mon 28 Dec", ["tomorrow"]],
+      ["Wed 30 Dec", "", ["later"]],
+    ]);
+  });
+
+  it("keeps one that is late under today", () => {
+    const days = agenda([make("late", "2026-12-26T18:00:00Z")], now, "America/Vancouver");
+    expect(days.map((d) => d.title)).toEqual(["Today"]);
+  });
+
+  it("tells the time and the zone as people say them", () => {
+    const d = new Date("2026-12-27T14:05:00Z");
+    expect(clockText(d, "America/Toronto")).toBe("09:05");
+    expect(zoneName(d, "America/Toronto")).toBe("EST");
+    expect(dayText(d, "Asia/Tokyo")).toBe("Sun 27 Dec");
+  });
+
+  it("calls one soon within the hour, or late", () => {
+    const at = (iso: string) => timestampFromDate(new Date(iso));
+    expect(soon(at("2026-12-27T18:59:00Z"), now.getTime())).toBe(true);
+    expect(soon(at("2026-12-27T17:00:00Z"), now.getTime())).toBe(true);
+    expect(soon(at("2026-12-27T19:01:00Z"), now.getTime())).toBe(false);
   });
 });

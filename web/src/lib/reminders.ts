@@ -127,3 +127,62 @@ export function quickTimes(now: Date, tz: string): { label: string; wall: string
   out.push({ label: "Tomorrow 9:00", wall: `${tomorrow}T09:00` });
   return out;
 }
+
+/** zoneName is how people say tz at the instant d: "EST", "PST", "UTC". */
+export function zoneName(d: Date, tz: string): string {
+  try {
+    return (
+      new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" })
+        .formatToParts(d)
+        .find((p) => p.type === "timeZoneName")?.value ?? tz
+    );
+  } catch {
+    return tz;
+  }
+}
+
+/** clockText is the time of day of d in tz, on the 24-hour clock: "09:05". */
+export function clockText(d: Date, tz: string): string {
+  return wallTime(d, tz).slice(11, 16);
+}
+
+/** dayText is the date of d in tz as a day's heading names it: "Wed 30 Dec". */
+export function dayText(d: Date, tz: string): string {
+  const [y, m, day] = wallTime(d, tz).slice(0, 10).split("-").map(Number);
+  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y!, m! - 1, day!)),
+  );
+}
+
+/** Day is one day of the agenda: its reminders, in the order they come due. */
+export type Day = { key: string; title: string; date: string; reminders: Reminder[] };
+
+/**
+ * agenda puts waiting reminders under the day each comes due, as the viewer counts days (in
+ * tz, where they are): "Today", "Tomorrow", then the date. Soonest first, overdue under today.
+ */
+export function agenda(reminders: Reminder[], now: Date, tz: string): Day[] {
+  const today = wallTime(now, tz).slice(0, 10);
+  const tomorrow = wallTime(new Date(now.getTime() + 86_400_000), tz).slice(0, 10);
+  const due = (r: Reminder) => (r.dueAt ? timestampDate(r.dueAt).getTime() : 0);
+  const days = new Map<string, Day>();
+  for (const r of [...reminders].sort((a, b) => due(a) - due(b))) {
+    const at = new Date(due(r));
+    let key = wallTime(at, tz).slice(0, 10);
+    if (key < today) key = today;
+    let day = days.get(key);
+    if (!day) {
+      const date = key === today ? dayText(now, tz) : dayText(at, tz);
+      const title = key === today ? "Today" : key === tomorrow ? "Tomorrow" : date;
+      day = { key, title, date: title === date ? "" : date, reminders: [] };
+      days.set(key, day);
+    }
+    day.reminders.push(r);
+  }
+  return [...days.values()];
+}
+
+/** soon is whether a waiting reminder comes due within the hour, or is already late. */
+export function soon(ts: Timestamp | undefined, now = Date.now()): boolean {
+  return !!ts && timestampDate(ts).getTime() - now < 3_600_000;
+}

@@ -82,8 +82,28 @@ describe("RemindersPanel", () => {
     expect(rows[1]).toHaveTextContent("Inbox and Slack");
     const earlier = screen.getByRole("region", { name: "Earlier" });
     expect(within(earlier).getByText("follow-up")).toBeInTheDocument();
-    expect(within(earlier).getByText("Not said · its conversation was busy for a day")).toBeInTheDocument();
+    expect(within(earlier).getByText("its conversation was busy for a day")).toBeInTheDocument();
+    expect(within(earlier).getByText("not said")).toBeInTheDocument();
+    expect(within(earlier).getByText("said")).toBeInTheDocument();
     expect(listReminders).toHaveBeenCalledWith({ includeDone: true, limit: 200 });
+  });
+
+  it("puts what is coming up under its day, and marks the next one", async () => {
+    const day = 86_400_000;
+    listReminders.mockResolvedValue({
+      reminders: [
+        reminder({ id: "rmd_far", note: "Far off", dueAt: timestampFromDate(new Date(Date.now() + 9 * day)) }),
+        reminder({ id: "rmd_near", note: "Soon", dueAt: timestampFromDate(new Date(Date.now() + 20 * 60_000)) }),
+      ],
+      slackDmAvailable: false,
+    });
+    mount();
+    const days = await screen.findAllByTestId("reminder-day");
+    expect(days).toHaveLength(2);
+    const rows = screen.getAllByTestId("reminder-row");
+    expect(rows[0]).toHaveTextContent("Soon");
+    expect(rows[0]).toHaveAttribute("data-next", "true");
+    expect(rows[1]).not.toHaveAttribute("data-next");
   });
 
   it("cancels one that is waiting", async () => {
@@ -140,8 +160,7 @@ describe("RemindersPanel", () => {
     listReminders.mockResolvedValue({ reminders: [reminder({ timezone: "America/Toronto" })], slackDmAvailable: false });
     rescheduleReminder.mockImplementation(async (req: { dueAt: never }) => ({ reminder: reminder({ dueAt: req.dueAt }) }));
     mount();
-    await userEvent.click(await screen.findByRole("button", { name: /Actions for the reminder/ }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Move" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Move" }));
     const when = screen.getByLabelText("When");
     await userEvent.clear(when);
     await userEvent.type(when, "2099-01-02T09:00");

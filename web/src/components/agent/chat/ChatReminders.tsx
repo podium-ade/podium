@@ -2,7 +2,8 @@ import { AlarmClock } from "lucide-react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { agent } from "../../../lib/client";
-import { chatRemindersKey, untilText, whenText } from "../../../lib/reminders";
+import { chatRemindersKey, soon, untilText, whenText } from "../../../lib/reminders";
+import { cn } from "../../../lib/utils";
 import { Button } from "../../ui/button";
 import { Tooltip } from "../../ui/tooltip";
 
@@ -27,7 +28,13 @@ export function ChatReminders({ chatId }: { chatId: string }) {
       : `${waiting.length} reminders of yours are waiting here; the next ${whenText(next.dueAt, next.timezone)}`;
   return (
     <Tooltip label={`${label}. Only you see them.`}>
-      <Button asChild size="xs" variant="outline" data-testid="chat-reminders">
+      <Button
+        asChild
+        size="xs"
+        variant="outline"
+        data-testid="chat-reminders"
+        className={cn("tabular-nums", soon(next.dueAt) && "border-run/60 text-run")}
+      >
         <Link to="/agent/reminders" aria-label={label}>
           <AlarmClock aria-hidden />
           {waiting.length === 1 ? untilText(next.dueAt) : waiting.length}
