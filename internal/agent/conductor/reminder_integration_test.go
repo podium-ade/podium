@@ -47,6 +47,12 @@ func TestAReminderIsSaidInItsChatOnceTheChatIsFree(t *testing.T) {
 	require.NoError(t, err)
 	turn, err := st.CreateTurnFor(ctx, sess.ID, c.ID, testSpeaker, store.Backend{})
 	require.NoError(t, err)
+	// The conductor above is still starting, and startup recovery fails any host turn with no
+	// task that it can take the lease of, because a restart means it is not running. This one is
+	// running, in the sense the test needs, so another replica holds it as it would.
+	held, err := st.AcquireLease(ctx, conductor.TurnLeaseForTest(turn.ID), "another-replica", time.Hour)
+	require.NoError(t, err)
+	require.True(t, held)
 
 	clock := now.Add(time.Second)
 	sched, err := reminders.New(reminders.Options{

@@ -234,3 +234,6 @@ func (c *Conductor) SystemRoutineForTest(ctx context.Context, token string) (sto
 // HandOverRetainsForTest is one pass over the turns queued for the shared memory, which leaves
 // one that is refused due at once.
 func (c *Conductor) HandOverRetainsForTest(ctx context.Context) { c.handOverRetains(ctx, 0) }
+
+// TurnLeaseForTest is the lease key under which a conductor runs a host turn.
+func TurnLeaseForTest(turnID string) string { return turnLease(turnID) }
