@@ -34,7 +34,7 @@ export function connectionSecret(name: string): boolean {
   return name === "github.token" || name.startsWith("mcp.") || name.startsWith("model.");
 }
 
-/** runsForOf is the playbooks that run as login for people outside Podium. */
+/** runsForOf is the playbooks that run as login for people without a Podium account. */
 export function runsForOf(access: PlaybookAccess[], login: string): string[] {
   return access
     .filter((a) => a.outsiders === "service" && a.runAs === login)

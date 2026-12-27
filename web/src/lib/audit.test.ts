@@ -44,7 +44,7 @@ describe("describeAudit", () => {
     );
     expect(
       line("playbook.outsiders.set", "incident-triage", { outsiders: "service", run_as: "service:ops-bot" }).what,
-    ).toBe("Set incident-triage to run for people outside Podium as the service account ops-bot");
+    ).toBe("Set incident-triage to run for people without a Podium account as the service account ops-bot");
   });
 
   it("names service accounts and links to their page", () => {

@@ -2116,9 +2116,10 @@ sent, 🚫 goes on their message instead.
 Somebody who *is* in Podium but asks for a playbook their roles don't include is told why in
 the thread — *You don't have access to the `ops` playbook. Ask an admin to add you to a role that
 includes it.* — and 🚫 goes on their message. They are not told to sign in, nor which roles do
-include it. Somebody outside the organization whom Identity answers, asking for a playbook whose
-rule keeps them out, is told *The `ops` playbook is only for people at Fernhill. Ask someone there
-to run it for you.* — the organization's name from Settings, else the deployment's. When Podium
+include it. Somebody with no Podium account yet whom Identity answers — most often a colleague
+who hasn't signed in — asking for a playbook whose rule keeps them out, is told *The `ops` playbook
+only runs for people who use Podium. Sign in to Podium and ask me again, or ask a teammate to run
+it for you.* — by the deployment's name from Settings. When Podium
 cannot check their access just then: *I couldn't check your access to `ops` just now, so I didn't
 run it. Try again in a minute.* The same words go to a Linear session or a GitHub comment (with a
 confused reaction there), and to the web chat.

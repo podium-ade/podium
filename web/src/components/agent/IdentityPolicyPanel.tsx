@@ -21,7 +21,8 @@ const policyKey = identityPolicyKey;
 type Field = {
   key: keyof Omit<IdentityPolicy, "$typeName" | "$unknown">;
   label: string;
-  hint: string;
+  /** What the setting is about; a function of the deployment's name where it names it. */
+  hint: string | ((brand: string) => string);
   options: (brand: string) => { value: string; label: string }[];
 };
 
@@ -79,7 +80,7 @@ const OUTSIDERS: Field[] = [
   {
     key: "slackOutsiders",
     label: "Slack members",
-    hint: "A workspace member whose email is not somebody here.",
+    hint: (b) => `A workspace member with no ${b} account under their email yet.`,
     options: (b) => [
       { value: "refuse", label: "Refuse" },
       { value: "answer", label: `Answer as ${b}` },
@@ -88,7 +89,7 @@ const OUTSIDERS: Field[] = [
   {
     key: "linearOutsiders",
     label: "Linear members",
-    hint: "A workspace member whose email is not somebody here. Delegated issues only works the issue and takes no instructions from them.",
+    hint: (b) => `A workspace member with no ${b} account under their email yet. Delegated issues only works the issue and takes no instructions from them.`,
     options: (b) => [
       { value: "refuse", label: "Refuse" },
       { value: "fixed", label: "Delegated issues only" },
@@ -113,7 +114,7 @@ function valuesOf(p: IdentityPolicy): Values {
 
 /**
  * IdentityPolicyPanel is Settings → Identity, for admins and owners: whose account each kind of
- * work uses when a person is behind a turn, and what somebody outside Podium gets when they ask
+ * work uses when a person is behind a turn, and what somebody without a Podium account gets when they ask
  * from Slack or Linear. On GitHub, what a command from anybody runs is a routine's, and its
  * conditions say who may ask.
  */
@@ -191,10 +192,10 @@ function PolicyForm({ loaded }: { loaded: Values }) {
       />
       <Group
         id="identity-outsiders"
-        title={`People who are not in ${brand}`}
+        title={`People without a ${brand} account`}
         lead={
           <>
-            Somebody who asks from Slack or Linear without being a person here. Answered, they run as {brand}: the
+            Somebody who asks from Slack or Linear without a {brand} account yet, most often a colleague who hasn&apos;t signed in. Answered, they run as {brand}: the
             organization&apos;s key and Linear app, and no one&apos;s personal secrets, unless the playbook&apos;s{" "}
             <strong className="font-semibold text-fg">Who can run it</strong> says otherwise. On GitHub, a command such
             as{" "}
@@ -277,7 +278,7 @@ function Group({
                 {f.label}
               </span>
               <p id={`identity-${f.key}-hint`} className="text-xs text-faint">
-                {f.hint}
+                {typeof f.hint === "function" ? f.hint(brand) : f.hint}
               </p>
             </div>
             <Select value={values[f.key]} onValueChange={(v) => onChange(f.key, v)}>
@@ -346,7 +347,7 @@ const OUTSIDER_RULES: Record<string, string> = {
 };
 
 /**
- * OutsiderPlaybooks names the playbooks with their own rule for people outside Podium: the
+ * OutsiderPlaybooks names the playbooks with their own rule for people without a Podium account: the
  * exceptions to the settings above, so the whole of what outsiders get is on this page. Nothing
  * is shown while none has one, or while the rules cannot be read.
  */

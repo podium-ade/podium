@@ -713,7 +713,7 @@ export function PlaybookEditor({
               <h3 className="text-xs font-medium text-fg">Personal secrets</h3>
               <p className="max-w-2xl text-2xs leading-relaxed text-faint">
                 Each one is read from whoever the turn runs for: the person who asked, or the
-                service account it runs as for somebody outside Podium. A turn for somebody who
+                service account it runs as for somebody without a Podium account. A turn for somebody who
                 hasn&apos;t set one doesn&apos;t start, and says which is missing; a system
                 routine&apos;s run has nobody&apos;s, and is refused.
               </p>

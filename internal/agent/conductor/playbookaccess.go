@@ -178,7 +178,7 @@ func (c *Conductor) mayRunPlaybook(ctx context.Context, src Source, ev InboundEv
 	if err == nil && scope.MayUse(playbook) {
 		return true
 	}
-	text := playbookRefusal(playbook, ev.Login == "", c.organizationName(ctx), err)
+	text := playbookRefusal(playbook, ev.Login == "", c.appName(ctx), err)
 	if err != nil {
 		c.logger.WarnContext(ctx, "a turn was refused because its playbook access could not be checked",
 			"playbook", playbook, "login", ev.Login, "error", err)
@@ -197,33 +197,30 @@ func (c *Conductor) mayRunPlaybook(ctx context.Context, src Source, ev InboundEv
 }
 
 // playbookRefusal is what somebody is told when a playbook won't run for them: what happened,
-// and what they can do. Somebody outside the organization, answered as it by Settings →
-// Identity, holds no roles and can't be given one, so they are not told to ask for a role:
-// somebody in the organization can run it for them. Which roles do open it is not said.
-func playbookRefusal(playbook string, outsider bool, org string, err error) string {
+// and what they can do. Which roles do open it is not said.
+//
+// Somebody with no Podium account, answered anyway by Settings → Identity, is most often a
+// colleague who hasn't signed in yet, not a stranger: they are told to sign in, or to ask a
+// teammate. They hold no roles, so they are not told to ask for one.
+func playbookRefusal(playbook string, noAccount bool, app string, err error) string {
 	switch {
 	case err != nil:
 		return fmt.Sprintf("I couldn't check your access to `%s` just now, so I didn't run it. Try again in a minute.", playbook)
-	case outsider:
-		return fmt.Sprintf("The `%s` playbook is only for people at %s. Ask someone there to run it for you.", playbook, org)
+	case noAccount:
+		return fmt.Sprintf("The `%s` playbook only runs for people who use %s. "+
+			"Sign in to %s and ask me again, or ask a teammate to run it for you.", playbook, app, app)
 	default:
 		return fmt.Sprintf("You don't have access to the `%s` playbook. "+
 			"Ask an admin to add you to a role that includes it.", playbook)
 	}
 }
 
-// organizationName is what the organization is called in Settings, else the deployment's
-// name, else Podium: who "people at …" means to somebody outside it.
-func (c *Conductor) organizationName(ctx context.Context) string {
-	b := c.branding(ctx)
-	switch {
-	case b.Organization != "":
-		return b.Organization
-	case b.Deployment != "":
-		return b.Deployment
-	default:
-		return houseName
+// appName is what this deployment is called in Settings, else Podium.
+func (c *Conductor) appName(ctx context.Context) string {
+	if name := c.branding(ctx).Deployment; name != "" {
+		return name
 	}
+	return houseName
 }
 
 // usableMenu is menu without what scope may not run.

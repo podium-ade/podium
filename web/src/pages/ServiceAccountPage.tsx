@@ -238,7 +238,7 @@ function DetailsDialog({ account, onClose }: { account: ServiceAccount; onClose:
               value={description}
               rows={3}
               maxLength={SERVICE_DESCRIPTION_MAX}
-              placeholder="Answers incident triage for people in #ops who aren't in Podium."
+              placeholder="Answers incident triage for people in #ops without a Podium account."
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
@@ -406,7 +406,7 @@ function Overview({ account, readiness, roles }: { account: ServiceAccount; read
         <Card
           labelId="sa-history"
           title="History"
-          hint="Every run as it for somebody outside Podium, and every change to it, is in the audit log."
+          hint="Every run as it for somebody without a Podium account, and every change to it, is in the audit log."
           action={
             <>
               <Button asChild variant="outline">
@@ -435,7 +435,7 @@ function ReadyCard({ account, readiness }: { account: ServiceAccount; readiness:
       {readiness.runsFor.length === 0 ? (
         <Row>
           <p className="text-sm text-soft">
-            No playbook runs as {account.name} yet. A playbook runs as it for people outside Podium when its{" "}
+            No playbook runs as {account.name} yet. A playbook runs as it for people without a Podium account when its{" "}
             <strong className="text-fg">Who can run it</strong> says so, on the playbook&rsquo;s page.
           </p>
         </Row>
@@ -470,7 +470,7 @@ function ReadyCard({ account, readiness }: { account: ServiceAccount; readiness:
                   <Link to={`/agent/playbooks/${encodeURIComponent(p.playbook)}`} className="font-mono text-sm font-semibold">
                     /{p.playbook}
                   </Link>
-                  <span className="ml-2 text-sm text-muted">runs as {account.name} for people outside Podium</span>
+                  <span className="ml-2 text-sm text-muted">runs as {account.name} for people without a Podium account</span>
                 </span>
                 {!p.known ? null : missing > 0 ? <Badge variant="warn">{missing} missing</Badge> : <Badge variant="ok">Ready</Badge>}
               </Row>
@@ -574,7 +574,7 @@ function DeleteCard({ account, runsFor }: { account: ServiceAccount; runsFor: st
         <>
           Its roles, secrets and connections go with it. What it already did stays in the audit log.
           {runsFor.length > 0
-            ? ` ${runsFor.map((p) => `/${p}`).join(", ")} will refuse people outside Podium until someone picks who ${plural ? "they run" : "it runs"} as.`
+            ? ` ${runsFor.map((p) => `/${p}`).join(", ")} will refuse people without a Podium account until someone picks who ${plural ? "they run" : "it runs"} as.`
             : ""}
         </>
       }
@@ -603,7 +603,7 @@ function DeleteCard({ account, runsFor }: { account: ServiceAccount; runsFor: st
           </DialogHeader>
           {runsFor.length > 0 ? (
             <Alert variant="warn" title={`${runsFor.map((p) => `/${p}`).join(", ")} ${plural ? "run" : "runs"} as it`}>
-              For people outside Podium. {plural ? "They" : "It"} will refuse them until you change who can run{" "}
+              For people without a Podium account. {plural ? "They" : "It"} will refuse them until you change who can run{" "}
               {plural ? "them" : "it"}.
             </Alert>
           ) : null}

@@ -108,7 +108,7 @@ export function ServiceAccountsPage() {
               <TableHead className={headCell}>Name</TableHead>
               <TableHead className={headCell}>Roles</TableHead>
               <TableHead className={headCell}>Connected accounts</TableHead>
-              <TableHead className={headCell}>Runs for outsiders on</TableHead>
+              <TableHead className={headCell}>Runs for people without an account on</TableHead>
               <TableHead className={headCell}>Setup</TableHead>
               <TableHead className="w-10" aria-label="Open" />
             </TableRow>
@@ -123,7 +123,7 @@ export function ServiceAccountsPage() {
 
       <p className="border-t border-border px-4 py-3 text-xs text-muted">
         Open one to set it up. A service account cannot sign in. A playbook runs as one for people
-        outside Podium when its &ldquo;Who can run it&rdquo; says so. Every run as one, and every
+        without a Podium account when its &ldquo;Who can run it&rdquo; says so. Every run as one, and every
         change to one, is in the audit log.
       </p>
 
@@ -172,7 +172,7 @@ function AccountRow({ account, roles, access }: { account: ServiceAccount; roles
           <span className="text-muted">Shown to admins</span>
         )}
       </TableCell>
-      <TableCell data-label="Runs for outsiders on" className="px-4 py-4 text-sm text-soft">
+      <TableCell data-label="Runs for people without an account on" className="px-4 py-4 text-sm text-soft">
         {runsFor.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {runsFor.map((p) => (
