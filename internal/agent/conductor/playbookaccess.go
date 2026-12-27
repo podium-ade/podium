@@ -178,12 +178,10 @@ func (c *Conductor) mayRunPlaybook(ctx context.Context, src Source, ev InboundEv
 	if err == nil && scope.MayUse(playbook) {
 		return true
 	}
-	text := fmt.Sprintf("The `%s` playbook is kept to some roles, and yours do not include it. "+
-		"Ask an admin for a role that can run it.", playbook)
+	text := playbookRefusal(playbook, ev.Login == "", err)
 	if err != nil {
 		c.logger.WarnContext(ctx, "a turn was refused because its playbook access could not be checked",
 			"playbook", playbook, "login", ev.Login, "error", err)
-		text = fmt.Sprintf("I could not check whether you may run the `%s` playbook just now. Try again in a minute.", playbook)
 	} else {
 		c.logger.InfoContext(ctx, "a turn of a restricted playbook was refused",
 			"playbook", playbook, "login", ev.Login, "source", src.Kind())
@@ -194,6 +192,23 @@ func (c *Conductor) mayRunPlaybook(ctx context.Context, src Source, ev InboundEv
 		c.logger.WarnContext(ctx, "reacting to a refused message failed", "ref", ev.Ref, "error", rerr)
 	}
 	return false
+}
+
+// playbookRefusal is what somebody is told when a playbook won't run for them. Somebody outside
+// Podium, answered as the organization by Settings → Identity, holds no roles and can't be
+// given one, so they are not told to ask for a role: the playbook's own rule keeps them out,
+// and somebody in the organization can run it for them.
+func playbookRefusal(playbook string, outsider bool, err error) string {
+	switch {
+	case err != nil:
+		return fmt.Sprintf("I could not check whether you may run the `%s` playbook just now. Try again in a minute.", playbook)
+	case outsider:
+		return fmt.Sprintf("The `%s` playbook doesn't run for people outside Podium. "+
+			"Ask somebody in the organization to run it for you.", playbook)
+	default:
+		return fmt.Sprintf("The `%s` playbook is kept to some roles, and yours do not include it. "+
+			"Ask an admin for a role that can run it.", playbook)
+	}
 }
 
 // usableMenu is menu without what scope may not run.

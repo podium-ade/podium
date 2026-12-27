@@ -93,6 +93,19 @@ func TestARestrictedPlaybookTurnIsRefusedWhereItWasAsked(t *testing.T) {
 	assert.False(t, c.mayRunPlaybook(ctx, src, outsider, "ops"))
 }
 
+func TestARefusalSaysWhatTheAskerCanDo(t *testing.T) {
+	member := playbookRefusal("ops", false, nil)
+	assert.Contains(t, member, "yours do not include it")
+	assert.Contains(t, member, "Ask an admin for a role")
+
+	outsider := playbookRefusal("ops", true, nil)
+	assert.Contains(t, outsider, "doesn't run for people outside Podium")
+	assert.NotContains(t, outsider, "role", "somebody outside Podium holds no roles and can't be given one")
+
+	unknown := playbookRefusal("ops", true, errors.New("connection refused"))
+	assert.Contains(t, unknown, "Try again in a minute")
+}
+
 func TestTheScopeIsRememberedBrieflyAndStandsInWhenTheServerDoesNotAnswer(t *testing.T) {
 	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
 	c := identityConductor(&now)
