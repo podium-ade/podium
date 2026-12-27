@@ -101,7 +101,7 @@ describe("IdentityPolicyPanel", () => {
     });
     mount();
     const note = await screen.findByTestId("identity-personal-playbooks");
-    expect(note).toHaveTextContent("2 playbooks use only the person's own Linear and GitHub, whatever these allow: billing, deploy.");
+    expect(note).toHaveTextContent("2 playbooks use only the person's own Linear and GitHub, whatever you pick above: billing, deploy.");
     expect(screen.getByRole("link", { name: "deploy" })).toHaveAttribute("href", "/agent/playbooks/deploy");
   });
 
@@ -120,7 +120,7 @@ describe("IdentityPolicyPanel", () => {
     expect(list).toHaveTextContent("order-triage never runs for them");
     expect(list).not.toHaveTextContent("notes");
     // Both Slack and Linear refuse outsiders by default, so none of these applies yet.
-    expect(list).toHaveTextContent("none of these comes into play");
+    expect(list).toHaveTextContent("these rules don't apply until one of them answers");
   });
 
   it("discards what wasn't saved", async () => {

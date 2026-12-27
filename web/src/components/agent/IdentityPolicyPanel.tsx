@@ -9,6 +9,7 @@ import { identityPolicyKey, playbookAccessKey, refusesOutsiders } from "../../li
 import { can } from "../../lib/rbac";
 import { serviceAccountsKey } from "../../lib/serviceAccounts";
 import { useBrand } from "../../lib/brand";
+import { withArticle } from "../../lib/article";
 import { useToast } from "../Toast";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -80,7 +81,7 @@ const OUTSIDERS: Field[] = [
   {
     key: "slackOutsiders",
     label: "Slack members",
-    hint: (b) => `A workspace member with no ${b} account under their email yet.`,
+    hint: (b) => `Someone in your Slack workspace whose email isn't on ${withArticle(b)} account yet.`,
     options: (b) => [
       { value: "refuse", label: "Refuse" },
       { value: "answer", label: `Answer as ${b}` },
@@ -89,7 +90,8 @@ const OUTSIDERS: Field[] = [
   {
     key: "linearOutsiders",
     label: "Linear members",
-    hint: (b) => `A workspace member with no ${b} account under their email yet. Delegated issues only works the issue and takes no instructions from them.`,
+    hint: (b) =>
+      `Someone in your Linear workspace whose email isn't on ${withArticle(b)} account yet. With Delegated issues only, ${b} works an issue delegated to it but takes no instructions from them.`,
     options: (b) => [
       { value: "refuse", label: "Refuse" },
       { value: "fixed", label: "Delegated issues only" },
@@ -192,18 +194,20 @@ function PolicyForm({ loaded }: { loaded: Values }) {
       />
       <Group
         id="identity-outsiders"
-        title={`People without a ${brand} account`}
+        title={`People without ${withArticle(brand)} account`}
         lead={
           <>
-            Somebody who asks from Slack or Linear without a {brand} account yet, most often a colleague who hasn&apos;t signed in. Answered, they run as {brand}: the
-            organization&apos;s key and Linear app, and no one&apos;s personal secrets, unless the playbook&apos;s{" "}
-            <strong className="font-semibold text-fg">Who can run it</strong> says otherwise. On GitHub, a command such
-            as{" "}
-            <code>/review</code> is a routine&apos;s, whose conditions say who may ask; see{" "}
-            <Link to="/agent/routines" className="underline underline-offset-2 hover:text-fg">
-              Routines
-            </Link>
-            .
+            Usually a colleague who hasn&apos;t signed in yet. If you answer them, {brand} uses the
+            organization&apos;s accounts, never anyone&apos;s personal ones. They can use any playbook that
+            isn&apos;t restricted; a restricted one runs for them only if its{" "}
+            <strong className="font-semibold text-fg">Who can run it</strong> allows it.
+            <span className="mt-2 block">
+              On GitHub, who can start a command like <code>/review</code> is set on each{" "}
+              <Link to="/agent/routines" className="underline underline-offset-2 hover:text-fg">
+                routine
+              </Link>
+              .
+            </span>
           </>
         }
         fields={OUTSIDERS}
@@ -324,7 +328,7 @@ function PersonalPlaybooks() {
   return (
     <p data-testid="identity-personal-playbooks" className="max-w-2xl text-xs text-muted">
       {names.length === 1 ? "One playbook uses" : `${names.length} playbooks use`} only the person&apos;s own Linear
-      and GitHub, whatever these allow:{" "}
+      and GitHub, whatever you pick above:{" "}
       {names.map((n, i) => (
         <span key={n}>
           {i > 0 ? ", " : null}
@@ -364,7 +368,7 @@ function OutsiderPlaybooks({ brand, refused }: { brand: string; refused: boolean
     <div data-testid="identity-outsider-playbooks" className="grid max-w-2xl gap-1.5 text-xs text-muted">
       <p>
         {rules.length === 1 ? "One playbook has its own rule" : `${rules.length} playbooks have their own rule`},
-        whatever these allow:
+        whatever you pick above:
       </p>
       <ul className="m-0 grid list-none gap-1 p-0">
         {rules.map((a) => (
@@ -395,8 +399,7 @@ function OutsiderPlaybooks({ brand, refused }: { brand: string; refused: boolean
       </ul>
       {refused ? (
         <p className="text-warn">
-          Slack and Linear members are both refused above, so none of these comes into play until one of them is
-          answered.
+          Both Slack and Linear are set to refuse, so these rules don&apos;t apply until one of them answers.
         </p>
       ) : null}
     </div>
