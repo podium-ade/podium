@@ -1,0 +1,160 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { IdentityKind } from "../gen/podium/v1/identity_pb";
+import { ViewerContext, type Viewer } from "../lib/identity";
+import { RoleAdmin, RoleMember, RoleOwner } from "../lib/rbac";
+import { ToastHost } from "../components/Toast";
+import { RolesPage } from "./RolesPage";
+
+const listRoles = vi.fn();
+const listUsers = vi.fn();
+const createRole = vi.fn();
+const updateRole = vi.fn();
+const deleteRole = vi.fn();
+const setUserCustomRoles = vi.fn();
+
+vi.mock("../lib/client", async () => {
+  const actual = await vi.importActual<typeof import("../lib/client")>("../lib/client");
+  return {
+    ...actual,
+    users: {
+      listRoles: (...a: unknown[]) => listRoles(...a),
+      listUsers: (...a: unknown[]) => listUsers(...a),
+      createRole: (...a: unknown[]) => createRole(...a),
+      updateRole: (...a: unknown[]) => updateRole(...a),
+      deleteRole: (...a: unknown[]) => deleteRole(...a),
+      setUserCustomRoles: (...a: unknown[]) => setUserCustomRoles(...a),
+    },
+  };
+});
+
+const owner: Viewer = {
+  login: "rosa@acme.com",
+  displayName: "Rosa",
+  kind: IdentityKind.USER,
+  agentEnabled: true,
+  serverVersion: "dev",
+  roles: [RoleOwner],
+  claimed: true,
+  hostedDomain: "acme.com",
+  canClaim: false,
+  googleAuthEnabled: true,
+  claimDomain: "acme.com",
+  pictureUrl: "",
+};
+
+const areas = [
+  { area: "chat", levels: ["view", "edit"] },
+  { area: "tasks", levels: ["view", "edit"] },
+  { area: "compute", levels: ["view", "edit"] },
+  { area: "members", levels: ["view"] },
+];
+
+const all = { chat: "edit", tasks: "edit", compute: "edit", members: "view" };
+const roles = [
+  { id: RoleOwner, name: "Owner", description: "", builtin: true, memberCount: 1, permissions: all },
+  { id: RoleAdmin, name: "Admin", description: "", builtin: true, memberCount: 0, permissions: all },
+  {
+    id: RoleMember,
+    name: "Member",
+    description: "What everybody signed in gets, before any other role.",
+    builtin: true,
+    memberCount: 3,
+    permissions: { chat: "edit", tasks: "view", compute: "none", members: "view" },
+  },
+  {
+    id: "role_ops",
+    name: "Ops",
+    description: "Billing",
+    builtin: false,
+    memberCount: 1,
+    permissions: { chat: "none", tasks: "edit", compute: "none", members: "none" },
+  },
+];
+
+function mount(who: Viewer) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ToastHost>
+        <ViewerContext value={who}>
+          <RolesPage />
+        </ViewerContext>
+      </ToastHost>
+    </QueryClientProvider>,
+  );
+}
+
+function access(name: string) {
+  return screen.getByLabelText(`${name} access`);
+}
+
+describe("RolesPage", () => {
+  beforeEach(() => {
+    for (const f of [listRoles, listUsers, createRole, updateRole, deleteRole, setUserCustomRoles]) f.mockReset();
+    listRoles.mockResolvedValue({ roles, areas });
+    listUsers.mockResolvedValue({
+      users: [
+        { login: "maya@acme.com", displayName: "Maya", roles: [RoleMember], customRoleIds: ["role_ops"] },
+        { login: "dev@acme.com", displayName: "Dev", roles: [RoleMember], customRoleIds: [] },
+      ],
+    });
+  });
+
+  it("opens Member, which everybody gets and an owner may narrow", async () => {
+    mount(owner);
+    expect(await screen.findByRole("heading", { name: "Member" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Member.*3 people/ })).toBeInTheDocument();
+    // Members offers view alone: changing people and roles is the owner's.
+    expect(within(access("Members and roles")).getByRole("radio", { name: "Edit" })).toBeDisabled();
+
+    await userEvent.click(within(access("Tasks")).getByRole("radio", { name: "None" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(updateRole).toHaveBeenCalledWith(
+        expect.objectContaining({ id: RoleMember, permissions: expect.objectContaining({ tasks: "none" }) }),
+      ),
+    );
+  });
+
+  it("shows a custom role adding to Member, and who holds it", async () => {
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: /Ops/ }));
+    expect(screen.getByDisplayValue("Ops")).toBeInTheDocument();
+    expect(screen.getByText("Everybody has edit through Member.")).toBeInTheDocument();
+    expect(screen.getByText("Maya")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove Maya from Ops" }));
+    await waitFor(() => expect(setUserCustomRoles).toHaveBeenCalledWith({ login: "maya@acme.com", roleIds: [] }));
+  });
+
+  it("adds a role", async () => {
+    createRole.mockResolvedValue({ role: { ...roles[3], id: "role_eng", name: "Engineering" } });
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a role" }));
+    await userEvent.type(screen.getByLabelText("Role name"), "Engineering");
+    await userEvent.click(within(access("Nodes, sandboxes and registries")).getByRole("radio", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add role" }));
+    await waitFor(() =>
+      expect(createRole).toHaveBeenCalledWith({ name: "Engineering", description: "", permissions: { compute: "edit" } }),
+    );
+  });
+
+  it("shows owner and admin as holding everything, with nothing to change", async () => {
+    mount(owner);
+    await userEvent.click(await screen.findByRole("button", { name: /^Admin/ }));
+    expect(screen.getByText("Admin holds everything")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(within(access("Tasks")).getByRole("radio", { name: "Edit" })).toHaveAttribute("data-state", "on");
+  });
+
+  it("is read-only for anybody but an owner", async () => {
+    mount({ ...owner, roles: [RoleMember], permissions: { members: "view" } });
+    await screen.findByRole("heading", { name: "Member" });
+    expect(screen.queryByRole("button", { name: "Add a role" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(within(access("Tasks")).getByRole("radio", { name: "None" })).toBeDisabled();
+  });
+});

@@ -21,7 +21,7 @@ import type { Registry } from "../gen/podium/v1/registry_pb";
 import { Code, connectCode, errorMessage, registries } from "../lib/client";
 import { absolute, relative } from "../lib/format";
 import { useViewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 
 /**
  * The Registries screen: one login per registry host, so tasks and playbooks can name an
@@ -30,7 +30,7 @@ import { canManageInfra } from "../lib/rbac";
  */
 export function RegistriesPage() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "compute", "edit");
   const toast = useToast();
   const [setting, setSetting] = useState<{ lockedHost?: string }>();
   const [deleting, setDeleting] = useState<Registry>();

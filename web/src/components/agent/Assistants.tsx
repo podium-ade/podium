@@ -25,7 +25,7 @@ import {
   personalityModelDirty,
   type PersonalityDraft,
 } from "../../lib/personality";
-import { canManageInfra } from "../../lib/rbac";
+import { can } from "../../lib/rbac";
 import { AgentPicker } from "./AgentPicker";
 import { ModelLine, PodiumEditor } from "./AssistantProfile";
 import {
@@ -141,11 +141,11 @@ export function Assistants() {
   });
 
   if (route.kind === "redirect") return <Navigate to={route.to} replace />;
-  // canManageInfra is true until WhoAmI answers. Wait, or a member's Podium flashes editable.
+  // can() is true until WhoAmI answers. Wait, or a member's Podium flashes editable.
   if (!viewer) return null;
 
   const personalities = voices.data?.personalities ?? [];
-  const readOnly = !canManageInfra(viewer);
+  const readOnly = !can(viewer, "assistants", "edit");
 
   if (route.kind === "list") return <AssistantList voices={voices} />;
   if (route.kind === "podium") return <PodiumEditor section={route.section} readOnly={readOnly} />;

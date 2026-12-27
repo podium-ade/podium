@@ -35,7 +35,7 @@ import { CLAUDE_SUBSCRIPTION, PROVIDERS } from "../lib/agents";
 import { agent, errorMessage, isAgentUnreachable } from "../lib/client";
 import { useViewer, type Viewer } from "../lib/identity";
 import { cn } from "../lib/utils";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 
 /**
  * Tab is one assistant screen. Chat, Issues, Sessions, Memory and Assistants are links in the
@@ -262,7 +262,7 @@ function SettingsTab() {
  */
 function ModelsPanel() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "models", "edit");
   const personal = viewer?.kind === IdentityKind.USER;
   const [tab, setTab] = useState<"yours" | "global">(personal ? "yours" : "global");
   const qc = useQueryClient();

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Building2, Fingerprint, Plug, Repeat2, Users } from "lucide-react";
+import { Building2, Fingerprint, Plug, Repeat2, ShieldCheck, Users } from "lucide-react";
 import { Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,8 +23,9 @@ import { Input } from "../components/ui/input";
 import { HOUSE_NAME } from "../lib/brand";
 import { errorMessage, organization } from "../lib/client";
 import { useViewer, type Viewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can, canManageInfra } from "../lib/rbac";
 import { relative } from "../lib/format";
+import { RolesPage } from "./RolesPage";
 import { UsersPage } from "./UsersPage";
 
 /** The caps podium-server enforces (store/organization.go). */
@@ -46,6 +47,9 @@ type Section = {
 };
 
 const conductorAdmin = (v: Viewer | undefined) => Boolean(v?.agentEnabled) && canManageInfra(v);
+// Connections and Identity are settings screens with nothing to read without changing:
+// they are for whoever may change them.
+const connections = (v: Viewer | undefined) => Boolean(v?.agentEnabled) && can(v, "connections", "edit");
 
 /**
  * SECTIONS is everything that is set once for the whole organization rather than per person.
@@ -66,17 +70,26 @@ const SECTIONS: Section[] = [
     id: "members",
     icon: Users,
     title: "Members",
-    lead: "The people who can sign in, and what each of them is allowed to do.",
-    show: () => true,
+    lead: "The people who can sign in, and the roles each of them holds.",
+    show: (v) => can(v, "members", "view"),
     flush: true,
     render: () => <UsersPage />,
+  },
+  {
+    id: "roles",
+    icon: ShieldCheck,
+    title: "Roles",
+    lead: "A role is what a group of people may see and change. A person can hold several roles, and what they may do adds up across them.",
+    show: (v) => can(v, "members", "view"),
+    flush: true,
+    render: () => <RolesPage />,
   },
   {
     id: "connections",
     icon: Plug,
     title: "Connections",
     lead: "The outside apps your assistants work with. GitHub lets them read code and open pull requests, and Slack lets people message them.",
-    show: conductorAdmin,
+    show: connections,
     flush: true,
     render: () => <ConnectionsPanel />,
   },
@@ -85,7 +98,7 @@ const SECTIONS: Section[] = [
     icon: Fingerprint,
     title: "Identity",
     lead: "Whose accounts work runs on: a person's own, or the organization's. And what people outside get when they ask from Slack, Linear or GitHub.",
-    show: conductorAdmin,
+    show: connections,
     flush: true,
     render: () => <IdentityPolicyPanel />,
   },
@@ -143,7 +156,7 @@ export function OrgSettingsPage() {
  */
 function GeneralSection() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "organization", "edit");
   const qc = useQueryClient();
   const toast = useToast();
   const query = useQuery({
@@ -191,7 +204,7 @@ function GeneralSection() {
   const shown = form.deployment.trim() || HOUSE_NAME;
   const org = form.org.trim();
   const status = !manage
-    ? "Only an admin or owner can change these."
+    ? "Changing these takes a role with edit access to general settings."
     : dirty
       ? "Unsaved changes."
       : saved?.updatedAt && saved.updatedBy

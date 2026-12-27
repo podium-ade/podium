@@ -20,6 +20,11 @@ export type Viewer = {
   deploymentName?: string;
   /** The organization this deployment serves ("Acme Corp"); empty when never set. */
   organizationName?: string;
+  /**
+   * What this person's roles allow, area to "none" | "view" | "edit" (lib/permissions). Empty
+   * when roles are not enforced on them, and lib/rbac then gates nothing, as the server does.
+   */
+  permissions?: Record<string, string>;
 };
 
 export function viewerFrom(res: WhoAmIResponse): Viewer {
@@ -40,6 +45,7 @@ export function viewerFrom(res: WhoAmIResponse): Viewer {
     pictureUrl: res.pictureUrl,
     deploymentName: res.deploymentName,
     organizationName: res.organizationName,
+    permissions: res.permissions ?? {},
   };
 }
 

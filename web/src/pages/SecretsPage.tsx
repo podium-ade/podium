@@ -24,7 +24,7 @@ import { SecretScope, type Secret } from "../gen/podium/v1/secret_pb";
 import { Code, connectCode, errorMessage, secrets } from "../lib/client";
 import { absolute, relative, toDate } from "../lib/format";
 import { useViewer } from "../lib/identity";
-import { canManageInfra } from "../lib/rbac";
+import { can } from "../lib/rbac";
 
 /** Past this, a secret is old enough that nobody remembers who has a copy of it. */
 const STALE_DAYS = 90;
@@ -50,7 +50,7 @@ const GLOBAL_COPY =
  */
 export function SecretsPage() {
   const viewer = useViewer();
-  const manage = canManageInfra(viewer);
+  const manage = can(viewer, "secrets", "edit");
   const personal = viewer?.kind === IdentityKind.USER;
   const toast = useToast();
   const [setting, setSetting] = useState<{ lockedName?: string; scope: SecretScope }>();

@@ -82,7 +82,11 @@ vi.mock("../lib/client", async () => {
       clearGitHubConnection: () => Promise.resolve({}),
     },
     secrets: { listSecrets: (...a: unknown[]) => listSecrets(...a) },
-    users: { listUsers: (...a: unknown[]) => listUsers(...a), setUserRole: vi.fn() },
+    users: {
+      listUsers: (...a: unknown[]) => listUsers(...a),
+      listRoles: () => Promise.resolve({ roles: [], areas: [] }),
+      setUserRole: vi.fn(),
+    },
     sandboxProviders: { listSandboxProviders: (...a: unknown[]) => listSandboxProviders(...a) },
     organization: {
       getOrganization: () => Promise.resolve({ organization: { organizationName: "", deploymentName: "" } }),
@@ -599,7 +603,7 @@ describe("AgentPage", () => {
     mount("/agent/settings/users");
     expect(await screen.findByRole("region", { name: "Members" })).toBeInTheDocument();
     expect(await screen.findByText("Alice")).toBeInTheDocument();
-    expect(screen.getByText("Permission")).toBeInTheDocument();
+    expect(screen.getByText("Custom roles")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Chat" })).toBeNull();
   });
 
