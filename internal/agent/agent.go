@@ -445,6 +445,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 		st.Close()
 		return nil, err
 	}
+	if a.podium != nil {
+		// Which playbooks somebody may run is podium-server's answer, from their roles.
+		a.conductor.SetPlaybookScopes(a.podium)
+	}
 
 	var slackDir api.SlackDirectory
 	if slackSrc != nil {
@@ -493,6 +497,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 	a.live.conductor, a.live.svc = a.conductor, a.svc
 	// The person who saved a model key is told when the provider stops accepting it, the
 	// same way a person is told their task ended: Slack, then email.
+	if a.podium != nil {
+		// The API answers which playbooks somebody sees as the conductor does.
+		a.svc.SetPlaybookScoper(a.conductor)
+	}
 	a.svc.SetKeyAlert(func(ctx context.Context, login, subject, body string) error {
 		var errs []error
 		for _, n := range notifiers {

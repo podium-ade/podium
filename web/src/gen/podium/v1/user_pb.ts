@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file podium/v1/user.proto.
  */
 export const file_podium_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChRwb2RpdW0vdjEvdXNlci5wcm90bxIJcG9kaXVtLnYxIrEBCgRVc2VyEg0KBWxvZ2luGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVyb2xlcxgDIAMoCRIVCg1ob3N0ZWRfZG9tYWluGAQgASgJEhMKC3BpY3R1cmVfdXJsGAUgASgJEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3VzdG9tX3JvbGVfaWRzGAcgAygJIhIKEExpc3RVc2Vyc1JlcXVlc3QiMwoRTGlzdFVzZXJzUmVzcG9uc2USHgoFdXNlcnMYASADKAsyDy5wb2RpdW0udjEuVXNlciIxChJTZXRVc2VyUm9sZVJlcXVlc3QSDQoFbG9naW4YASABKAkSDAoEcm9sZRgCIAEoCSI0ChNTZXRVc2VyUm9sZVJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciKLAgoEUm9sZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEjUKC3Blcm1pc3Npb25zGAQgAygLMiAucG9kaXVtLnYxLlJvbGUuUGVybWlzc2lvbnNFbnRyeRIPCgdidWlsdGluGAUgASgIEhQKDG1lbWJlcl9jb3VudBgGIAEoBRISCgp1cGRhdGVkX2J5GAcgASgJEi4KCnVwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIuCg5QZXJtaXNzaW9uQXJlYRIMCgRhcmVhGAEgASgJEg4KBmxldmVscxgCIAMoCSISChBMaXN0Um9sZXNSZXF1ZXN0Il0KEUxpc3RSb2xlc1Jlc3BvbnNlEh4KBXJvbGVzGAEgAygLMg8ucG9kaXVtLnYxLlJvbGUSKAoFYXJlYXMYAiADKAsyGS5wb2RpdW0udjEuUGVybWlzc2lvbkFyZWEirgEKEUNyZWF0ZVJvbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSQgoLcGVybWlzc2lvbnMYAyADKAsyLS5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlcXVlc3QuUGVybWlzc2lvbnNFbnRyeRoyChBQZXJtaXNzaW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiMwoSQ3JlYXRlUm9sZVJlc3BvbnNlEh0KBHJvbGUYASABKAsyDy5wb2RpdW0udjEuUm9sZSK6AQoRVXBkYXRlUm9sZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRJCCgtwZXJtaXNzaW9ucxgEIAMoCzItLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVxdWVzdC5QZXJtaXNzaW9uc0VudHJ5GjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIzChJVcGRhdGVSb2xlUmVzcG9uc2USHQoEcm9sZRgBIAEoCzIPLnBvZGl1bS52MS5Sb2xlIh8KEURlbGV0ZVJvbGVSZXF1ZXN0EgoKAmlkGAEgASgJIhQKEkRlbGV0ZVJvbGVSZXNwb25zZSI8ChlTZXRVc2VyQ3VzdG9tUm9sZXNSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJEhAKCHJvbGVfaWRzGAIgAygJIjsKGlNldFVzZXJDdXN0b21Sb2xlc1Jlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlcjKvBAoLVXNlclNlcnZpY2USRgoJTGlzdFVzZXJzEhsucG9kaXVtLnYxLkxpc3RVc2Vyc1JlcXVlc3QaHC5wb2RpdW0udjEuTGlzdFVzZXJzUmVzcG9uc2USTAoLU2V0VXNlclJvbGUSHS5wb2RpdW0udjEuU2V0VXNlclJvbGVSZXF1ZXN0Gh4ucG9kaXVtLnYxLlNldFVzZXJSb2xlUmVzcG9uc2USRgoJTGlzdFJvbGVzEhsucG9kaXVtLnYxLkxpc3RSb2xlc1JlcXVlc3QaHC5wb2RpdW0udjEuTGlzdFJvbGVzUmVzcG9uc2USSQoKQ3JlYXRlUm9sZRIcLnBvZGl1bS52MS5DcmVhdGVSb2xlUmVxdWVzdBodLnBvZGl1bS52MS5DcmVhdGVSb2xlUmVzcG9uc2USSQoKVXBkYXRlUm9sZRIcLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVxdWVzdBodLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVzcG9uc2USSQoKRGVsZXRlUm9sZRIcLnBvZGl1bS52MS5EZWxldGVSb2xlUmVxdWVzdBodLnBvZGl1bS52MS5EZWxldGVSb2xlUmVzcG9uc2USYQoSU2V0VXNlckN1c3RvbVJvbGVzEiQucG9kaXVtLnYxLlNldFVzZXJDdXN0b21Sb2xlc1JlcXVlc3QaJS5wb2RpdW0udjEuU2V0VXNlckN1c3RvbVJvbGVzUmVzcG9uc2VCnwEKDWNvbS5wb2RpdW0udjFCCVVzZXJQcm90b1ABWj5naXRodWIuY29tL3BvZGl1bS1hZGUvcG9kaXVtL2ludGVybmFsL3Byb3RvL3BvZGl1bS92MTtwb2RpdW12MaICA1BYWKoCCVBvZGl1bS5WMcoCCVBvZGl1bVxWMeICFVBvZGl1bVxWMVxHUEJNZXRhZGF0YeoCClBvZGl1bTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChRwb2RpdW0vdjEvdXNlci5wcm90bxIJcG9kaXVtLnYxIrEBCgRVc2VyEg0KBWxvZ2luGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVyb2xlcxgDIAMoCRIVCg1ob3N0ZWRfZG9tYWluGAQgASgJEhMKC3BpY3R1cmVfdXJsGAUgASgJEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3VzdG9tX3JvbGVfaWRzGAcgAygJIhIKEExpc3RVc2Vyc1JlcXVlc3QiMwoRTGlzdFVzZXJzUmVzcG9uc2USHgoFdXNlcnMYASADKAsyDy5wb2RpdW0udjEuVXNlciIxChJTZXRVc2VyUm9sZVJlcXVlc3QSDQoFbG9naW4YASABKAkSDAoEcm9sZRgCIAEoCSI0ChNTZXRVc2VyUm9sZVJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciKLAgoEUm9sZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEjUKC3Blcm1pc3Npb25zGAQgAygLMiAucG9kaXVtLnYxLlJvbGUuUGVybWlzc2lvbnNFbnRyeRIPCgdidWlsdGluGAUgASgIEhQKDG1lbWJlcl9jb3VudBgGIAEoBRISCgp1cGRhdGVkX2J5GAcgASgJEi4KCnVwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIuCg5QZXJtaXNzaW9uQXJlYRIMCgRhcmVhGAEgASgJEg4KBmxldmVscxgCIAMoCSISChBMaXN0Um9sZXNSZXF1ZXN0Il0KEUxpc3RSb2xlc1Jlc3BvbnNlEh4KBXJvbGVzGAEgAygLMg8ucG9kaXVtLnYxLlJvbGUSKAoFYXJlYXMYAiADKAsyGS5wb2RpdW0udjEuUGVybWlzc2lvbkFyZWEirgEKEUNyZWF0ZVJvbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSQgoLcGVybWlzc2lvbnMYAyADKAsyLS5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlcXVlc3QuUGVybWlzc2lvbnNFbnRyeRoyChBQZXJtaXNzaW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiMwoSQ3JlYXRlUm9sZVJlc3BvbnNlEh0KBHJvbGUYASABKAsyDy5wb2RpdW0udjEuUm9sZSK6AQoRVXBkYXRlUm9sZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRJCCgtwZXJtaXNzaW9ucxgEIAMoCzItLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVxdWVzdC5QZXJtaXNzaW9uc0VudHJ5GjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIzChJVcGRhdGVSb2xlUmVzcG9uc2USHQoEcm9sZRgBIAEoCzIPLnBvZGl1bS52MS5Sb2xlIh8KEURlbGV0ZVJvbGVSZXF1ZXN0EgoKAmlkGAEgASgJIhQKEkRlbGV0ZVJvbGVSZXNwb25zZSI8ChlTZXRVc2VyQ3VzdG9tUm9sZXNSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJEhAKCHJvbGVfaWRzGAIgAygJIjsKGlNldFVzZXJDdXN0b21Sb2xlc1Jlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciKcAQoOUGxheWJvb2tBY2Nlc3MSEAoIcGxheWJvb2sYASABKAkSEgoKcmVzdHJpY3RlZBgCIAEoCBI1CgZncmFudHMYAyADKAsyJS5wb2RpdW0udjEuUGxheWJvb2tBY2Nlc3MuR3JhbnRzRW50cnkaLQoLR3JhbnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJSCg1QbGF5Ym9va1Njb3BlEgsKA2FsbBgBIAEoCBISCgpyZXN0cmljdGVkGAIgAygJEg4KBnVzYWJsZRgDIAMoCRIQCghlZGl0YWJsZRgEIAMoCSIbChlMaXN0UGxheWJvb2tBY2Nlc3NSZXF1ZXN0IkcKGkxpc3RQbGF5Ym9va0FjY2Vzc1Jlc3BvbnNlEikKBmFjY2VzcxgBIAMoCzIZLnBvZGl1bS52MS5QbGF5Ym9va0FjY2VzcyJFChhTZXRQbGF5Ym9va0FjY2Vzc1JlcXVlc3QSKQoGYWNjZXNzGAEgASgLMhkucG9kaXVtLnYxLlBsYXlib29rQWNjZXNzIkYKGVNldFBsYXlib29rQWNjZXNzUmVzcG9uc2USKQoGYWNjZXNzGAEgASgLMhkucG9kaXVtLnYxLlBsYXlib29rQWNjZXNzIigKF0dldFBsYXlib29rU2NvcGVSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJIkMKGEdldFBsYXlib29rU2NvcGVSZXNwb25zZRInCgVzY29wZRgBIAEoCzIYLnBvZGl1bS52MS5QbGF5Ym9va1Njb3BlMs8GCgtVc2VyU2VydmljZRJGCglMaXN0VXNlcnMSGy5wb2RpdW0udjEuTGlzdFVzZXJzUmVxdWVzdBocLnBvZGl1bS52MS5MaXN0VXNlcnNSZXNwb25zZRJMCgtTZXRVc2VyUm9sZRIdLnBvZGl1bS52MS5TZXRVc2VyUm9sZVJlcXVlc3QaHi5wb2RpdW0udjEuU2V0VXNlclJvbGVSZXNwb25zZRJGCglMaXN0Um9sZXMSGy5wb2RpdW0udjEuTGlzdFJvbGVzUmVxdWVzdBocLnBvZGl1bS52MS5MaXN0Um9sZXNSZXNwb25zZRJJCgpDcmVhdGVSb2xlEhwucG9kaXVtLnYxLkNyZWF0ZVJvbGVSZXF1ZXN0Gh0ucG9kaXVtLnYxLkNyZWF0ZVJvbGVSZXNwb25zZRJJCgpVcGRhdGVSb2xlEhwucG9kaXVtLnYxLlVwZGF0ZVJvbGVSZXF1ZXN0Gh0ucG9kaXVtLnYxLlVwZGF0ZVJvbGVSZXNwb25zZRJJCgpEZWxldGVSb2xlEhwucG9kaXVtLnYxLkRlbGV0ZVJvbGVSZXF1ZXN0Gh0ucG9kaXVtLnYxLkRlbGV0ZVJvbGVSZXNwb25zZRJhChJTZXRVc2VyQ3VzdG9tUm9sZXMSJC5wb2RpdW0udjEuU2V0VXNlckN1c3RvbVJvbGVzUmVxdWVzdBolLnBvZGl1bS52MS5TZXRVc2VyQ3VzdG9tUm9sZXNSZXNwb25zZRJhChJMaXN0UGxheWJvb2tBY2Nlc3MSJC5wb2RpdW0udjEuTGlzdFBsYXlib29rQWNjZXNzUmVxdWVzdBolLnBvZGl1bS52MS5MaXN0UGxheWJvb2tBY2Nlc3NSZXNwb25zZRJeChFTZXRQbGF5Ym9va0FjY2VzcxIjLnBvZGl1bS52MS5TZXRQbGF5Ym9va0FjY2Vzc1JlcXVlc3QaJC5wb2RpdW0udjEuU2V0UGxheWJvb2tBY2Nlc3NSZXNwb25zZRJbChBHZXRQbGF5Ym9va1Njb3BlEiIucG9kaXVtLnYxLkdldFBsYXlib29rU2NvcGVSZXF1ZXN0GiMucG9kaXVtLnYxLkdldFBsYXlib29rU2NvcGVSZXNwb25zZUKfAQoNY29tLnBvZGl1bS52MUIJVXNlclByb3RvUAFaPmdpdGh1Yi5jb20vcG9kaXVtLWFkZS9wb2RpdW0vaW50ZXJuYWwvcHJvdG8vcG9kaXVtL3YxO3BvZGl1bXYxogIDUFhYqgIJUG9kaXVtLlYxygIJUG9kaXVtXFYx4gIVUG9kaXVtXFYxXEdQQk1ldGFkYXRh6gIKUG9kaXVtOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * User is a person Tailscale's WhoIs or a Google Workspace session has named. There is no
@@ -425,6 +425,174 @@ export const SetUserCustomRolesResponseSchema: GenMessage<SetUserCustomRolesResp
   messageDesc(file_podium_v1_user, 16);
 
 /**
+ * PlaybookAccess is one playbook's rule. grants maps a custom role's id to "use" (run it and
+ * see its chats, tasks and artifacts) or "edit" (change it too).
+ *
+ * @generated from message podium.v1.PlaybookAccess
+ */
+export type PlaybookAccess = Message<"podium.v1.PlaybookAccess"> & {
+  /**
+   * @generated from field: string playbook = 1;
+   */
+  playbook: string;
+
+  /**
+   * restricted keeps the playbook to the roles in grants, and to owners and admins. False is
+   * open to everybody signed in; grants then wait until it is restricted.
+   *
+   * @generated from field: bool restricted = 2;
+   */
+  restricted: boolean;
+
+  /**
+   * @generated from field: map<string, string> grants = 3;
+   */
+  grants: { [key: string]: string };
+};
+
+/**
+ * Describes the message podium.v1.PlaybookAccess.
+ * Use `create(PlaybookAccessSchema)` to create a new message.
+ */
+export const PlaybookAccessSchema: GenMessage<PlaybookAccess> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 17);
+
+/**
+ * PlaybookScope is which playbooks one login may run: all of them, or every playbook not in
+ * restricted plus the restricted ones in usable.
+ *
+ * @generated from message podium.v1.PlaybookScope
+ */
+export type PlaybookScope = Message<"podium.v1.PlaybookScope"> & {
+  /**
+   * @generated from field: bool all = 1;
+   */
+  all: boolean;
+
+  /**
+   * @generated from field: repeated string restricted = 2;
+   */
+  restricted: string[];
+
+  /**
+   * @generated from field: repeated string usable = 3;
+   */
+  usable: string[];
+
+  /**
+   * @generated from field: repeated string editable = 4;
+   */
+  editable: string[];
+};
+
+/**
+ * Describes the message podium.v1.PlaybookScope.
+ * Use `create(PlaybookScopeSchema)` to create a new message.
+ */
+export const PlaybookScopeSchema: GenMessage<PlaybookScope> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 18);
+
+/**
+ * @generated from message podium.v1.ListPlaybookAccessRequest
+ */
+export type ListPlaybookAccessRequest = Message<"podium.v1.ListPlaybookAccessRequest"> & {
+};
+
+/**
+ * Describes the message podium.v1.ListPlaybookAccessRequest.
+ * Use `create(ListPlaybookAccessRequestSchema)` to create a new message.
+ */
+export const ListPlaybookAccessRequestSchema: GenMessage<ListPlaybookAccessRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 19);
+
+/**
+ * @generated from message podium.v1.ListPlaybookAccessResponse
+ */
+export type ListPlaybookAccessResponse = Message<"podium.v1.ListPlaybookAccessResponse"> & {
+  /**
+   * @generated from field: repeated podium.v1.PlaybookAccess access = 1;
+   */
+  access: PlaybookAccess[];
+};
+
+/**
+ * Describes the message podium.v1.ListPlaybookAccessResponse.
+ * Use `create(ListPlaybookAccessResponseSchema)` to create a new message.
+ */
+export const ListPlaybookAccessResponseSchema: GenMessage<ListPlaybookAccessResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 20);
+
+/**
+ * @generated from message podium.v1.SetPlaybookAccessRequest
+ */
+export type SetPlaybookAccessRequest = Message<"podium.v1.SetPlaybookAccessRequest"> & {
+  /**
+   * @generated from field: podium.v1.PlaybookAccess access = 1;
+   */
+  access?: PlaybookAccess | undefined;
+};
+
+/**
+ * Describes the message podium.v1.SetPlaybookAccessRequest.
+ * Use `create(SetPlaybookAccessRequestSchema)` to create a new message.
+ */
+export const SetPlaybookAccessRequestSchema: GenMessage<SetPlaybookAccessRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 21);
+
+/**
+ * @generated from message podium.v1.SetPlaybookAccessResponse
+ */
+export type SetPlaybookAccessResponse = Message<"podium.v1.SetPlaybookAccessResponse"> & {
+  /**
+   * @generated from field: podium.v1.PlaybookAccess access = 1;
+   */
+  access?: PlaybookAccess | undefined;
+};
+
+/**
+ * Describes the message podium.v1.SetPlaybookAccessResponse.
+ * Use `create(SetPlaybookAccessResponseSchema)` to create a new message.
+ */
+export const SetPlaybookAccessResponseSchema: GenMessage<SetPlaybookAccessResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 22);
+
+/**
+ * @generated from message podium.v1.GetPlaybookScopeRequest
+ */
+export type GetPlaybookScopeRequest = Message<"podium.v1.GetPlaybookScopeRequest"> & {
+  /**
+   * login is the Podium person, or empty for somebody outside Podium.
+   *
+   * @generated from field: string login = 1;
+   */
+  login: string;
+};
+
+/**
+ * Describes the message podium.v1.GetPlaybookScopeRequest.
+ * Use `create(GetPlaybookScopeRequestSchema)` to create a new message.
+ */
+export const GetPlaybookScopeRequestSchema: GenMessage<GetPlaybookScopeRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 23);
+
+/**
+ * @generated from message podium.v1.GetPlaybookScopeResponse
+ */
+export type GetPlaybookScopeResponse = Message<"podium.v1.GetPlaybookScopeResponse"> & {
+  /**
+   * @generated from field: podium.v1.PlaybookScope scope = 1;
+   */
+  scope?: PlaybookScope | undefined;
+};
+
+/**
+ * Describes the message podium.v1.GetPlaybookScopeResponse.
+ * Use `create(GetPlaybookScopeResponseSchema)` to create a new message.
+ */
+export const GetPlaybookScopeResponseSchema: GenMessage<GetPlaybookScopeResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 24);
+
+/**
  * UserService is who is on this instance, and what they may do.
  *
  * Roles are enforced on KindUser after a Google Workspace claim. The local token and every
@@ -504,6 +672,39 @@ export const UserService: GenService<{
     methodKind: "unary";
     input: typeof SetUserCustomRolesRequestSchema;
     output: typeof SetUserCustomRolesResponseSchema;
+  },
+  /**
+   * ListPlaybookAccess is every playbook somebody restricted, or granted to a role. A
+   * playbook not listed is open to everybody signed in.
+   *
+   * @generated from rpc podium.v1.UserService.ListPlaybookAccess
+   */
+  listPlaybookAccess: {
+    methodKind: "unary";
+    input: typeof ListPlaybookAccessRequestSchema;
+    output: typeof ListPlaybookAccessResponseSchema;
+  },
+  /**
+   * SetPlaybookAccess replaces one playbook's rule. Admins and owners only: who may run
+   * what is theirs to decide, and they run every playbook themselves.
+   *
+   * @generated from rpc podium.v1.UserService.SetPlaybookAccess
+   */
+  setPlaybookAccess: {
+    methodKind: "unary";
+    input: typeof SetPlaybookAccessRequestSchema;
+    output: typeof SetPlaybookAccessResponseSchema;
+  },
+  /**
+   * GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
+   * decides what a turn may run on every surface, Slack and Linear included.
+   *
+   * @generated from rpc podium.v1.UserService.GetPlaybookScope
+   */
+  getPlaybookScope: {
+    methodKind: "unary";
+    input: typeof GetPlaybookScopeRequestSchema;
+    output: typeof GetPlaybookScopeResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_podium_v1_user, 0);

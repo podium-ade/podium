@@ -28,6 +28,16 @@ service UserService {
   rpc DeleteRole(DeleteRoleRequest) returns (DeleteRoleResponse);
   // SetUserCustomRoles replaces the custom roles one login holds. Only an owner may.
   rpc SetUserCustomRoles(SetUserCustomRolesRequest) returns (SetUserCustomRolesResponse);
+
+  // ListPlaybookAccess is every playbook somebody restricted, or granted to a role. A
+  // playbook not listed is open to everybody signed in.
+  rpc ListPlaybookAccess(ListPlaybookAccessRequest) returns (ListPlaybookAccessResponse);
+  // SetPlaybookAccess replaces one playbook's rule. Admins and owners only: who may run
+  // what is theirs to decide, and they run every playbook themselves.
+  rpc SetPlaybookAccess(SetPlaybookAccessRequest) returns (SetPlaybookAccessResponse);
+  // GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
+  // decides what a turn may run on every surface, Slack and Linear included.
+  rpc GetPlaybookScope(GetPlaybookScopeRequest) returns (GetPlaybookScopeResponse);
 }
 
 // User is a person Tailscale's WhoIs or a Google Workspace session has named. There is no
@@ -126,4 +136,46 @@ message SetUserCustomRolesRequest {
 
 message SetUserCustomRolesResponse {
   User user = 1;
+}
+
+// PlaybookAccess is one playbook's rule. grants maps a custom role's id to "use" (run it and
+// see its chats, tasks and artifacts) or "edit" (change it too).
+message PlaybookAccess {
+  string playbook = 1;
+  // restricted keeps the playbook to the roles in grants, and to owners and admins. False is
+  // open to everybody signed in; grants then wait until it is restricted.
+  bool restricted = 2;
+  map<string, string> grants = 3;
+}
+
+// PlaybookScope is which playbooks one login may run: all of them, or every playbook not in
+// restricted plus the restricted ones in usable.
+message PlaybookScope {
+  bool all = 1;
+  repeated string restricted = 2;
+  repeated string usable = 3;
+  repeated string editable = 4;
+}
+
+message ListPlaybookAccessRequest {}
+
+message ListPlaybookAccessResponse {
+  repeated PlaybookAccess access = 1;
+}
+
+message SetPlaybookAccessRequest {
+  PlaybookAccess access = 1;
+}
+
+message SetPlaybookAccessResponse {
+  PlaybookAccess access = 1;
+}
+
+message GetPlaybookScopeRequest {
+  // login is the Podium person, or empty for somebody outside Podium.
+  string login = 1;
+}
+
+message GetPlaybookScopeResponse {
+  PlaybookScope scope = 1;
 }

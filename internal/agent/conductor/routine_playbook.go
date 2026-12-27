@@ -97,6 +97,18 @@ func (c *Conductor) RunRoutinePlaybook(ctx context.Context, run RoutinePlaybookR
 	if _, ok := profile.Playbooks[name]; !ok {
 		return fmt.Errorf("%w: there is no playbook named %q", ErrNoRoutinePlaybook, name)
 	}
+	// A person's routine runs as them, so it runs only what their roles still include. A
+	// system routine is the organization's own and is not asked about.
+	if !r.System() {
+		scope, err := c.PlaybookScope(ctx, run.Login)
+		if err != nil {
+			return err
+		}
+		if !scope.MayUse(name) {
+			return fmt.Errorf("%w: %s's roles no longer include the `%s` playbook; ask an admin, or point the routine at another",
+				ErrNoRoutinePlaybook, cmpOrString(run.Login, "its owner"), name)
+		}
+	}
 	text := c.routinePlaybookBrief(ctx, r, run.RunID)
 	if name == reviewer && src.Kind() == SourceGitHub {
 		// A review of a pull request reviewed before starts where that review stopped.

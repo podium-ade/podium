@@ -302,6 +302,8 @@ type AgentService struct {
 	auditor    ChatAuditor
 	logger     *slog.Logger
 	brand      func(context.Context) string
+	// scopes answers which playbooks a person may run; nil restricts nothing.
+	scopes PlaybookScoper
 
 	// connMu guards running and slack, which Connections swaps when a saved Slack pair or
 	// GitHub App is applied. Read them through runningConfig and slackDirectory.

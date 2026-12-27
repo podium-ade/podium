@@ -69,6 +69,7 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 		Priority:    in.Priority,
 		RequestedBy: in.RequestedBy,
 		MaxAttempts: in.MaxAttempts,
+		Playbook:    in.Playbook,
 	})
 	if err != nil {
 		return Task{}, fmt.Errorf("insert task %s: %w", in.ID, err)
@@ -102,15 +103,18 @@ func (s *Store) ListTasks(ctx context.Context, f Filter, p Page) ([]Task, string
 	for _, st := range f.Status {
 		statuses = append(statuses, string(st))
 	}
+	// Never nil: `playbook = any (null)` is null, and `not null` would hide every task.
+	hidden := append([]string{}, f.HiddenPlaybooks...)
 	rows, err := s.q.ListTasks(ctx, db.ListTasksParams{
-		Statuses:      statuses,
-		NodeID:        f.NodeID,
-		RequestedBy:   f.RequestedBy,
-		Search:        f.Search,
-		CreatedAfter:  f.CreatedAfter,
-		CreatedBefore: f.CreatedBefore,
-		AfterID:       p.Cursor,
-		PageLimit:     int32(limit),
+		HiddenPlaybooks: hidden,
+		Statuses:        statuses,
+		NodeID:          f.NodeID,
+		RequestedBy:     f.RequestedBy,
+		Search:          f.Search,
+		CreatedAfter:    f.CreatedAfter,
+		CreatedBefore:   f.CreatedBefore,
+		AfterID:         p.Cursor,
+		PageLimit:       int32(limit),
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("list tasks: %w", err)
@@ -379,6 +383,7 @@ func taskFromRow(row db.Task) (Task, error) {
 		Status:         Status(row.Status),
 		Priority:       row.Priority,
 		RequestedBy:    row.RequestedBy,
+		Playbook:       row.Playbook,
 		NodeID:         deref(row.NodeID),
 		LeaseID:        deref(row.LeaseID),
 		LeaseExpiresAt: utcPtr(row.LeaseExpiresAt),

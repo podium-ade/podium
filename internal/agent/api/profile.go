@@ -30,8 +30,16 @@ func (s *AgentService) GetProfile(
 		return nil, storeError(err)
 	}
 
+	scope, err := s.playbookScope(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*agentv1.PlaybookDefinition, 0, len(cur.Playbooks))
 	for _, name := range cur.PlaybookNames() {
+		// A restricted playbook's definition is its roles'; everybody else does not see it.
+		if !scope.MayUse(name) {
+			continue
+		}
 		out = append(out, playbookToProto(cur.Playbooks[name]))
 	}
 

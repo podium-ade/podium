@@ -48,6 +48,15 @@ const (
 	// UserServiceSetUserCustomRolesProcedure is the fully-qualified name of the UserService's
 	// SetUserCustomRoles RPC.
 	UserServiceSetUserCustomRolesProcedure = "/podium.v1.UserService/SetUserCustomRoles"
+	// UserServiceListPlaybookAccessProcedure is the fully-qualified name of the UserService's
+	// ListPlaybookAccess RPC.
+	UserServiceListPlaybookAccessProcedure = "/podium.v1.UserService/ListPlaybookAccess"
+	// UserServiceSetPlaybookAccessProcedure is the fully-qualified name of the UserService's
+	// SetPlaybookAccess RPC.
+	UserServiceSetPlaybookAccessProcedure = "/podium.v1.UserService/SetPlaybookAccess"
+	// UserServiceGetPlaybookScopeProcedure is the fully-qualified name of the UserService's
+	// GetPlaybookScope RPC.
+	UserServiceGetPlaybookScopeProcedure = "/podium.v1.UserService/GetPlaybookScope"
 )
 
 // UserServiceClient is a client for the podium.v1.UserService service.
@@ -68,6 +77,15 @@ type UserServiceClient interface {
 	DeleteRole(context.Context, *connect.Request[v1.DeleteRoleRequest]) (*connect.Response[v1.DeleteRoleResponse], error)
 	// SetUserCustomRoles replaces the custom roles one login holds. Only an owner may.
 	SetUserCustomRoles(context.Context, *connect.Request[v1.SetUserCustomRolesRequest]) (*connect.Response[v1.SetUserCustomRolesResponse], error)
+	// ListPlaybookAccess is every playbook somebody restricted, or granted to a role. A
+	// playbook not listed is open to everybody signed in.
+	ListPlaybookAccess(context.Context, *connect.Request[v1.ListPlaybookAccessRequest]) (*connect.Response[v1.ListPlaybookAccessResponse], error)
+	// SetPlaybookAccess replaces one playbook's rule. Admins and owners only: who may run
+	// what is theirs to decide, and they run every playbook themselves.
+	SetPlaybookAccess(context.Context, *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error)
+	// GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
+	// decides what a turn may run on every surface, Slack and Linear included.
+	GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the podium.v1.UserService service. By default, it
@@ -123,6 +141,24 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("SetUserCustomRoles")),
 			connect.WithClientOptions(opts...),
 		),
+		listPlaybookAccess: connect.NewClient[v1.ListPlaybookAccessRequest, v1.ListPlaybookAccessResponse](
+			httpClient,
+			baseURL+UserServiceListPlaybookAccessProcedure,
+			connect.WithSchema(userServiceMethods.ByName("ListPlaybookAccess")),
+			connect.WithClientOptions(opts...),
+		),
+		setPlaybookAccess: connect.NewClient[v1.SetPlaybookAccessRequest, v1.SetPlaybookAccessResponse](
+			httpClient,
+			baseURL+UserServiceSetPlaybookAccessProcedure,
+			connect.WithSchema(userServiceMethods.ByName("SetPlaybookAccess")),
+			connect.WithClientOptions(opts...),
+		),
+		getPlaybookScope: connect.NewClient[v1.GetPlaybookScopeRequest, v1.GetPlaybookScopeResponse](
+			httpClient,
+			baseURL+UserServiceGetPlaybookScopeProcedure,
+			connect.WithSchema(userServiceMethods.ByName("GetPlaybookScope")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -135,6 +171,9 @@ type userServiceClient struct {
 	updateRole         *connect.Client[v1.UpdateRoleRequest, v1.UpdateRoleResponse]
 	deleteRole         *connect.Client[v1.DeleteRoleRequest, v1.DeleteRoleResponse]
 	setUserCustomRoles *connect.Client[v1.SetUserCustomRolesRequest, v1.SetUserCustomRolesResponse]
+	listPlaybookAccess *connect.Client[v1.ListPlaybookAccessRequest, v1.ListPlaybookAccessResponse]
+	setPlaybookAccess  *connect.Client[v1.SetPlaybookAccessRequest, v1.SetPlaybookAccessResponse]
+	getPlaybookScope   *connect.Client[v1.GetPlaybookScopeRequest, v1.GetPlaybookScopeResponse]
 }
 
 // ListUsers calls podium.v1.UserService.ListUsers.
@@ -172,6 +211,21 @@ func (c *userServiceClient) SetUserCustomRoles(ctx context.Context, req *connect
 	return c.setUserCustomRoles.CallUnary(ctx, req)
 }
 
+// ListPlaybookAccess calls podium.v1.UserService.ListPlaybookAccess.
+func (c *userServiceClient) ListPlaybookAccess(ctx context.Context, req *connect.Request[v1.ListPlaybookAccessRequest]) (*connect.Response[v1.ListPlaybookAccessResponse], error) {
+	return c.listPlaybookAccess.CallUnary(ctx, req)
+}
+
+// SetPlaybookAccess calls podium.v1.UserService.SetPlaybookAccess.
+func (c *userServiceClient) SetPlaybookAccess(ctx context.Context, req *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error) {
+	return c.setPlaybookAccess.CallUnary(ctx, req)
+}
+
+// GetPlaybookScope calls podium.v1.UserService.GetPlaybookScope.
+func (c *userServiceClient) GetPlaybookScope(ctx context.Context, req *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error) {
+	return c.getPlaybookScope.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the podium.v1.UserService service.
 type UserServiceHandler interface {
 	// ListUsers returns every login the control plane has seen, most recently seen first.
@@ -190,6 +244,15 @@ type UserServiceHandler interface {
 	DeleteRole(context.Context, *connect.Request[v1.DeleteRoleRequest]) (*connect.Response[v1.DeleteRoleResponse], error)
 	// SetUserCustomRoles replaces the custom roles one login holds. Only an owner may.
 	SetUserCustomRoles(context.Context, *connect.Request[v1.SetUserCustomRolesRequest]) (*connect.Response[v1.SetUserCustomRolesResponse], error)
+	// ListPlaybookAccess is every playbook somebody restricted, or granted to a role. A
+	// playbook not listed is open to everybody signed in.
+	ListPlaybookAccess(context.Context, *connect.Request[v1.ListPlaybookAccessRequest]) (*connect.Response[v1.ListPlaybookAccessResponse], error)
+	// SetPlaybookAccess replaces one playbook's rule. Admins and owners only: who may run
+	// what is theirs to decide, and they run every playbook themselves.
+	SetPlaybookAccess(context.Context, *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error)
+	// GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
+	// decides what a turn may run on every surface, Slack and Linear included.
+	GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -241,6 +304,24 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("SetUserCustomRoles")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceListPlaybookAccessHandler := connect.NewUnaryHandler(
+		UserServiceListPlaybookAccessProcedure,
+		svc.ListPlaybookAccess,
+		connect.WithSchema(userServiceMethods.ByName("ListPlaybookAccess")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceSetPlaybookAccessHandler := connect.NewUnaryHandler(
+		UserServiceSetPlaybookAccessProcedure,
+		svc.SetPlaybookAccess,
+		connect.WithSchema(userServiceMethods.ByName("SetPlaybookAccess")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceGetPlaybookScopeHandler := connect.NewUnaryHandler(
+		UserServiceGetPlaybookScopeProcedure,
+		svc.GetPlaybookScope,
+		connect.WithSchema(userServiceMethods.ByName("GetPlaybookScope")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/podium.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceListUsersProcedure:
@@ -257,6 +338,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceDeleteRoleHandler.ServeHTTP(w, r)
 		case UserServiceSetUserCustomRolesProcedure:
 			userServiceSetUserCustomRolesHandler.ServeHTTP(w, r)
+		case UserServiceListPlaybookAccessProcedure:
+			userServiceListPlaybookAccessHandler.ServeHTTP(w, r)
+		case UserServiceSetPlaybookAccessProcedure:
+			userServiceSetPlaybookAccessHandler.ServeHTTP(w, r)
+		case UserServiceGetPlaybookScopeProcedure:
+			userServiceGetPlaybookScopeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -292,4 +379,16 @@ func (UnimplementedUserServiceHandler) DeleteRole(context.Context, *connect.Requ
 
 func (UnimplementedUserServiceHandler) SetUserCustomRoles(context.Context, *connect.Request[v1.SetUserCustomRolesRequest]) (*connect.Response[v1.SetUserCustomRolesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.SetUserCustomRoles is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) ListPlaybookAccess(context.Context, *connect.Request[v1.ListPlaybookAccessRequest]) (*connect.Response[v1.ListPlaybookAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.ListPlaybookAccess is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) SetPlaybookAccess(context.Context, *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.SetPlaybookAccess is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.GetPlaybookScope is not implemented"))
 }

@@ -319,6 +319,10 @@ type Conductor struct {
 	// idents caches who a Slack, Linear or GitHub account is, and rate-limits review
 	// commands from outside Podium. See identity.go.
 	idents identityCache
+	// scopes is podium-server's answer to which playbooks a person may run, and scopeCache
+	// remembers it briefly (playbookaccess.go). Nil scopes restricts nothing.
+	scopes     PlaybookScopes
+	scopeCache scopeCache
 	// clock is time.Now, replaceable by a test.
 	clock        func() time.Time
 	userTokensMu sync.Mutex
@@ -676,7 +680,7 @@ func (c *Conductor) accept(ctx context.Context, src Source, ev InboundEvent) {
 	case c.conversational(src, ev):
 		j, sess, ok = c.acceptConversation(ctx, src, profile, &ev)
 		if ok && src.Kind() == SourceLinear {
-			if nj, isNamed := c.namedPlaybook(src, profile, &ev); isNamed {
+			if nj, isNamed := c.namedPlaybook(ctx, src, profile, &ev); isNamed {
 				j, named = nj, true
 			} else if nj, claimed := c.claimedPlaybook(ctx, src, profile, &ev); claimed {
 				j, named = nj, true
@@ -1149,9 +1153,9 @@ func turnPlaybook(sel profiles.Selection, session string, linearApp bool) (name 
 // assistant is not asked (runDirect). The name must be one the assistant would be offered for
 // this person here (menuFor). An unknown name, or one not offered, is left in the text for the
 // assistant, as Select leaves an unknown one: somebody typing /shrug must not break the bot.
-func (c *Conductor) namedPlaybook(src Source, profile *profiles.Profile, ev *InboundEvent) (job, bool) {
+func (c *Conductor) namedPlaybook(ctx context.Context, src Source, profile *profiles.Profile, ev *InboundEvent) (job, bool) {
 	sel := profile.Select(profiles.Routing{Text: ev.Text})
-	if !sel.Explicit || !containsString(playbookNames(c.menuFor(src, ev.SourceKey, ev.Role)), sel.Playbook.Name) {
+	if !sel.Explicit || !containsString(playbookNames(c.eventMenu(ctx, src, *ev)), sel.Playbook.Name) {
 		return job{}, false
 	}
 	ev.Text = sel.Instruction
@@ -1172,7 +1176,7 @@ func (c *Conductor) claimedPlaybook(
 	if issue == nil || issue.Unknown {
 		return job{}, false
 	}
-	offered := playbookNames(c.menuFor(src, ev.SourceKey, ev.Role))
+	offered := playbookNames(c.eventMenu(ctx, src, *ev))
 	var claims []string
 	for _, name := range profile.LinearClaims(issue.Team, issue.Labels) {
 		if containsString(offered, name) {
@@ -1239,6 +1243,11 @@ func (c *Conductor) serve(ctx context.Context, src Source, sess store.Session, j
 
 // runTurn is one inbound message, end to end.
 func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session, j job, ev InboundEvent) {
+	// A playbook somebody's roles do not include does not run for them, however it was
+	// chosen: a Slack channel's, a Linear claim's, a routine's, a chat started on it.
+	if name := j.playbook.Name; name != "" && !c.mayRunPlaybook(ctx, src, ev, name) {
+		return
+	}
 	if j.direct {
 		c.runDirect(ctx, src, sess, j, ev)
 		return
@@ -1417,7 +1426,7 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 	// turn's token accepts exactly it, so the two cannot disagree.
 	var menu []DelegablePlaybook
 	if j.onHost {
-		menu = c.routineMenu(c.menuFor(src, ev.SourceKey, ev.Role), ev)
+		menu = c.routineMenu(c.eventMenu(ctx, src, ev), ev)
 		c.hostBrief(brief, menu, c.runningDelegations(ctx, sess.ID), c.livePreviews(ctx, sess.ID))
 	}
 	encoded, err := brief.Encode()
@@ -1524,7 +1533,7 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 
 	taskSpec := c.taskSpec(src, c.placed(ctx, j.playbook), encoded, ev, bundles, servers, choice, capabilitySecret, login)
 	applyWorkspace(taskSpec, sess, j.playbook)
-	task, err := c.podium.CreateTask(ctx, taskSpec, int32(j.playbook.Priority))
+	task, err := c.podium.CreateTask(ctx, taskSpec, int32(j.playbook.Priority), j.playbook.Name)
 	if err != nil {
 		// The turn never started, so nothing will reach finish to clean this up.
 		if capabilitySecret != "" {

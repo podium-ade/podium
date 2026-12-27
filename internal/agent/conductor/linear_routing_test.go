@@ -160,7 +160,7 @@ func TestAPlaybookNamedInAMentionIsDelegatedDirectly(t *testing.T) {
 	p := c.profiles.Current()
 
 	ev := mentionPrompt("/fix the flaky test")
-	j, ok := c.namedPlaybook(linearSource(), p, &ev)
+	j, ok := c.namedPlaybook(context.Background(), linearSource(), p, &ev)
 	require.True(t, ok)
 	assert.True(t, j.direct)
 	assert.Equal(t, "fix", j.playbook.Name)
@@ -169,7 +169,7 @@ func TestAPlaybookNamedInAMentionIsDelegatedDirectly(t *testing.T) {
 
 	for _, text := range []string{"/shrug hi", "what is it?", "/etc/hosts is wrong"} {
 		ev := mentionPrompt(text)
-		_, ok := c.namedPlaybook(linearSource(), p, &ev)
+		_, ok := c.namedPlaybook(context.Background(), linearSource(), p, &ev)
 		assert.False(t, ok, text)
 		assert.Equal(t, text, ev.Text, "the person's words are left alone")
 		assert.Empty(t, ev.Playbook)

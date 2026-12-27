@@ -662,6 +662,18 @@ func (s *AgentService) routineDraft(
 				fmt.Errorf("a system routine runs as %s; it cannot use a personal assistant", s.appName(ctx)))
 		}
 	}
+	// A person's routine runs as them, so it may name only a playbook their roles include.
+	// The run checks again, for a role taken away after the routine was saved.
+	if d.Playbook != "" && d.Playbook != store.RoutineReviewPlaybook && scope != store.RoutineScopeSystem && owner != "" {
+		pscope, err := s.scopeOf(ctx, owner)
+		if err != nil {
+			return store.RoutineDraft{}, "", err
+		}
+		if !pscope.MayUse(d.Playbook) {
+			return store.RoutineDraft{}, "", connect.NewError(connect.CodePermissionDenied,
+				fmt.Errorf("the `%s` playbook is kept to some roles, and %s's do not include it", d.Playbook, owner))
+		}
+	}
 	if strings.TrimSpace(d.Timezone) == "" {
 		d.Timezone = "UTC"
 	}

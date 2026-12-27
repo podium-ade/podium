@@ -55,8 +55,11 @@ type Task struct {
 	// The sandbox the latest attempt ran in, on a sandbox node.
 	SandboxProvider string `protobuf:"bytes,17,opt,name=sandbox_provider,json=sandboxProvider,proto3" json:"sandbox_provider,omitempty"`
 	SandboxId       string `protobuf:"bytes,18,opt,name=sandbox_id,json=sandboxId,proto3" json:"sandbox_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// playbook is the playbook the conductor ran this task for. Empty for a task somebody
+	// submitted themselves. A restricted playbook's tasks are only listed to its roles.
+	Playbook      string `protobuf:"bytes,19,opt,name=playbook,proto3" json:"playbook,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Task) Reset() {
@@ -215,6 +218,13 @@ func (x *Task) GetSandboxId() string {
 	return ""
 }
 
+func (x *Task) GetPlaybook() string {
+	if x != nil {
+		return x.Playbook
+	}
+	return ""
+}
+
 // TaskPreview is a task's environment kept up after its command exited.
 type TaskPreview struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -305,9 +315,12 @@ func (x *TaskPreview) GetReleaseReason() string {
 }
 
 type CreateTaskRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Spec          *TaskSpec              `protobuf:"bytes,1,opt,name=spec,proto3" json:"spec,omitempty"`
-	Priority      int32                  `protobuf:"varint,2,opt,name=priority,proto3" json:"priority,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Spec     *TaskSpec              `protobuf:"bytes,1,opt,name=spec,proto3" json:"spec,omitempty"`
+	Priority int32                  `protobuf:"varint,2,opt,name=priority,proto3" json:"priority,omitempty"`
+	// playbook names the playbook this task is for. Only the conductor's is kept; anybody
+	// else's is ignored, so a person cannot file a task under a playbook to hide it.
+	Playbook      string `protobuf:"bytes,3,opt,name=playbook,proto3" json:"playbook,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -354,6 +367,13 @@ func (x *CreateTaskRequest) GetPriority() int32 {
 		return x.Priority
 	}
 	return 0
+}
+
+func (x *CreateTaskRequest) GetPlaybook() string {
+	if x != nil {
+		return x.Playbook
+	}
+	return ""
 }
 
 type CreateTaskResponse struct {
@@ -1193,7 +1213,7 @@ var File_podium_v1_task_proto protoreflect.FileDescriptor
 
 const file_podium_v1_task_proto_rawDesc = "" +
 	"\n" +
-	"\x14podium/v1/task.proto\x12\tpodium.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16podium/v1/common.proto\x1a\x14podium/v1/node.proto\"\x8a\x06\n" +
+	"\x14podium/v1/task.proto\x12\tpodium.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16podium/v1/common.proto\x1a\x14podium/v1/node.proto\"\xa6\x06\n" +
 	"\x04Task\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
 	"\x04spec\x18\x02 \x01(\v2\x13.podium.v1.TaskSpecR\x04spec\x12-\n" +
@@ -1217,7 +1237,8 @@ const file_podium_v1_task_proto_rawDesc = "" +
 	"\apreview\x18\x10 \x01(\v2\x16.podium.v1.TaskPreviewR\apreview\x12)\n" +
 	"\x10sandbox_provider\x18\x11 \x01(\tR\x0fsandboxProvider\x12\x1d\n" +
 	"\n" +
-	"sandbox_id\x18\x12 \x01(\tR\tsandboxIdB\f\n" +
+	"sandbox_id\x18\x12 \x01(\tR\tsandboxId\x12\x1a\n" +
+	"\bplaybook\x18\x13 \x01(\tR\bplaybookB\f\n" +
 	"\n" +
 	"_exit_code\"\xc7\x02\n" +
 	"\vTaskPreview\x12\x10\n" +
@@ -1231,10 +1252,11 @@ const file_podium_v1_task_proto_rawDesc = "" +
 	"\x0erelease_reason\x18\x06 \x01(\tR\rreleaseReason\x1a7\n" +
 	"\tUrlsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"X\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"t\n" +
 	"\x11CreateTaskRequest\x12'\n" +
 	"\x04spec\x18\x01 \x01(\v2\x13.podium.v1.TaskSpecR\x04spec\x12\x1a\n" +
-	"\bpriority\x18\x02 \x01(\x05R\bpriority\"9\n" +
+	"\bpriority\x18\x02 \x01(\x05R\bpriority\x12\x1a\n" +
+	"\bplaybook\x18\x03 \x01(\tR\bplaybook\"9\n" +
 	"\x12CreateTaskResponse\x12#\n" +
 	"\x04task\x18\x01 \x01(\v2\x0f.podium.v1.TaskR\x04task\")\n" +
 	"\x0eGetTaskRequest\x12\x17\n" +

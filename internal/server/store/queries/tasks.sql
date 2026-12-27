@@ -1,6 +1,6 @@
 -- name: CreateTask :one
-insert into tasks (id, spec, status, priority, requested_by, max_attempts)
-values (@id, @spec, @status, @priority, @requested_by, @max_attempts)
+insert into tasks (id, spec, status, priority, requested_by, max_attempts, playbook)
+values (@id, @spec, @status, @priority, @requested_by, @max_attempts, @playbook)
 returning *;
 
 -- name: GetTask :one
@@ -24,6 +24,7 @@ where (cardinality(@statuses::text[]) = 0 or status = any (@statuses::text[]))
   and (sqlc.narg('created_before')::timestamptz is null
        or created_at < sqlc.narg('created_before')::timestamptz)
   and (@after_id::text = '' or id < @after_id::text)
+  and not (playbook = any (@hidden_playbooks::text[]))
 order by id desc
 limit @page_limit::int;
 

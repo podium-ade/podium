@@ -115,11 +115,14 @@ type NodeCapacity struct {
 
 // Task is one row of the tasks table. Spec is the exact JSON stored in tasks.spec.
 type Task struct {
-	ID             string
-	Spec           spec.TaskSpec
-	Status         Status
-	Priority       int32
-	RequestedBy    string
+	ID          string
+	Spec        spec.TaskSpec
+	Status      Status
+	Priority    int32
+	RequestedBy string
+	// Playbook is the playbook the conductor ran this task for, empty for a task somebody
+	// submitted themselves. It is what keeps a restricted playbook's tasks to its roles.
+	Playbook       string
 	NodeID         string
 	LeaseID        string
 	LeaseExpiresAt *time.Time
@@ -156,6 +159,8 @@ type NewTask struct {
 	Priority    int32
 	RequestedBy string
 	MaxAttempts int32
+	// Playbook is the conductor's word for which playbook the task is; see Task.Playbook.
+	Playbook string
 }
 
 // Filter narrows ListTasks. Zero values mean "do not filter on this".
@@ -170,6 +175,9 @@ type Filter struct {
 	// before exclusive. A nil side is unbounded.
 	CreatedAfter  *time.Time
 	CreatedBefore *time.Time
+	// HiddenPlaybooks leaves out the tasks of these playbooks: the restricted ones the caller
+	// may not use.
+	HiddenPlaybooks []string
 }
 
 // Page controls ListTasks pagination. Cursor is the ID returned as nextCursor by the previous

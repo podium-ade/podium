@@ -31,6 +31,7 @@ const (
 	ActionRoleCreate         = "role.create"
 	ActionRoleUpdate         = "role.update"
 	ActionRoleDelete         = "role.delete"
+	ActionPlaybookAccessSet  = "playbook.access.set"
 )
 
 // DefaultAuditLimit is how many rows ListAudit returns when the caller asks for none.

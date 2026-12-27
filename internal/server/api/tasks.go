@@ -66,7 +66,13 @@ type TaskService struct {
 	maxPreviewTTL time.Duration
 	// desktops mints desktop links; nil when PODIUM_DESKTOP_URL is unset.
 	desktops DesktopMinter
+	// gate hides a restricted playbook's tasks from people its roles do not allow. Nil
+	// hides nothing.
+	gate *PlaybookGate
 }
+
+// SetPlaybookGate turns playbook restrictions on for the task API.
+func (s *TaskService) SetPlaybookGate(g *PlaybookGate) { s.gate = g }
 
 // DesktopMinter is internal/server/desktop.Service, as the task API needs it.
 type DesktopMinter interface {
@@ -126,6 +132,9 @@ func (s *TaskService) CreateDesktopTicket(
 	}
 	task, err := s.store.GetTask(ctx, req.Msg.GetTaskId())
 	if err != nil {
+		return nil, storeError(err)
+	}
+	if err := s.gate.MayRead(ctx, task); err != nil {
 		return nil, storeError(err)
 	}
 	if err := desktopProblem(task); err != nil {
@@ -216,6 +225,7 @@ func (s *TaskService) CreateTask(
 		Priority:    req.Msg.GetPriority(),
 		RequestedBy: login(ctx),
 		MaxAttempts: int32(ts.MaxAttempts),
+		Playbook:    conductorPlaybook(ctx, req.Msg.GetPlaybook()),
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -232,6 +242,16 @@ func (s *TaskService) CreateTask(
 		task = s.failAdmission(ctx, task, admission)
 	}
 	return connect.NewResponse(&podiumv1.CreateTaskResponse{Task: taskToProto(task)}), nil
+}
+
+// conductorPlaybook is the playbook a task is filed under: the conductor's word, and nobody
+// else's. A person naming one could otherwise hide their task from everybody its roles leave
+// out.
+func conductorPlaybook(ctx context.Context, playbook string) string {
+	if id, ok := transport.From(ctx); ok && id.Kind == transport.KindAgent {
+		return strings.TrimSpace(playbook)
+	}
+	return ""
 }
 
 // failAdmission moves a task straight to failed because something about it can never be
@@ -258,6 +278,9 @@ func (s *TaskService) GetTask(
 ) (*connect.Response[podiumv1.GetTaskResponse], error) {
 	task, err := s.store.GetTask(ctx, req.Msg.GetTaskId())
 	if err != nil {
+		return nil, storeError(err)
+	}
+	if err := s.gate.MayRead(ctx, task); err != nil {
 		return nil, storeError(err)
 	}
 	return connect.NewResponse(&podiumv1.GetTaskResponse{Task: s.withPreviews(ctx, taskToProto(task))[0]}), nil
@@ -299,6 +322,9 @@ func (s *TaskService) ReleasePreview(
 	if err != nil {
 		return nil, storeError(err)
 	}
+	if err := s.gate.MayRead(ctx, task); err != nil {
+		return nil, storeError(err)
+	}
 	reason := "released by " + login(ctx)
 	p, released, err := s.store.ReleasePreview(ctx, taskID, reason)
 	if err != nil {
@@ -335,6 +361,11 @@ func (s *TaskService) ListTasks(
 		}
 	}
 	page := store.Page{Limit: int(req.Msg.GetPage().GetLimit()), Cursor: req.Msg.GetPage().GetCursor()}
+	hidden, err := s.gate.Hidden(ctx)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	filter.HiddenPlaybooks = hidden
 
 	tasks, next, err := s.store.ListTasks(ctx, filter, page)
 	if err != nil {
@@ -379,6 +410,9 @@ func (s *TaskService) CancelTask(
 	}
 	task, err := s.store.GetTask(ctx, taskID)
 	if err != nil {
+		return nil, storeError(err)
+	}
+	if err := s.gate.MayRead(ctx, task); err != nil {
 		return nil, storeError(err)
 	}
 
@@ -442,6 +476,9 @@ func (s *TaskService) InjectTask(
 	if err != nil {
 		return nil, storeError(err)
 	}
+	if err := s.gate.MayRead(ctx, task); err != nil {
+		return nil, storeError(err)
+	}
 	if task.Status.Terminal() {
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
 			fmt.Errorf("inject task %s: it is already %s", taskID, task.Status))
@@ -476,6 +513,9 @@ func (s *TaskService) StreamTaskEvents(
 	req *connect.Request[podiumv1.StreamTaskEventsRequest],
 	stream *connect.ServerStream[podiumv1.TaskEvent],
 ) error {
+	if err := s.gate.MayReadTaskID(ctx, req.Msg.GetTaskId()); err != nil {
+		return storeError(err)
+	}
 	events, err := s.events.Subscribe(ctx, req.Msg.GetTaskId(), req.Msg.GetFromSeq())
 	if err != nil {
 		return storeError(err)

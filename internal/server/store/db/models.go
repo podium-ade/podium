@@ -79,6 +79,12 @@ type Organization struct {
 	UpdatedAt        time.Time
 }
 
+type PlaybookAccess struct {
+	Playbook  string
+	UpdatedBy string
+	UpdatedAt time.Time
+}
+
 type Preview struct {
 	TaskID        string
 	NodeID        string
@@ -111,6 +117,12 @@ type Role struct {
 	CreatedAt   time.Time
 	UpdatedBy   string
 	UpdatedAt   time.Time
+}
+
+type RolePlaybook struct {
+	RoleID   string
+	Playbook string
+	Level    string
 }
 
 type SandboxProvider struct {
@@ -215,6 +227,7 @@ type Task struct {
 	SandboxProvider       string
 	SandboxID             string
 	SandboxDeletedAt      *time.Time
+	Playbook              string
 }
 
 type TaskEvent struct {

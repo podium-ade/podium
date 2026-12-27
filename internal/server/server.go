@@ -385,8 +385,10 @@ func (s *Server) mux() http.Handler {
 		rpc.Handle(path, h)
 		services = append(services, path)
 	}
+	gate := api.NewPlaybookGate(s.store, s.cfg.GoogleEnabled())
 	tasks := api.NewTaskService(s.store, s.logs, s.nodes, s.secrets, s.logger)
 	tasks.SetMaxPreviewTTL(s.cfg.PreviewMaxTTL)
+	tasks.SetPlaybookGate(gate)
 	desktops := s.desktops()
 	if desktops != nil {
 		tasks.SetDesktops(desktops)
@@ -397,8 +399,9 @@ func (s *Server) mux() http.Handler {
 		api.NewNodeAdminService(s.store, s.nodes.Registry(), s.nodes, s.logger), opts...))
 	handle(podiumv1connect.NewIdentityServiceHandler(
 		api.NewIdentityService(s.store, s.cfg.AgentEnabled(), s.cfg.GoogleEnabled()), opts...))
-	handle(podiumv1connect.NewUserServiceHandler(
-		api.NewUserService(s.store, s.logger), opts...))
+	users := api.NewUserService(s.store, s.logger)
+	users.SetPlaybookGate(gate)
+	handle(podiumv1connect.NewUserServiceHandler(users, opts...))
 	handle(podiumv1connect.NewSecretServiceHandler(
 		api.NewSecretService(s.secrets, s.store, s.logger), opts...))
 	handle(podiumv1connect.NewAuditServiceHandler(
@@ -407,8 +410,10 @@ func (s *Server) mux() http.Handler {
 		api.NewRegistryService(s.secrets, s.logger), opts...))
 	handle(podiumv1connect.NewSandboxProviderServiceHandler(
 		api.NewSandboxProviderService(s.secrets, sandboxPusher{s.nodes, s.sandboxes}, s.logger), opts...))
+	artifactService := api.NewArtifactService(s.artifacts, s.logger)
+	artifactService.SetPlaybookGate(gate)
 	handle(podiumv1connect.NewArtifactServiceHandler(
-		api.NewArtifactService(s.artifacts, s.logger), opts...))
+		artifactService, opts...))
 	handle(podiumv1connect.NewSnapshotServiceHandler(
 		api.NewSnapshotService(s.snapshots, s.sandboxSnaps, s.logger), opts...))
 	handle(podiumv1connect.NewOrganizationServiceHandler(
@@ -476,7 +481,7 @@ func (s *Server) mux() http.Handler {
 	// The artifact proxy is a plain HTTP route rather than a Connect procedure because a
 	// 512 MB artifact has to stream. It sits behind the same identity middleware.
 	root.Handle(api.ArtifactDownloadPrefix,
-		withAuth(api.NewArtifactDownloadHandler(s.artifacts, s.logger)))
+		withAuth(api.NewArtifactDownloadHandler(s.artifacts, s.logger, gate)))
 	frameSrc := ""
 	if desktops != nil {
 		frameSrc = desktops.Origin()

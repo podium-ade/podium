@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math"
 
@@ -11,13 +12,19 @@ import (
 	"github.com/podium-ade/podium/internal/access"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 	"github.com/podium-ade/podium/internal/server/store"
+	"github.com/podium-ade/podium/internal/transport"
 )
 
 // UserService implements podium.v1.UserService.
 type UserService struct {
 	store  *store.Store
 	logger *slog.Logger
+	gate   *PlaybookGate
 }
+
+// SetPlaybookGate says whether roles are enforced here: where they are not, GetPlaybookScope
+// answers every playbook, as RestrictRBAC gates nobody.
+func (s *UserService) SetPlaybookGate(g *PlaybookGate) { s.gate = g }
 
 // NewUserService returns the users API.
 func NewUserService(st *store.Store, logger *slog.Logger) *UserService {
@@ -227,4 +234,66 @@ func userToProto(u store.User) *podiumv1.User {
 		PictureUrl:   u.PictureURL,
 		LastSeenAt:   timestamppb.New(u.LastSeenAt),
 	}
+}
+
+// ListPlaybookAccess is every playbook somebody restricted or granted.
+func (s *UserService) ListPlaybookAccess(
+	ctx context.Context,
+	_ *connect.Request[podiumv1.ListPlaybookAccessRequest],
+) (*connect.Response[podiumv1.ListPlaybookAccessResponse], error) {
+	rows, err := s.store.ListPlaybookAccess(ctx)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	out := make([]*podiumv1.PlaybookAccess, 0, len(rows))
+	for _, a := range rows {
+		out = append(out, playbookAccessToProto(a))
+	}
+	return connect.NewResponse(&podiumv1.ListPlaybookAccessResponse{Access: out}), nil
+}
+
+// SetPlaybookAccess replaces one playbook's rule.
+func (s *UserService) SetPlaybookAccess(
+	ctx context.Context,
+	req *connect.Request[podiumv1.SetPlaybookAccessRequest],
+) (*connect.Response[podiumv1.SetPlaybookAccessResponse], error) {
+	in := req.Msg.GetAccess()
+	if in == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("set playbook access: access is required"))
+	}
+	saved, err := s.store.SetPlaybookAccess(ctx, login(ctx), store.PlaybookAccess{
+		Playbook: in.GetPlaybook(), Restricted: in.GetRestricted(), Grants: in.GetGrants(),
+	})
+	if err != nil {
+		return nil, storeError(err)
+	}
+	s.audit(ctx, store.ActionPlaybookAccessSet, saved.Playbook, map[string]any{
+		"restricted": saved.Restricted, "grants": saved.Grants,
+	})
+	return connect.NewResponse(&podiumv1.SetPlaybookAccessResponse{Access: playbookAccessToProto(saved)}), nil
+}
+
+// GetPlaybookScope is which playbooks one login may run, for the conductor alone: it decides
+// what a turn may run on every surface, and nobody else needs another person's answer.
+func (s *UserService) GetPlaybookScope(
+	ctx context.Context,
+	req *connect.Request[podiumv1.GetPlaybookScopeRequest],
+) (*connect.Response[podiumv1.GetPlaybookScopeResponse], error) {
+	if id, ok := transport.From(ctx); !ok || id.Kind != transport.KindAgent {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the conductor asks what somebody may run"))
+	}
+	if !s.gate.rolesEnforced(ctx) {
+		return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: &podiumv1.PlaybookScope{All: true}}), nil
+	}
+	scope, err := s.store.UserPlaybookScope(ctx, req.Msg.GetLogin())
+	if err != nil {
+		return nil, storeError(err)
+	}
+	return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: &podiumv1.PlaybookScope{
+		All: scope.All, Restricted: scope.Restricted, Usable: scope.Usable, Editable: scope.Editable,
+	}}), nil
+}
+
+func playbookAccessToProto(a store.PlaybookAccess) *podiumv1.PlaybookAccess {
+	return &podiumv1.PlaybookAccess{Playbook: a.Playbook, Restricted: a.Restricted, Grants: a.Grants}
 }
