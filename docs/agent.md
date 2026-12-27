@@ -2105,19 +2105,23 @@ A workspace whose app is not declared as an agent has no agent sessions, and the
 state is a reaction on your message instead: ⏳ while it works, then ✅ or ❌. A turn whose
 session Slack failed to start gets the same ⏳ for that turn alone.
 
-Somebody who is not in Podium gets a note only they can see, where they asked: *I can only work
-for people who are signed in to Podium. Sign in to Podium with the same email address you use in
-Slack, then ask me again.* — with the app's display name in that workspace (the name they just
-mentioned) in place of "Podium", when Slack says what it is. When the note cannot be sent, 🚫
-goes on their message instead.
+Somebody who is not in Podium gets a note only they can see, where they asked: *I can only help
+people who use Podium. Sign in to Podium with the email you use in Slack, then ask me again.* —
+with the app's display name in that workspace (the name they just mentioned) in place of
+"Podium" when Slack says what it is, else the deployment's name from Settings. When the web UI
+has a public address (`PODIUM_AGENT_UI_URL`, `PODIUM_AGENT_PUBLIC_URL` or `PODIUM_PUBLIC_URL`)
+the note ends with it; a dev install's own address is never linked. When the note cannot be
+sent, 🚫 goes on their message instead.
 
 Somebody who *is* in Podium but asks for a playbook their roles don't include is told why in
-the thread — *The `ops` playbook is kept to some roles, and yours do not include it. Ask an admin
-for a role that can run it.* — and 🚫 goes on their message. They are not told to sign in. Somebody
-outside Podium whom Identity answers, asking for a playbook whose rule keeps them out, is told
-*The `ops` playbook doesn't run for people outside Podium. Ask somebody in the organization to run
-it for you.* The same words go to a Linear session or a GitHub comment (with a confused reaction
-there), and to the web chat.
+the thread — *You don't have access to the `ops` playbook. Ask an admin to add you to a role that
+includes it.* — and 🚫 goes on their message. They are not told to sign in, nor which roles do
+include it. Somebody outside the organization whom Identity answers, asking for a playbook whose
+rule keeps them out, is told *The `ops` playbook is only for people at Fernhill. Ask someone there
+to run it for you.* — the organization's name from Settings, else the deployment's. When Podium
+cannot check their access just then: *I couldn't check your access to `ops` just now, so I didn't
+run it. Try again in a minute.* The same words go to a Linear session or a GitHub comment (with a
+confused reaction there), and to the web chat.
 
 ### Stopping a turn from Slack
 
@@ -2376,8 +2380,9 @@ that prompt, not whoever opened the session. The app asks Linear about them (`us
 ten minutes) and offers their email only for an active, full member of its workspace — not a
 guest, not an app user; the conductor keeps it only when it is a login that has signed in to
 Podium, on a `PODIUM_ALLOWED_DOMAINS` domain when that is set, exactly as for Slack. Anybody else
-sees “Starting on this.” replaced by an error — *I can only work for people who are signed in to
-Podium. Sign in to Podium with the same email address you use in Linear, then ask me again.* —
+sees “Starting on this.” replaced by an error — *I can only help people who use Podium. Sign in to
+Podium with the email you use in Linear, then ask me again.* (ending with the web UI's public
+address when one is set) —
 which ends the session; nothing runs, and a delegated issue is not moved. When somebody else's
 turn is still open in that session, or a task one delegated is still working, the same words are a
 thought instead, so that work is not shown ended under them. *Stop* is not gated: it starts nothing, and anybody Linear shows the button to

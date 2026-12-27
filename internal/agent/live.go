@@ -86,11 +86,12 @@ func (l *liveConnections) build(cfg config.Config) (*agentslack.Source, *ghrevie
 	if cfg.SlackEnabled() {
 		var err error
 		slack, err = agentslack.New(agentslack.Options{
-			AppToken: cfg.SlackAppToken,
-			BotToken: cfg.SlackBotToken,
-			Brand:    l.brand,
-			Logger:   l.logger,
-			TeamIDs:  cfg.SlackTeamIDs,
+			AppToken:  cfg.SlackAppToken,
+			BotToken:  cfg.SlackBotToken,
+			Brand:     l.brand,
+			SignInURL: cfg.PublicWebURL(),
+			Logger:    l.logger,
+			TeamIDs:   cfg.SlackTeamIDs,
 		})
 		if err != nil {
 			return nil, nil, nil, err
@@ -527,6 +528,7 @@ func (l *liveConnections) newLinearApp(
 		Playbook:       playbook,
 		TaskURL:        taskURL(cfg),
 		Brand:          l.brand,
+		SignInURL:      cfg.PublicWebURL(),
 		Revoked:        saved.RevokedAt != nil,
 		OnRevoked:      l.linearRevoked(cfg.LinearClientID),
 		Stop:           l.stopLinearTurn,

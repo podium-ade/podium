@@ -105,8 +105,12 @@ func (c *Conductor) RunRoutinePlaybook(ctx context.Context, run RoutinePlaybookR
 			return err
 		}
 		if !scope.MayUse(name) {
-			return fmt.Errorf("%w: %s's roles no longer include the `%s` playbook; ask an admin, or point the routine at another",
-				ErrNoRoutinePlaybook, cmpOrString(run.Login, "its owner"), name)
+			who := "its owner"
+			if run.Login != "" {
+				who = c.personName(ctx, run.Login)
+			}
+			return fmt.Errorf("%w: %s no longer has access to the `%s` playbook. "+
+				"Ask an admin for access, or switch the routine to another playbook", ErrNoRoutinePlaybook, who, name)
 		}
 	}
 	text := c.routinePlaybookBrief(ctx, r, run.RunID)

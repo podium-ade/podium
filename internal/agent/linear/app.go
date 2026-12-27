@@ -60,9 +60,14 @@ const houseName = "Podium"
 // whichever check they failed — no account, a guest, another domain — as Slack's 🚫 is, so
 // it tells nobody more about who has an account than Slack does. app is the deployment's
 // display name.
-func refusedText(app string) string {
-	return "I can only work for people who are signed in to " + app + ". Sign in to " + app +
-		" with the same email address you use in Linear, then ask me again."
+// signIn, when set, is where they sign in, said at the end.
+func refusedText(app, signIn string) string {
+	text := "I can only help people who use " + app + ". Sign in to " + app +
+		" with the email you use in Linear, then ask me again."
+	if signIn != "" {
+		text += " " + signIn
+	}
+	return text
 }
 
 // accountTTL is how long what Linear said about a speaker's account is trusted, as Slack's is:
@@ -122,6 +127,9 @@ type AppOptions struct {
 	// Brand is what this deployment is called right now, empty when it was never renamed.
 	// Optional: what the app writes in Linear says "Podium" without it.
 	Brand func(ctx context.Context) string
+	// SignInURL is the web UI's address, said at the end of a refusal so a stranger knows
+	// where to sign in. Empty leaves it out.
+	SignInURL string
 	// Revoked starts the source as Linear left it: an app that was revoked, which starts
 	// nothing until it is saved again.
 	Revoked bool
@@ -179,6 +187,8 @@ type AppSource struct {
 	// transcript, uploads attachments, and answers a turn whose ref names no session — one
 	// the poller started before the app took over — with comments, as the poller would.
 	comments *Source
+	// signIn is AppOptions.SignInURL.
+	signIn string
 
 	logger         *slog.Logger
 	metrics        *Metrics
@@ -389,6 +399,7 @@ func NewApp(opts AppOptions) (*AppSource, error) {
 	work, stop := context.WithCancel(context.Background())
 	return &AppSource{
 		client: opts.Client,
+		signIn: strings.TrimSpace(opts.SignInURL),
 		comments: &Source{
 			client:   opts.Client,
 			logger:   logger,
@@ -1186,7 +1197,7 @@ func (s *AppSource) refuseSpeaker(ctx context.Context, sessionID string) error {
 	s.mu.Lock()
 	open := st.open || s.workingLocked(st)
 	s.mu.Unlock()
-	content := ActivityContent{Type: ActivityError, Body: refusedText(s.comments.appName(ctx))}
+	content := ActivityContent{Type: ActivityError, Body: refusedText(s.comments.appName(ctx), s.signIn)}
 	if open {
 		content.Type = ActivityThought
 	}

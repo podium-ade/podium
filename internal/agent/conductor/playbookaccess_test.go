@@ -95,16 +95,15 @@ func TestARestrictedPlaybookTurnIsRefusedWhereItWasAsked(t *testing.T) {
 }
 
 func TestARefusalSaysWhatTheAskerCanDo(t *testing.T) {
-	member := playbookRefusal("ops", false, nil)
-	assert.Contains(t, member, "yours do not include it")
-	assert.Contains(t, member, "Ask an admin for a role")
+	assert.Equal(t, "You don't have access to the `ops` playbook. Ask an admin to add you to a role that includes it.",
+		playbookRefusal("ops", false, "Fernhill", nil))
 
-	outsider := playbookRefusal("ops", true, nil)
-	assert.Contains(t, outsider, "doesn't run for people outside Podium")
-	assert.NotContains(t, outsider, "role", "somebody outside Podium holds no roles and can't be given one")
+	outsider := playbookRefusal("ops", true, "Fernhill", nil)
+	assert.Equal(t, "The `ops` playbook is only for people at Fernhill. Ask someone there to run it for you.", outsider)
+	assert.NotContains(t, outsider, "role", "somebody outside the organization holds no roles and can't be given one")
 
-	unknown := playbookRefusal("ops", true, errors.New("connection refused"))
-	assert.Contains(t, unknown, "Try again in a minute")
+	assert.Equal(t, "I couldn't check your access to `ops` just now, so I didn't run it. Try again in a minute.",
+		playbookRefusal("ops", true, "Fernhill", errors.New("connection refused")))
 }
 
 func TestTheScopeIsRememberedBrieflyAndStandsInWhenTheServerDoesNotAnswer(t *testing.T) {

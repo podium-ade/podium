@@ -670,8 +670,11 @@ func (s *AgentService) routineDraft(
 			return store.RoutineDraft{}, "", err
 		}
 		if !pscope.MayUse(d.Playbook) {
-			return store.RoutineDraft{}, "", connect.NewError(connect.CodePermissionDenied,
-				fmt.Errorf("the `%s` playbook is kept to some roles, and %s's do not include it", d.Playbook, owner))
+			msg := fmt.Sprintf("you can't use `%s` in a routine: you don't have access to it", d.Playbook)
+			if owner != Login(ctx) {
+				msg = fmt.Sprintf("%s doesn't have access to `%s`, so their routine can't use it", owner, d.Playbook)
+			}
+			return store.RoutineDraft{}, "", connect.NewError(connect.CodePermissionDenied, errors.New(msg))
 		}
 	}
 	if strings.TrimSpace(d.Timezone) == "" {

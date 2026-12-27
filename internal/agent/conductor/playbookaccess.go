@@ -178,7 +178,7 @@ func (c *Conductor) mayRunPlaybook(ctx context.Context, src Source, ev InboundEv
 	if err == nil && scope.MayUse(playbook) {
 		return true
 	}
-	text := playbookRefusal(playbook, ev.Login == "", err)
+	text := playbookRefusal(playbook, ev.Login == "", c.organizationName(ctx), err)
 	if err != nil {
 		c.logger.WarnContext(ctx, "a turn was refused because its playbook access could not be checked",
 			"playbook", playbook, "login", ev.Login, "error", err)
@@ -196,20 +196,33 @@ func (c *Conductor) mayRunPlaybook(ctx context.Context, src Source, ev InboundEv
 	return false
 }
 
-// playbookRefusal is what somebody is told when a playbook won't run for them. Somebody outside
-// Podium, answered as the organization by Settings → Identity, holds no roles and can't be
-// given one, so they are not told to ask for a role: the playbook's own rule keeps them out,
-// and somebody in the organization can run it for them.
-func playbookRefusal(playbook string, outsider bool, err error) string {
+// playbookRefusal is what somebody is told when a playbook won't run for them: what happened,
+// and what they can do. Somebody outside the organization, answered as it by Settings →
+// Identity, holds no roles and can't be given one, so they are not told to ask for a role:
+// somebody in the organization can run it for them. Which roles do open it is not said.
+func playbookRefusal(playbook string, outsider bool, org string, err error) string {
 	switch {
 	case err != nil:
-		return fmt.Sprintf("I could not check whether you may run the `%s` playbook just now. Try again in a minute.", playbook)
+		return fmt.Sprintf("I couldn't check your access to `%s` just now, so I didn't run it. Try again in a minute.", playbook)
 	case outsider:
-		return fmt.Sprintf("The `%s` playbook doesn't run for people outside Podium. "+
-			"Ask somebody in the organization to run it for you.", playbook)
+		return fmt.Sprintf("The `%s` playbook is only for people at %s. Ask someone there to run it for you.", playbook, org)
 	default:
-		return fmt.Sprintf("The `%s` playbook is kept to some roles, and yours do not include it. "+
-			"Ask an admin for a role that can run it.", playbook)
+		return fmt.Sprintf("You don't have access to the `%s` playbook. "+
+			"Ask an admin to add you to a role that includes it.", playbook)
+	}
+}
+
+// organizationName is what the organization is called in Settings, else the deployment's
+// name, else Podium: who "people at …" means to somebody outside it.
+func (c *Conductor) organizationName(ctx context.Context) string {
+	b := c.branding(ctx)
+	switch {
+	case b.Organization != "":
+		return b.Organization
+	case b.Deployment != "":
+		return b.Deployment
+	default:
+		return houseName
 	}
 }
 

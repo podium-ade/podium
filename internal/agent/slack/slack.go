@@ -75,9 +75,14 @@ const (
 // bot. It is Linear's refusal (linear.refusedText), with Slack's name in it and the app's own
 // name for Podium: app is what the bot is called in this workspace, the name they just
 // mentioned.
-func refusedText(app string) string {
-	return "I can only work for people who are signed in to " + app + ". Sign in to " + app +
-		" with the same email address you use in Slack, then ask me again."
+// signIn, when set, is where they sign in, said at the end.
+func refusedText(app, signIn string) string {
+	text := "I can only help people who use " + app + ". Sign in to " + app +
+		" with the email you use in Slack, then ask me again."
+	if signIn != "" {
+		text += " " + signIn
+	}
+	return text
 }
 
 // appName is the bot's display name in this workspace, or the deployment's when Slack will
@@ -120,6 +125,10 @@ type Options struct {
 	// Optional: it is the name the refusal falls back to when Slack will not say what the bot
 	// is called, and "Podium" without it.
 	Brand func(ctx context.Context) string
+	// SignInURL is the web UI's address, said at the end of the refusal so a stranger knows
+	// where to sign in. Empty, when no public address is configured, leaves it out: a dev
+	// install's own address would be a link nobody in Slack can open.
+	SignInURL string
 
 	// apiURL points the Web API at somewhere other than Slack. It is unexported because
 	// the only caller that has any business setting it is this package's own test: every
@@ -134,6 +143,8 @@ type Source struct {
 	sm     *socketmode.Client
 	logger *slog.Logger
 	brand  func(context.Context) string
+	// signIn is Options.SignInURL.
+	signIn string
 	events chan conductor.InboundEvent
 	// writes and reads are separate because Slack's limits are per method and the two
 	// paths are an order of magnitude apart. See writeRate and readRate.
@@ -244,6 +255,7 @@ func New(opts Options) (*Source, error) {
 	}
 	return &Source{
 		brand:    opts.Brand,
+		signIn:   strings.TrimSpace(opts.SignInURL),
 		botToken: opts.BotToken,
 		apiBase:  apiBase,
 		api:      api,
@@ -1155,7 +1167,7 @@ func (s *Source) outcomeShown(ref string) outcome {
 // author cannot be read back — the 🚫 on their message says it instead.
 func (s *Source) refuse(ctx context.Context, channel, thread, trigger string, item slack.ItemRef) error {
 	if user := s.authorOf(ctx, channel, thread, trigger); user != "" {
-		opts := []slack.MsgOption{slack.MsgOptionText(refusedText(s.appName(ctx)), false)}
+		opts := []slack.MsgOption{slack.MsgOptionText(refusedText(s.appName(ctx), s.signIn), false)}
 		if thread != trigger {
 			// Said in a thread: the note goes where they are reading. A mention at the top of a
 			// channel is answered in the channel, not in a thread of its own.

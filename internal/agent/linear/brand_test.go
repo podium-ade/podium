@@ -21,7 +21,7 @@ func TestWhatLinearIsToldUsesTheDisplayName(t *testing.T) {
 
 	app := renamed.appName(ctx)
 	for _, said := range []string{
-		refusedText(app),
+		refusedText(app, ""),
 		taskLinkLabel(app),
 		delegatedLinkLabel(app, "fix", "task-aaaaaaaaaa"),
 		withFooter(app, "Done.", "task-1"),
@@ -35,6 +35,8 @@ func TestWhatLinearIsToldUsesTheDisplayName(t *testing.T) {
 	assert.Equal(t, "Done.\n\n_Acme AI task task-1_", withFooter(app, "Done.", "task-1"))
 	content, _ := activityFor(app, conductor.Outbound{Type: conductor.OutFinal, Text: "Done.", TaskID: "task-1"})
 	assert.Equal(t, "Done.\n\n_Acme AI task task-1_", content.Body)
-	assert.Equal(t, "I can only work for people who are signed in to Acme AI. Sign in to Acme AI with the same "+
-		"email address you use in Linear, then ask me again.", refusedText(app))
+	assert.Equal(t, "I can only help people who use Acme AI. Sign in to Acme AI with the "+
+		"email you use in Linear, then ask me again.", refusedText(app, ""))
+	assert.Equal(t, "I can only help people who use Acme AI. Sign in to Acme AI with the "+
+		"email you use in Linear, then ask me again. https://ai.acme.example", refusedText(app, "https://ai.acme.example"))
 }

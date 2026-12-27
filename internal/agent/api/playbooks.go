@@ -188,7 +188,7 @@ func (s *AgentService) mayEditPlaybook(ctx context.Context, name string) error {
 	}
 	if !scope.MayEdit(name) {
 		return connect.NewError(connect.CodePermissionDenied,
-			fmt.Errorf("the %q playbook is kept to some roles, and none of yours may change it", name))
+			fmt.Errorf("you can use `%s` but not edit it; ask an admin for a role that can edit it", name))
 	}
 	return nil
 }
