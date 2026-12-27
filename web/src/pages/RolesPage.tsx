@@ -207,7 +207,7 @@ function RoleList({
                   selected === r.id && "bg-raised",
                 )}
               >
-                <span className="flex items-baseline justify-between gap-3">
+                <span className="flex h-5 items-center justify-between gap-3">
                   <span className="min-w-0 truncate text-sm font-semibold text-fg">{r.name}</span>
                   <HeadCount role={r} />
                 </span>
@@ -232,14 +232,18 @@ function HeadCount({ role }: { role: Role }) {
     .filter(Boolean)
     .join(", ");
   return (
-    <span className="inline-flex shrink-0 items-center gap-2.5 text-xs text-muted tabular-nums" aria-label={label}>
+    <span
+      className="inline-flex shrink-0 items-center gap-2 text-xs leading-none text-muted tabular-nums"
+      aria-label={label}
+      title={label}
+    >
       <span className="inline-flex items-center gap-1">
-        <Users aria-hidden className="size-3.5 translate-y-[2px]" />
+        <Users aria-hidden className="size-3.5" />
         {people}
       </span>
       {services ? (
-        <span className="inline-flex items-center gap-1">
-          <Bot aria-hidden className="size-3.5 translate-y-[2px]" />
+        <span className="inline-flex items-center gap-1 border-l border-hairline pl-2">
+          <Bot aria-hidden className="size-3.5" />
           {services}
         </span>
       ) : null}
