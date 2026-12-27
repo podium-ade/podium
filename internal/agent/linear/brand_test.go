@@ -35,8 +35,6 @@ func TestWhatLinearIsToldUsesTheDisplayName(t *testing.T) {
 	assert.Equal(t, "Done.\n\n_Acme AI task task-1_", withFooter(app, "Done.", "task-1"))
 	content, _ := activityFor(app, conductor.Outbound{Type: conductor.OutFinal, Text: "Done.", TaskID: "task-1"})
 	assert.Equal(t, "Done.\n\n_Acme AI task task-1_", content.Body)
-	assert.Equal(t, "I can only help people who use Acme AI. Sign in to Acme AI with the "+
-		"email you use in Linear, then ask me again.", refusedText(app, ""))
-	assert.Equal(t, "I can only help people who use Acme AI. Sign in to Acme AI with the "+
-		"email you use in Linear, then ask me again. https://ai.acme.example", refusedText(app, "https://ai.acme.example"))
+	assert.Equal(t, "I can only help people who use Acme AI. Sign in to Acme AI and ask me again.", refusedText(app, ""))
+	assert.Equal(t, "I can only help people who use Acme AI. Sign in to Acme AI and ask me again. https://ai.acme.example", refusedText(app, "https://ai.acme.example"))
 }

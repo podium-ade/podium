@@ -983,8 +983,7 @@ func TestARefusalIsToldPrivatelyWhereItWasAsked(t *testing.T) {
 	assert.Equal(t, "C1", note.Get("channel"))
 	assert.Equal(t, "UOUTSIDER", note.Get("user"), "the person who asked, not whoever opened the thread")
 	assert.Equal(t, "100.1", note.Get("thread_ts"))
-	assert.Equal(t, "I can only help people who use Ada. Sign in to Ada with the "+
-		"email you use in Slack, then ask me again.", note.Get("text"))
+	assert.Equal(t, "I can only help people who use Ada. Sign in to Ada and ask me again.", note.Get("text"))
 }
 
 // A mention at the top of a channel is told so in the channel, not in a thread of its own.
@@ -1005,8 +1004,8 @@ func TestARefusalAtTheTopOfAChannelIsToldInTheChannel(t *testing.T) {
 
 // Where a public address is configured, the refusal ends with it, so a stranger knows where.
 func TestARefusalLinksWhereToSignInWhenThereIsAnAddress(t *testing.T) {
-	assert.Equal(t, "I can only help people who use Fernhill AI. Sign in to Fernhill AI with the "+
-		"email you use in Slack, then ask me again. https://podium.fernhill.example",
+	assert.Equal(t, "I can only help people who use Fernhill AI. Sign in to Fernhill AI and ask me again. "+
+		"https://podium.fernhill.example",
 		refusedText("Fernhill AI", "https://podium.fernhill.example"))
 	assert.NotContains(t, refusedText("Podium", ""), "http", "no address configured, no link")
 }

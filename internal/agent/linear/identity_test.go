@@ -181,7 +181,6 @@ func TestARefusedDelegationIsToldInTheSessionAndMovesNothing(t *testing.T) {
 	assert.Equal(t, map[string]any{"type": "error", "body": refusedText("Podium", "")}, acts[1]["content"])
 	assert.NotEqual(t, true, acts[1]["ephemeral"], "a refusal stays")
 	assert.Contains(t, refusedText("Podium", ""), "Sign in to Podium")
-	assert.Contains(t, refusedText("Podium", ""), "the email you use in Linear")
 
 	assert.Empty(t, h.stub.callsOf("PodiumIssueState"), "the issue is not even looked at")
 	assert.Empty(t, h.stub.callsOf("PodiumMoveIssue"))

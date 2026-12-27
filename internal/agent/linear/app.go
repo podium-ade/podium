@@ -62,8 +62,7 @@ const houseName = "Podium"
 // display name.
 // signIn, when set, is where they sign in, said at the end.
 func refusedText(app, signIn string) string {
-	text := "I can only help people who use " + app + ". Sign in to " + app +
-		" with the email you use in Linear, then ask me again."
+	text := "I can only help people who use " + app + ". Sign in to " + app + " and ask me again."
 	if signIn != "" {
 		text += " " + signIn
 	}

@@ -2106,7 +2106,7 @@ state is a reaction on your message instead: ⏳ while it works, then ✅ or ❌
 session Slack failed to start gets the same ⏳ for that turn alone.
 
 Somebody who is not in Podium gets a note only they can see, where they asked: *I can only help
-people who use Podium. Sign in to Podium with the email you use in Slack, then ask me again.* —
+people who use Podium. Sign in to Podium and ask me again.* —
 with the app's display name in that workspace (the name they just mentioned) in place of
 "Podium" when Slack says what it is, else the deployment's name from Settings. When the web UI
 has a public address (`PODIUM_AGENT_UI_URL`, `PODIUM_AGENT_PUBLIC_URL` or `PODIUM_PUBLIC_URL`)
@@ -2382,7 +2382,7 @@ ten minutes) and offers their email only for an active, full member of its works
 guest, not an app user; the conductor keeps it only when it is a login that has signed in to
 Podium, on a `PODIUM_ALLOWED_DOMAINS` domain when that is set, exactly as for Slack. Anybody else
 sees “Starting on this.” replaced by an error — *I can only help people who use Podium. Sign in to
-Podium with the email you use in Linear, then ask me again.* (ending with the web UI's public
+Podium and ask me again.* (ending with the web UI's public
 address when one is set) —
 which ends the session; nothing runs, and a delegated issue is not moved. When somebody else's
 turn is still open in that session, or a task one delegated is still working, the same words are a
