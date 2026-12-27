@@ -385,7 +385,7 @@ func (s *Server) mux() http.Handler {
 		rpc.Handle(path, h)
 		services = append(services, path)
 	}
-	gate := api.NewPlaybookGate(s.store, s.cfg.GoogleEnabled())
+	gate := api.NewPlaybookGate(s.store)
 	tasks := api.NewTaskService(s.store, s.logs, s.nodes, s.secrets, s.logger)
 	tasks.SetMaxPreviewTTL(s.cfg.PreviewMaxTTL)
 	tasks.SetPlaybookGate(gate)
@@ -447,7 +447,7 @@ func (s *Server) mux() http.Handler {
 	// index.html, and the bundle asks the operator for one before it calls anything.
 	withAuth := func(h http.Handler) http.Handler {
 		return transport.WithIdentity(s.transport, auth.RestrictUnclaimed(s.store, s.cfg.GoogleEnabled(),
-			auth.RestrictRBAC(s.store, s.cfg.GoogleEnabled(), h)))
+			auth.RestrictRBAC(s.store, h)))
 	}
 	authenticated := withAuth(rpc)
 	for _, path := range services {

@@ -172,10 +172,19 @@ func (s *UserService) DeleteRole(
 	ctx context.Context,
 	req *connect.Request[podiumv1.DeleteRoleRequest],
 ) (*connect.Response[podiumv1.DeleteRoleResponse], error) {
+	// The name goes in the entry: once the role is gone, nothing else can say what it was.
+	var name string
+	if custom, err := s.store.ListCustomRoles(ctx); err == nil {
+		for _, r := range custom {
+			if r.ID == req.Msg.GetId() {
+				name = r.Name
+			}
+		}
+	}
 	if err := s.store.DeleteRole(ctx, req.Msg.GetId()); err != nil {
 		return nil, storeError(err)
 	}
-	s.audit(ctx, store.ActionRoleDelete, req.Msg.GetId(), nil)
+	s.audit(ctx, store.ActionRoleDelete, req.Msg.GetId(), map[string]any{"name": name})
 	return connect.NewResponse(&podiumv1.DeleteRoleResponse{}), nil
 }
 
@@ -211,13 +220,14 @@ func (s *UserService) audit(ctx context.Context, action, subject string, details
 
 func roleToProto(r store.Role) *podiumv1.Role {
 	out := &podiumv1.Role{
-		Id:          r.ID,
-		Name:        r.Name,
-		Description: r.Description,
-		Permissions: r.Permissions.Strings(),
-		Builtin:     r.Builtin,
-		MemberCount: int32(min(r.MemberCount, math.MaxInt32)),
-		UpdatedBy:   r.UpdatedBy,
+		Id:                  r.ID,
+		Name:                r.Name,
+		Description:         r.Description,
+		Permissions:         r.Permissions.Strings(),
+		Builtin:             r.Builtin,
+		MemberCount:         int32(min(r.MemberCount, math.MaxInt32)),
+		ServiceAccountCount: int32(min(r.ServiceAccountCount, math.MaxInt32)),
+		UpdatedBy:           r.UpdatedBy,
 	}
 	if !r.UpdatedAt.IsZero() {
 		out.UpdatedAt = timestamppb.New(r.UpdatedAt)
@@ -273,6 +283,21 @@ func (s *UserService) SetPlaybookAccess(
 	return connect.NewResponse(&podiumv1.SetPlaybookAccessResponse{Access: playbookAccessToProto(saved)}), nil
 }
 
+// SetPlaybookOutsiders sets what one playbook does for somebody outside Podium, and as whom.
+func (s *UserService) SetPlaybookOutsiders(
+	ctx context.Context,
+	req *connect.Request[podiumv1.SetPlaybookOutsidersRequest],
+) (*connect.Response[podiumv1.SetPlaybookOutsidersResponse], error) {
+	saved, err := s.store.SetPlaybookOutsiders(ctx, login(ctx), req.Msg.GetPlaybook(), req.Msg.GetOutsiders(), req.Msg.GetRunAs())
+	if err != nil {
+		return nil, storeError(err)
+	}
+	s.audit(ctx, store.ActionPlaybookOutsidersSet, saved.Playbook, map[string]any{
+		"outsiders": saved.Outsiders, "run_as": saved.RunAs,
+	})
+	return connect.NewResponse(&podiumv1.SetPlaybookOutsidersResponse{Access: playbookAccessToProto(saved)}), nil
+}
+
 // GetPlaybookScope is which playbooks one login may run, for the conductor alone: it decides
 // what a turn may run on every surface, and nobody else needs another person's answer.
 func (s *UserService) GetPlaybookScope(
@@ -283,17 +308,33 @@ func (s *UserService) GetPlaybookScope(
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the conductor asks what somebody may run"))
 	}
 	if !s.gate.rolesEnforced(ctx) {
+		if req.Msg.GetLogin() == "" {
+			// Nobody has a role here, but a Slack or Linear speaker is still outside Podium,
+			// and what an admin chose for them holds.
+			scope, err := s.store.OutsiderRulesScope(ctx)
+			if err != nil {
+				return nil, storeError(err)
+			}
+			return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: playbookScopeToProto(scope)}), nil
+		}
 		return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: &podiumv1.PlaybookScope{All: true}}), nil
 	}
 	scope, err := s.store.UserPlaybookScope(ctx, req.Msg.GetLogin())
 	if err != nil {
 		return nil, storeError(err)
 	}
-	return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: &podiumv1.PlaybookScope{
+	return connect.NewResponse(&podiumv1.GetPlaybookScopeResponse{Scope: playbookScopeToProto(scope)}), nil
+}
+
+func playbookScopeToProto(scope store.PlaybookScope) *podiumv1.PlaybookScope {
+	return &podiumv1.PlaybookScope{
 		All: scope.All, Restricted: scope.Restricted, Usable: scope.Usable, Editable: scope.Editable,
-	}}), nil
+		RunAs: scope.RunAs,
+	}
 }
 
 func playbookAccessToProto(a store.PlaybookAccess) *podiumv1.PlaybookAccess {
-	return &podiumv1.PlaybookAccess{Playbook: a.Playbook, Restricted: a.Restricted, Grants: a.Grants}
+	return &podiumv1.PlaybookAccess{
+		Playbook: a.Playbook, Restricted: a.Restricted, Grants: a.Grants, Outsiders: a.Outsiders, RunAs: a.RunAs,
+	}
 }

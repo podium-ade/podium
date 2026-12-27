@@ -66,12 +66,14 @@ type instanceView interface {
 	GetUser(context.Context, string) (store.User, error)
 }
 
-// RestrictUnclaimed forbids KindUser from everything except WhoAmI and Claim until the
-// instance has an owner, and afterwards requires the caller's domain to match. Nodes and
-// the local token are not humans and are not gated — workers and the CLI still use them.
-// A no-op when googleEnabled is false, so existing deployments do not change.
+// RestrictUnclaimed forbids a person (KindUser: a Tailscale login or a Google session) from
+// everything except WhoAmI and Claim until the instance has an owner: roles mean nothing
+// without one. With Google sign-in on it also requires, afterwards, that the caller's domain is
+// the claimed one; a tailnet can hold logins from several domains, and being on it is already
+// the boundary, so without Google there is no domain to match. Nodes and the local token are
+// not people and are not gated, so workers and the CLI's token keep working.
 func RestrictUnclaimed(st instanceView, googleEnabled bool, next http.Handler) http.Handler {
-	if st == nil || !googleEnabled {
+	if st == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,11 +88,15 @@ func RestrictUnclaimed(st instanceView, googleEnabled bool, next http.Handler) h
 				next.ServeHTTP(w, r)
 				return
 			}
-			http.Error(w, "this instance has not been claimed", http.StatusForbidden)
+			http.Error(w, "this instance has not been claimed yet: open it in a browser to claim it; whoever claims it becomes its owner", http.StatusForbidden)
 			return
 		}
 		if err != nil {
 			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if !googleEnabled {
+			next.ServeHTTP(w, r)
 			return
 		}
 		domain := store.EmailDomain(id.Login)

@@ -80,9 +80,12 @@ type Organization struct {
 }
 
 type PlaybookAccess struct {
-	Playbook  string
-	UpdatedBy string
-	UpdatedAt time.Time
+	Playbook      string
+	UpdatedBy     string
+	UpdatedAt     time.Time
+	Restricted    bool
+	Outsiders     string
+	OutsiderRunAs *string
 }
 
 type Preview struct {

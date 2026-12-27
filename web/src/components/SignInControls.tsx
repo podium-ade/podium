@@ -112,10 +112,13 @@ export function TokenForm({
 
 export function ClaimScreen({ viewer, onClaimed }: { viewer: Viewer; onClaimed: () => void }) {
   const domain = viewer.claimDomain;
+  // With Google sign-in the claim binds a Workspace, so it is confirmed by typing its domain.
+  // A Tailscale login has no Workspace to bind: being on the tailnet is the boundary.
+  const workspace = viewer.googleAuthEnabled;
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string>();
-  const match = typed.trim().toLowerCase() === domain.toLowerCase();
+  const match = !workspace || typed.trim().toLowerCase() === domain.toLowerCase();
 
   return (
     <SignInShell>
@@ -127,7 +130,7 @@ export function ClaimScreen({ viewer, onClaimed }: { viewer: Viewer; onClaimed: 
           setBusy(true);
           setErr(undefined);
           try {
-            await identity.claim({ hostedDomain: typed.trim() });
+            await identity.claim({ hostedDomain: workspace ? typed.trim() : domain });
             onClaimed();
           } catch (caught) {
             setErr(errorMessage(caught));
@@ -136,31 +139,44 @@ export function ClaimScreen({ viewer, onClaimed }: { viewer: Viewer; onClaimed: 
         }}
       >
         <h2 className="text-sm font-medium text-fg">Claim this instance</h2>
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          Signed in as <code className="font-mono text-fg">{viewer.login}</code>. This{" "}
-          {brandName(viewer)} has no owner. Type <code className="font-mono text-fg">{domain}</code> to claim it for that
-          Google Workspace. You will be the owner; later sign-ins from this Workspace will join as
-          members.
-        </p>
-        <Label htmlFor="claim-domain" className="mt-4">
-          Workspace domain
-        </Label>
-        <Input
-          id="claim-domain"
-          autoFocus
-          autoComplete="off"
-          placeholder={domain}
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          className="mt-1.5 font-mono"
-        />
+        {workspace ? (
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Signed in as <code className="font-mono text-fg">{viewer.login}</code>. This{" "}
+            {brandName(viewer)} has no owner. Type <code className="font-mono text-fg">{domain}</code> to claim it for that
+            Google Workspace. You will be the owner; later sign-ins from this Workspace will join as
+            members.
+          </p>
+        ) : (
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Signed in through Tailscale as <code className="font-mono text-fg">{viewer.login}</code>. This{" "}
+            {brandName(viewer)} has no owner yet. Claim it and you become its owner: roles and playbook
+            access start applying, and everybody else on the tailnet joins as a member until you give
+            them more.
+          </p>
+        )}
+        {workspace ? (
+          <>
+            <Label htmlFor="claim-domain" className="mt-4">
+              Workspace domain
+            </Label>
+            <Input
+              id="claim-domain"
+              autoFocus
+              autoComplete="off"
+              placeholder={domain}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              className="mt-1.5 font-mono"
+            />
+          </>
+        ) : null}
         {err ? (
           <Alert variant="destructive" className="mt-3">
             {err}
           </Alert>
         ) : null}
         <Button type="submit" className="mt-4 w-full" disabled={!match || busy}>
-          {busy ? "Claiming…" : `Claim for ${domain}`}
+          {busy ? "Claiming…" : workspace ? `Claim for ${domain}` : "Claim and become owner"}
         </Button>
       </form>
     </SignInShell>

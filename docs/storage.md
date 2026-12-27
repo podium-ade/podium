@@ -26,7 +26,7 @@ storage with real backups.
 | `tasks` | one row per submission | **no** |
 | `artifacts` | one row per kept file, plus one per rolled-up stream | **no** |
 | `nodes`, `secrets`, `users`, `enrollment_tokens` | tiny | no |
-| `audit_log` | one row per secret set/delete/resolve/rotate | **no** |
+| `audit_log` | one row per change to access, secrets, sharing or routines, and per task handed secrets | **no** |
 
 `task_log_chunks` is the one that moves. The node coalesces a task's output into one event per
 **100 ms or 64 KB**, whichever comes first, so a chatty task costs one row per 64 KB rather than

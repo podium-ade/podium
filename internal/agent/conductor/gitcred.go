@@ -460,7 +460,8 @@ func (c *Conductor) workIsRunning(ctx context.Context, id string) (bool, error) 
 // or just the login when Podium knows no display name. Empty is a turn with nobody behind it.
 func (c *Conductor) requestedBy(ctx context.Context, login string) (name, who string) {
 	login = turnOwner(login)
-	if login == "" {
+	if login == "" || isServiceAccount(login) {
+		// A service account asks for nothing itself: whoever it runs for did (requester).
 		return "", ""
 	}
 	name = login

@@ -2,20 +2,28 @@ import { useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import type { IdentityPolicy } from "../../gen/podium/agent/v1/agent_pb";
-import { agent, errorMessage, isAgentUnreachable } from "../../lib/client";
+import { agent, errorMessage, isAgentUnreachable, users } from "../../lib/client";
+import { useViewer } from "../../lib/identity";
+import { serviceAccountPath } from "../../lib/mcp";
+import { identityPolicyKey, playbookAccessKey, refusesOutsiders } from "../../lib/permissions";
+import { can } from "../../lib/rbac";
+import { serviceAccountsKey } from "../../lib/serviceAccounts";
 import { useBrand } from "../../lib/brand";
+import { withArticle } from "../../lib/article";
 import { useToast } from "../Toast";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { useLeaveWarning } from "../../lib/unsaved";
 import { ConductorDown } from "./ConductorDown";
 
-const policyKey = ["agent", "identity-policy"];
+const policyKey = identityPolicyKey;
 
 /** Field is one setting of the policy: the proto field, what it is, and what it may be. */
 type Field = {
   key: keyof Omit<IdentityPolicy, "$typeName" | "$unknown">;
   label: string;
-  hint: string;
+  /** What the setting is about; a function of the deployment's name where it names it. */
+  hint: string | ((brand: string) => string);
   options: (brand: string) => { value: string; label: string }[];
 };
 
@@ -73,7 +81,7 @@ const OUTSIDERS: Field[] = [
   {
     key: "slackOutsiders",
     label: "Slack members",
-    hint: "A workspace member whose email is not somebody here.",
+    hint: (b) => `Someone in your Slack workspace whose email isn't on ${withArticle(b)} account yet.`,
     options: (b) => [
       { value: "refuse", label: "Refuse" },
       { value: "answer", label: `Answer as ${b}` },
@@ -82,7 +90,8 @@ const OUTSIDERS: Field[] = [
   {
     key: "linearOutsiders",
     label: "Linear members",
-    hint: "A workspace member whose email is not somebody here. Delegated issues only works the issue and takes no instructions from them.",
+    hint: (b) =>
+      `Someone in your Linear workspace whose email isn't on ${withArticle(b)} account yet. With Delegated issues only, ${b} works an issue delegated to it but takes no instructions from them.`,
     options: (b) => [
       { value: "refuse", label: "Refuse" },
       { value: "fixed", label: "Delegated issues only" },
@@ -107,7 +116,7 @@ function valuesOf(p: IdentityPolicy): Values {
 
 /**
  * IdentityPolicyPanel is Settings → Identity, for admins and owners: whose account each kind of
- * work uses when a person is behind a turn, and what somebody outside Podium gets when they ask
+ * work uses when a person is behind a turn, and what somebody without an account gets when they ask
  * from Slack or Linear. On GitHub, what a command from anybody runs is a routine's, and its
  * conditions say who may ask.
  */
@@ -146,6 +155,7 @@ function PolicyForm({ loaded }: { loaded: Values }) {
   // loaded before somebody else's save does not put their settings back. The answer is the
   // whole policy as it now stands, which the form then shows.
   const changed = (Object.keys(loaded) as Field["key"][]).filter((k) => loaded[k] !== values[k]);
+  useLeaveWarning(changed.length > 0);
   // A second click before the first save's state reaches the button would send it twice.
   const sending = useRef(false);
   const save = useMutation({
@@ -184,32 +194,51 @@ function PolicyForm({ loaded }: { loaded: Values }) {
       />
       <Group
         id="identity-outsiders"
-        title={`People who are not in ${brand}`}
+        title={`People without ${withArticle(brand)} account`}
         lead={
           <>
-            Somebody who asks from Slack or Linear without being a person here. Answered, they run as {brand}: the
-            organization&apos;s key and Linear app, and no one&apos;s personal secrets. On GitHub, a command such as{" "}
-            <code>/review</code> is a routine&apos;s, whose conditions say who may ask; see{" "}
-            <Link to="/agent/routines" className="underline underline-offset-2 hover:text-fg">
-              Routines
-            </Link>
-            .
+            Usually a colleague who hasn&apos;t signed in yet. If you answer them, {brand} uses the
+            organization&apos;s accounts, never anyone&apos;s personal ones. They can use any playbook that
+            isn&apos;t restricted; a restricted one runs for them only if its{" "}
+            <strong className="font-semibold text-fg">Who can run it</strong> allows it.
+            <span className="mt-2 block">
+              On GitHub, who can start a command like <code>/review</code> is set on each{" "}
+              <Link to="/agent/routines" className="underline underline-offset-2 hover:text-fg">
+                routine
+              </Link>
+              .
+            </span>
           </>
         }
         fields={OUTSIDERS}
         values={values}
         brand={brand}
         onChange={set}
+        after={<OutsiderPlaybooks brand={brand} refused={refusesOutsiders(values)} />}
       />
-      <div className="flex items-center gap-3 p-4">
-        <Button type="submit" size="sm" disabled={changed.length === 0 || save.isPending} data-testid="identity-save">
-          {save.isPending ? "Saving…" : "Save"}
-        </Button>
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 bg-panel/95 px-4 py-3 backdrop-blur">
         {save.isError ? (
-          <p role="alert" className="text-sm text-err">
+          <p role="alert" className="min-w-0 flex-1 basis-60 text-sm text-err">
             {errorMessage(save.error)}
           </p>
-        ) : null}
+        ) : (
+          <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
+            {changed.length > 0 ? "Unsaved changes. They apply from the next turn." : "Everything is saved."}
+          </p>
+        )}
+        <span className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={changed.length === 0 || save.isPending}
+            onClick={() => setValues(loaded)}
+          >
+            Discard
+          </Button>
+          <Button type="submit" disabled={changed.length === 0 || save.isPending} data-testid="identity-save">
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        </span>
       </div>
     </form>
   );
@@ -253,7 +282,7 @@ function Group({
                 {f.label}
               </span>
               <p id={`identity-${f.key}-hint`} className="text-xs text-faint">
-                {f.hint}
+                {typeof f.hint === "function" ? f.hint(brand) : f.hint}
               </p>
             </div>
             <Select value={values[f.key]} onValueChange={(v) => onChange(f.key, v)}>
@@ -285,7 +314,7 @@ function Group({
 /**
  * PersonalPlaybooks names the playbooks that use only the person's own accounts, whatever the
  * settings above allow: the exceptions to them, so the whole of who work runs as is on this page.
- * Each playbook sets it on its own Access section. Nothing is shown while none does, or while
+ * Each playbook sets it under Who can run it, on its page. Nothing is shown while none does, or while
  * the playbooks cannot be read: the settings stand on their own.
  */
 function PersonalPlaybooks() {
@@ -299,7 +328,7 @@ function PersonalPlaybooks() {
   return (
     <p data-testid="identity-personal-playbooks" className="max-w-2xl text-xs text-muted">
       {names.length === 1 ? "One playbook uses" : `${names.length} playbooks use`} only the person&apos;s own Linear
-      and GitHub, whatever these allow:{" "}
+      and GitHub, whatever you pick above:{" "}
       {names.map((n, i) => (
         <span key={n}>
           {i > 0 ? ", " : null}
@@ -313,5 +342,66 @@ function PersonalPlaybooks() {
       ))}
       .
     </p>
+  );
+}
+
+const OUTSIDER_RULES: Record<string, string> = {
+  refuse: "never runs for them",
+  podium: "runs for them as the organization, even while restricted",
+};
+
+/**
+ * OutsiderPlaybooks names the playbooks with their own rule for people without an account: the
+ * exceptions to the settings above, so the whole of what outsiders get is on this page. Nothing
+ * is shown while none has one, or while the rules cannot be read.
+ */
+function OutsiderPlaybooks({ brand, refused }: { brand: string; refused: boolean }) {
+  const viewer = useViewer();
+  const readable = can(viewer, "members", "view");
+  const access = useQuery({ queryKey: playbookAccessKey, queryFn: () => users.listPlaybookAccess({}), enabled: readable });
+  const accounts = useQuery({ queryKey: serviceAccountsKey, queryFn: () => users.listServiceAccounts({}), enabled: readable });
+  const rules = (access.data?.access ?? []).filter((a) => a.outsiders !== "").sort((a, b) => a.playbook.localeCompare(b.playbook));
+  if (rules.length === 0) return null;
+  const nameOf = (login: string) =>
+    accounts.data?.accounts.find((a) => a.login === login)?.name ?? login.replace(/^service:/, "");
+  return (
+    <div data-testid="identity-outsider-playbooks" className="grid max-w-2xl gap-1.5 text-xs text-muted">
+      <p>
+        {rules.length === 1 ? "One playbook has its own rule" : `${rules.length} playbooks have their own rule`},
+        whatever you pick above:
+      </p>
+      <ul className="m-0 grid list-none gap-1 p-0">
+        {rules.map((a) => (
+          <li key={a.playbook}>
+            <Link
+              to={`/agent/playbooks/${encodeURIComponent(a.playbook)}`}
+              className="font-mono text-fg underline underline-offset-2 hover:text-accent"
+            >
+              {a.playbook}
+            </Link>{" "}
+            {a.outsiders === "service" ? (
+              a.runAs ? (
+                <>
+                  runs for them as{" "}
+                  <Link to={serviceAccountPath(nameOf(a.runAs))} className="text-fg underline underline-offset-2">
+                    {nameOf(a.runAs)}
+                  </Link>
+                  , even while restricted
+                </>
+              ) : (
+                <span className="text-warn">refuses them: the service account it ran as was deleted</span>
+              )
+            ) : (
+              (OUTSIDER_RULES[a.outsiders] ?? a.outsiders).replace("the organization", brand)
+            )}
+          </li>
+        ))}
+      </ul>
+      {refused ? (
+        <p className="text-warn">
+          Both Slack and Linear are set to refuse, so these rules don&apos;t apply until one of them answers.
+        </p>
+      ) : null}
+    </div>
   );
 }

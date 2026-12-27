@@ -86,11 +86,27 @@ func TestARestrictedPlaybookTurnIsRefusedWhereItWasAsked(t *testing.T) {
 	assert.Empty(t, src.reacted())
 
 	assert.False(t, c.mayRunPlaybook(ctx, src, sessionPrompt("bob@acme.com", "u-2"), "ops"))
-	assert.Equal(t, []Reaction{ReactionRefused}, src.reacted())
+	assert.Equal(t, []Reaction{ReactionDeclined}, src.reacted(),
+		"declined, not refused: a known person isn't told to sign in")
 
 	outsider := sessionPrompt("", "u-9")
 	assert.True(t, c.mayRunPlaybook(ctx, src, outsider, "general"), "somebody outside Podium still gets the open ones")
 	assert.False(t, c.mayRunPlaybook(ctx, src, outsider, "ops"))
+}
+
+func TestARefusalSaysWhatTheAskerCanDo(t *testing.T) {
+	assert.Equal(t, "You don't have access to the `ops` playbook. Ask an admin to add you to a role that includes it.",
+		playbookRefusal("ops", false, "Fernhill AI", nil))
+
+	// No account yet: most often a colleague who hasn't signed in, not a stranger.
+	noAccount := playbookRefusal("ops", true, "Fernhill AI", nil)
+	assert.Equal(t, "The `ops` playbook only runs for people who use Fernhill AI. "+
+		"Sign in to Fernhill AI and ask me again, or ask a teammate to run it for you.", noAccount)
+	assert.NotContains(t, noAccount, "role", "with no account they hold no roles and can't be given one")
+	assert.NotContains(t, noAccount, "outside", "they belong to the organization; they just haven't signed in")
+
+	assert.Equal(t, "I couldn't check your access to `ops` just now, so I didn't run it. Try again in a minute.",
+		playbookRefusal("ops", true, "Fernhill AI", errors.New("connection refused")))
 }
 
 func TestTheScopeIsRememberedBrieflyAndStandsInWhenTheServerDoesNotAnswer(t *testing.T) {

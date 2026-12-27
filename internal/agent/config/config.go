@@ -535,6 +535,18 @@ func (c Config) WebURL() string {
 	return c.Server
 }
 
+// PublicWebURL is the web UI's address as somebody elsewhere reaches it: WebURL without its
+// last resort, the API base URL, which on a dev install is an address only this machine can
+// open. Empty when none is configured, and nothing should be linked then.
+func (c Config) PublicWebURL() string {
+	for _, u := range []string{c.UIURL, c.PublicURL, c.ServerPublicURL} {
+		if u = strings.TrimSpace(u); u != "" {
+			return u
+		}
+	}
+	return ""
+}
+
 // MemoryEnabled reports whether shared memory is configured. Memory is optional: an
 // install with no Hindsight runs every turn without one, and says so in the UI.
 func (c Config) MemoryEnabled() bool {

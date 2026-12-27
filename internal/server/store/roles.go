@@ -32,8 +32,11 @@ type Role struct {
 	// MemberCount is how many people hold the role. ListRoles fills it for custom roles; the
 	// built-in counts come from users.roles, which the API counts.
 	MemberCount int
-	UpdatedBy   string
-	UpdatedAt   time.Time
+	// ServiceAccountCount is how many service accounts hold the role. Only a custom role can
+	// be held by one.
+	ServiceAccountCount int
+	UpdatedBy           string
+	UpdatedAt           time.Time
 }
 
 // Access is what one login may do: their built-in role and the permissions all their roles
@@ -89,6 +92,7 @@ func (s *Store) ListCustomRoles(ctx context.Context) ([]Role, error) {
 		}
 		r := roleFromRow(row.ID, row.Name, row.Description, row.Permissions, row.UpdatedBy, row.UpdatedAt)
 		r.MemberCount = int(row.MemberCount)
+		r.ServiceAccountCount = int(row.ServiceAccountCount)
 		out = append(out, r)
 	}
 	return out, nil

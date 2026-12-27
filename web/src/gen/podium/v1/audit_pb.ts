@@ -4,13 +4,133 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file podium/v1/audit.proto.
  */
 export const file_podium_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChVwb2RpdW0vdjEvYXVkaXQucHJvdG8SCXBvZGl1bS52MSJaChJSZWNvcmRBdWRpdFJlcXVlc3QSDQoFYWN0b3IYASABKAkSDgoGYWN0aW9uGAIgASgJEg8KB3N1YmplY3QYAyABKAkSFAoMZGV0YWlsc19qc29uGAQgASgJIhUKE1JlY29yZEF1ZGl0UmVzcG9uc2UyXAoMQXVkaXRTZXJ2aWNlEkwKC1JlY29yZEF1ZGl0Eh0ucG9kaXVtLnYxLlJlY29yZEF1ZGl0UmVxdWVzdBoeLnBvZGl1bS52MS5SZWNvcmRBdWRpdFJlc3BvbnNlQqABCg1jb20ucG9kaXVtLnYxQgpBdWRpdFByb3RvUAFaPmdpdGh1Yi5jb20vcG9kaXVtLWFkZS9wb2RpdW0vaW50ZXJuYWwvcHJvdG8vcG9kaXVtL3YxO3BvZGl1bXYxogIDUFhYqgIJUG9kaXVtLlYxygIJUG9kaXVtXFYx4gIVUG9kaXVtXFYxXEdQQk1ldGFkYXRh6gIKUG9kaXVtOjpWMWIGcHJvdG8z");
+  fileDesc("ChVwb2RpdW0vdjEvYXVkaXQucHJvdG8SCXBvZGl1bS52MSJwChNMaXN0QXVkaXRMb2dSZXF1ZXN0EhcKD2FjdGlvbl9wcmVmaXhlcxgBIAMoCRINCgVhY3RvchgCIAEoCRIPCgdzdWJqZWN0GAMgASgJEhEKCWJlZm9yZV9pZBgEIAEoAxINCgVsaW1pdBgFIAEoBSKGAQoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoAxImCgJhdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFYWN0b3IYAyABKAkSDgoGYWN0aW9uGAQgASgJEg8KB3N1YmplY3QYBSABKAkSFAoMZGV0YWlsc19qc29uGAYgASgJIkwKFExpc3RBdWRpdExvZ1Jlc3BvbnNlEiYKB2VudHJpZXMYASADKAsyFS5wb2RpdW0udjEuQXVkaXRFbnRyeRIMCgRtb3JlGAIgASgIIloKElJlY29yZEF1ZGl0UmVxdWVzdBINCgVhY3RvchgBIAEoCRIOCgZhY3Rpb24YAiABKAkSDwoHc3ViamVjdBgDIAEoCRIUCgxkZXRhaWxzX2pzb24YBCABKAkiFQoTUmVjb3JkQXVkaXRSZXNwb25zZTKtAQoMQXVkaXRTZXJ2aWNlEkwKC1JlY29yZEF1ZGl0Eh0ucG9kaXVtLnYxLlJlY29yZEF1ZGl0UmVxdWVzdBoeLnBvZGl1bS52MS5SZWNvcmRBdWRpdFJlc3BvbnNlEk8KDExpc3RBdWRpdExvZxIeLnBvZGl1bS52MS5MaXN0QXVkaXRMb2dSZXF1ZXN0Gh8ucG9kaXVtLnYxLkxpc3RBdWRpdExvZ1Jlc3BvbnNlQqABCg1jb20ucG9kaXVtLnYxQgpBdWRpdFByb3RvUAFaPmdpdGh1Yi5jb20vcG9kaXVtLWFkZS9wb2RpdW0vaW50ZXJuYWwvcHJvdG8vcG9kaXVtL3YxO3BvZGl1bXYxogIDUFhYqgIJUG9kaXVtLlYxygIJUG9kaXVtXFYx4gIVUG9kaXVtXFYxXEdQQk1ldGFkYXRh6gIKUG9kaXVtOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message podium.v1.ListAuditLogRequest
+ */
+export type ListAuditLogRequest = Message<"podium.v1.ListAuditLogRequest"> & {
+  /**
+   * action_prefixes keeps entries whose action starts with any of them ("role.",
+   * "service_account.", "secret.set"). Empty keeps every action.
+   *
+   * @generated from field: repeated string action_prefixes = 1;
+   */
+  actionPrefixes: string[];
+
+  /**
+   * actor keeps one login's entries. Empty keeps everybody's.
+   *
+   * @generated from field: string actor = 2;
+   */
+  actor: string;
+
+  /**
+   * subject keeps entries about one thing: a role id, a login, a playbook. Empty keeps all.
+   *
+   * @generated from field: string subject = 3;
+   */
+  subject: string;
+
+  /**
+   * before_id pages back: only entries older than this id. Zero starts at the newest.
+   *
+   * @generated from field: int64 before_id = 4;
+   */
+  beforeId: bigint;
+
+  /**
+   * limit is how many to return: 50 when zero, at most 200.
+   *
+   * @generated from field: int32 limit = 5;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message podium.v1.ListAuditLogRequest.
+ * Use `create(ListAuditLogRequestSchema)` to create a new message.
+ */
+export const ListAuditLogRequestSchema: GenMessage<ListAuditLogRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_audit, 0);
+
+/**
+ * AuditEntry is one row of audit_log.
+ *
+ * @generated from message podium.v1.AuditEntry
+ */
+export type AuditEntry = Message<"podium.v1.AuditEntry"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp at = 2;
+   */
+  at?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string actor = 3;
+   */
+  actor: string;
+
+  /**
+   * @generated from field: string action = 4;
+   */
+  action: string;
+
+  /**
+   * @generated from field: string subject = 5;
+   */
+  subject: string;
+
+  /**
+   * details_json is the entry's details, a JSON object. It never holds a secret's value.
+   *
+   * @generated from field: string details_json = 6;
+   */
+  detailsJson: string;
+};
+
+/**
+ * Describes the message podium.v1.AuditEntry.
+ * Use `create(AuditEntrySchema)` to create a new message.
+ */
+export const AuditEntrySchema: GenMessage<AuditEntry> = /*@__PURE__*/
+  messageDesc(file_podium_v1_audit, 1);
+
+/**
+ * @generated from message podium.v1.ListAuditLogResponse
+ */
+export type ListAuditLogResponse = Message<"podium.v1.ListAuditLogResponse"> & {
+  /**
+   * @generated from field: repeated podium.v1.AuditEntry entries = 1;
+   */
+  entries: AuditEntry[];
+
+  /**
+   * more is true when older entries match too: ask again with before_id set to the last id.
+   *
+   * @generated from field: bool more = 2;
+   */
+  more: boolean;
+};
+
+/**
+ * Describes the message podium.v1.ListAuditLogResponse.
+ * Use `create(ListAuditLogResponseSchema)` to create a new message.
+ */
+export const ListAuditLogResponseSchema: GenMessage<ListAuditLogResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_audit, 2);
 
 /**
  * @generated from message podium.v1.RecordAuditRequest
@@ -52,7 +172,7 @@ export type RecordAuditRequest = Message<"podium.v1.RecordAuditRequest"> & {
  * Use `create(RecordAuditRequestSchema)` to create a new message.
  */
 export const RecordAuditRequestSchema: GenMessage<RecordAuditRequest> = /*@__PURE__*/
-  messageDesc(file_podium_v1_audit, 0);
+  messageDesc(file_podium_v1_audit, 3);
 
 /**
  * @generated from message podium.v1.RecordAuditResponse
@@ -65,7 +185,7 @@ export type RecordAuditResponse = Message<"podium.v1.RecordAuditResponse"> & {
  * Use `create(RecordAuditResponseSchema)` to create a new message.
  */
 export const RecordAuditResponseSchema: GenMessage<RecordAuditResponse> = /*@__PURE__*/
-  messageDesc(file_podium_v1_audit, 1);
+  messageDesc(file_podium_v1_audit, 4);
 
 /**
  * AuditService lets the conductor write to the control plane's audit_log, which is where
@@ -85,6 +205,17 @@ export const AuditService: GenService<{
     methodKind: "unary";
     input: typeof RecordAuditRequestSchema;
     output: typeof RecordAuditResponseSchema;
+  },
+  /**
+   * ListAuditLog reads audit_log, newest first, for built-in admins and owners: who changed
+   * roles, playbook access, service accounts and secrets, and who a turn ran as.
+   *
+   * @generated from rpc podium.v1.AuditService.ListAuditLog
+   */
+  listAuditLog: {
+    methodKind: "unary";
+    input: typeof ListAuditLogRequestSchema;
+    output: typeof ListAuditLogResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_podium_v1_audit, 0);

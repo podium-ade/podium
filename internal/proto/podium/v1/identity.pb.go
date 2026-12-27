@@ -139,7 +139,7 @@ type WhoAmIResponse struct {
 	// unclaimed instance. After a claim the owner has "owner", later Workspace sign-ins
 	// have "member", and an owner may promote someone to "admin".
 	Roles []string `protobuf:"bytes,8,rep,name=roles,proto3" json:"roles,omitempty"`
-	// claimed is true when a Google Workspace domain owns this instance.
+	// claimed is true when somebody owns this instance; roles apply to people from then on.
 	Claimed bool `protobuf:"varint,9,opt,name=claimed,proto3" json:"claimed,omitempty"`
 	// hosted_domain is the Workspace the instance is bound to, empty when unclaimed.
 	HostedDomain string `protobuf:"bytes,10,opt,name=hosted_domain,json=hostedDomain,proto3" json:"hosted_domain,omitempty"`
@@ -160,8 +160,9 @@ type WhoAmIResponse struct {
 	OrganizationName string `protobuf:"bytes,15,opt,name=organization_name,json=organizationName,proto3" json:"organization_name,omitempty"`
 	DeploymentName   string `protobuf:"bytes,16,opt,name=deployment_name,json=deploymentName,proto3" json:"deployment_name,omitempty"`
 	// permissions is what this caller may do, area to "none", "view" or "edit" (see
-	// UserService.ListRoles), when roles are enforced on them: a person on a claimed instance
-	// with Google sign-in. Empty otherwise, and the UI then gates nothing, as the server does.
+	// UserService.ListRoles), when roles are enforced on them: a person (a Tailscale login or a
+	// Google session) on a claimed instance. Empty otherwise, and the UI then gates nothing, as
+	// the server does.
 	Permissions   map[string]string `protobuf:"bytes,17,rep,name=permissions,proto3" json:"permissions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

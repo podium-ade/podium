@@ -22,6 +22,11 @@ const (
 	// Podium asked for something. Slack tells them privately (🚫 when it cannot), GitHub
 	// shows a confused reaction. Nothing runs, so no other reaction follows it.
 	ReactionRefused Reaction = "refused"
+	// ReactionDeclined is "you are who you say, but this won't run for you": a playbook kept
+	// from the asker. The reason is already posted where they asked, so a source only marks
+	// the message (🚫 in Slack, confused on GitHub) and never adds "sign in" to it, which is
+	// what Refused tells a stranger. Nothing runs, so no other reaction follows it.
+	ReactionDeclined Reaction = "declined"
 )
 
 // The changes an InboundEvent can carry instead of a new message.

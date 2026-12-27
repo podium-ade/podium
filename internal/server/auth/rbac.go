@@ -47,7 +47,9 @@ var catalog = map[string]rule{
 	// conductor's alone (the handler refuses everyone else, who skips this table).
 	podiumv1connect.UserServiceListPlaybookAccessProcedure: signedIn(),
 	podiumv1connect.UserServiceSetPlaybookAccessProcedure:  adminOnly(),
-	podiumv1connect.UserServiceGetPlaybookScopeProcedure:   ownerOnly(),
+	// Who outside Podium may run a playbook, and as which service account, is the same call.
+	podiumv1connect.UserServiceSetPlaybookOutsidersProcedure: adminOnly(),
+	podiumv1connect.UserServiceGetPlaybookScopeProcedure:     ownerOnly(),
 	// Service accounts are read with Members. Admins and owners make, change and delete them;
 	// the roles one holds are SetUserCustomRoles', an owner's. The conductor alone looks one
 	// up by login (the handler refuses everyone else).
@@ -100,6 +102,8 @@ var catalog = map[string]rule{
 	// everyone but the conductor, which skips this table; the owner role only keeps a person
 	// from even reaching it.
 	podiumv1connect.AuditServiceRecordAuditProcedure: ownerOnly(),
+	// Reading audit_log: who changed roles, access, service accounts and secrets.
+	podiumv1connect.AuditServiceListAuditLogProcedure: adminOnly(),
 
 	podiumv1connect.RegistryServiceListRegistriesProcedure: view(access.Compute),
 	podiumv1connect.RegistryServiceSetRegistryProcedure:    edit(access.Compute),
@@ -316,12 +320,11 @@ type accessView interface {
 	UserAccess(context.Context, string) (store.Access, error)
 }
 
-// RestrictRBAC forbids a KindUser from procedures their roles do not allow, once the
-// instance is claimed and Google sign-in is on. Nodes, the local token, and the conductor
-// are not humans and are not gated. A no-op when googleEnabled is false, so existing
-// tailnet-only deployments do not change.
-func RestrictRBAC(st accessView, googleEnabled bool, next http.Handler) http.Handler {
-	if st == nil || !googleEnabled {
+// RestrictRBAC forbids a person (KindUser: a Tailscale login or a Google session) from
+// procedures their roles do not allow, once the instance is claimed, whichever way they signed
+// in. Nodes, the local token, and the conductor are not people and are not gated.
+func RestrictRBAC(st accessView, next http.Handler) http.Handler {
+	if st == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

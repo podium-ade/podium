@@ -52,6 +52,7 @@ func TestTheLinearNoteNamesTheDeploymentAndTheSurface(t *testing.T) {
 
 // recordedAudit is the control plane's audit log, for a conductor under unit test.
 type recordedAudit struct {
+	podiumv1connect.UnimplementedAuditServiceHandler
 	mu      sync.Mutex
 	entries []*podiumv1.RecordAuditRequest
 }

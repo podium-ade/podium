@@ -1023,6 +1023,7 @@ func (c *Conductor) runDirect(ctx context.Context, src Source, sess store.Sessio
 		src:       src,
 		playbooks: []string{name},
 		login:     c.turnLogin(ctx, src, sess, ev),
+		requester: c.directRequester(ctx, src, ev),
 	}, name, ev.Text, DelegateOptions{})
 	if err != nil {
 		status = store.TurnFailed
@@ -1246,6 +1247,9 @@ func (c *Conductor) runTurn(ctx context.Context, src Source, sess store.Session,
 	// A playbook somebody's roles do not include does not run for them, however it was
 	// chosen: a Slack channel's, a Linear claim's, a routine's, a chat started on it.
 	if name := j.playbook.Name; name != "" && !c.mayRunPlaybook(ctx, src, ev, name) {
+		return
+	}
+	if name := j.playbook.Name; name != "" && !c.runAsServiceAccount(ctx, src, sess, &ev, name) {
 		return
 	}
 	if j.direct {
@@ -2978,4 +2982,14 @@ func (c *Conductor) SetGitHub(gh *github.Client) error {
 	c.github = gh
 	c.mu.Unlock()
 	return nil
+}
+
+// directRequester is who a playbook run directly is for, when that is not its login: somebody
+// outside Podium it runs as a service account for. Zero otherwise, which the delegated task
+// works out from its login as it always has.
+func (c *Conductor) directRequester(ctx context.Context, src Source, ev InboundEvent) requester {
+	if !isServiceAccount(ev.Login) {
+		return requester{}
+	}
+	return c.requesterOf(ctx, ev.Login, src, ev)
 }

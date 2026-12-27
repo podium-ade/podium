@@ -11,10 +11,14 @@ import { IdentityKind, WhoAmIResponseSchema } from "../gen/podium/v1/identity_pb
 import { clearToken, type AuthStatus } from "../lib/auth";
 
 const whoAmI = vi.fn();
+const claim = vi.fn();
 
 vi.mock("../lib/client", async () => {
   const actual = await vi.importActual<typeof import("../lib/client")>("../lib/client");
-  return { ...actual, identity: { whoAmI: (...a: unknown[]) => whoAmI(...a) } };
+  return {
+    ...actual,
+    identity: { whoAmI: (...a: unknown[]) => whoAmI(...a), claim: (...a: unknown[]) => claim(...a) },
+  };
 });
 
 function mount() {
@@ -204,5 +208,24 @@ describe("TokenGate", () => {
     await waitFor(() => expect(screen.getByText("Claim this instance")).toBeTruthy());
     expect(screen.queryByText("the app")).toBeNull();
     expect(screen.getByRole("button", { name: "Claim for acme.com" })).toBeDisabled();
+  });
+
+  it("lets the first Tailscale login claim it outright, with no Workspace to type", async () => {
+    whoAmI.mockResolvedValue(
+      create(WhoAmIResponseSchema, {
+        login: "alice@github",
+        displayName: "Alice",
+        kind: IdentityKind.USER,
+        canClaim: true,
+        claimDomain: "github",
+        googleAuthEnabled: false,
+      }),
+    );
+    claim.mockResolvedValue({ hostedDomain: "github", claimedBy: "alice@github" });
+    mount();
+    expect(await screen.findByText(/Signed in through Tailscale as/)).toBeTruthy();
+    expect(screen.queryByLabelText("Workspace domain")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Claim and become owner" }));
+    await waitFor(() => expect(claim).toHaveBeenCalledWith({ hostedDomain: "github" }));
   });
 });

@@ -149,6 +149,23 @@ func TestAnAccountIsAskedAboutOnceWithinItsTTL(t *testing.T) {
 // a refusal
 // ---------------------------------------------------------------------------
 
+// A playbook kept from a known person adds nothing to the session: the conductor has already
+// said why, and they are not told to sign in. The turn ends, and nothing is kept alive.
+func TestADeclinedPlaybookSaysNothingMoreAndEndsTheTurn(t *testing.T) {
+	h := newAppHarness(t)
+	h.issueIn(StateTypeBacklog)
+	ctx := context.Background()
+	h.deliver(h.fixture(t, "session_created_delegation"), "delivery-1")
+	ev := h.event(t)
+
+	require.NoError(t, h.src.React(ctx, ev.Ref, conductor.ReactionDeclined))
+	for _, a := range h.activities() {
+		body, _ := a["content"].(map[string]any)["body"].(string)
+		assert.NotContains(t, body, "Sign in", "a known person is never told to sign in")
+	}
+	assert.Zero(t, h.clock.pending(), "nothing is kept alive")
+}
+
 // Somebody who is not in Podium is told so in the session, in words, with an error that ends
 // it. Nothing ran, so the delegated issue does not move and nothing is kept alive.
 func TestARefusedDelegationIsToldInTheSessionAndMovesNothing(t *testing.T) {
@@ -161,10 +178,9 @@ func TestARefusedDelegationIsToldInTheSessionAndMovesNothing(t *testing.T) {
 	require.NoError(t, h.src.React(ctx, ev.Ref, conductor.ReactionRefused))
 	acts := h.activities()
 	require.Len(t, acts, 2, "the acknowledgement, then the refusal")
-	assert.Equal(t, map[string]any{"type": "error", "body": refusedText("Podium")}, acts[1]["content"])
+	assert.Equal(t, map[string]any{"type": "error", "body": refusedText("Podium", "")}, acts[1]["content"])
 	assert.NotEqual(t, true, acts[1]["ephemeral"], "a refusal stays")
-	assert.Contains(t, refusedText("Podium"), "signed in to Podium")
-	assert.Contains(t, refusedText("Podium"), "same email")
+	assert.Contains(t, refusedText("Podium", ""), "Sign in to Podium")
 
 	assert.Empty(t, h.stub.callsOf("PodiumIssueState"), "the issue is not even looked at")
 	assert.Empty(t, h.stub.callsOf("PodiumMoveIssue"))
@@ -184,7 +200,7 @@ func TestARefusalDuringSomebodyElsesTurnDoesNotEndIt(t *testing.T) {
 	require.NoError(t, h.src.React(ctx, sessionRef(), conductor.ReactionRefused))
 	acts := h.activities()
 	require.Len(t, acts, 2)
-	assert.Equal(t, map[string]any{"type": "thought", "body": refusedText("Podium")}, acts[1]["content"])
+	assert.Equal(t, map[string]any{"type": "thought", "body": refusedText("Podium", "")}, acts[1]["content"])
 	assert.NotEqual(t, true, acts[1]["ephemeral"])
 
 	h.clock.advance(ActivityThrottle)
@@ -216,7 +232,7 @@ func TestARefusalAfterTheLastTurnAnsweredEndsTheSession(t *testing.T) {
 	_, err := h.src.Post(ctx, sessionRef(), conductor.Outbound{Type: conductor.OutFinal, Text: "Done."})
 	require.NoError(t, err)
 	require.NoError(t, h.src.React(ctx, sessionRef(), conductor.ReactionRefused))
-	assert.Equal(t, map[string]any{"type": "error", "body": refusedText("Podium")}, h.activities()[2]["content"])
+	assert.Equal(t, map[string]any{"type": "error", "body": refusedText("Podium", "")}, h.activities()[2]["content"])
 }
 
 // A session somebody stopped still hears the refusal of a later prompt: it is the source's own
@@ -230,7 +246,7 @@ func TestARefusalAfterAStopIsStillSaid(t *testing.T) {
 	require.NoError(t, h.src.React(context.Background(), sessionRef(), conductor.ReactionRefused))
 	acts := h.activities()
 	require.Len(t, acts, 3)
-	assert.Equal(t, refusedText("Podium"), acts[2]["content"].(map[string]any)["body"])
+	assert.Equal(t, refusedText("Podium", ""), acts[2]["content"].(map[string]any)["body"])
 }
 
 // ---------------------------------------------------------------------------

@@ -54,6 +54,9 @@ const (
 	// UserServiceSetPlaybookAccessProcedure is the fully-qualified name of the UserService's
 	// SetPlaybookAccess RPC.
 	UserServiceSetPlaybookAccessProcedure = "/podium.v1.UserService/SetPlaybookAccess"
+	// UserServiceSetPlaybookOutsidersProcedure is the fully-qualified name of the UserService's
+	// SetPlaybookOutsiders RPC.
+	UserServiceSetPlaybookOutsidersProcedure = "/podium.v1.UserService/SetPlaybookOutsiders"
 	// UserServiceGetPlaybookScopeProcedure is the fully-qualified name of the UserService's
 	// GetPlaybookScope RPC.
 	UserServiceGetPlaybookScopeProcedure = "/podium.v1.UserService/GetPlaybookScope"
@@ -98,6 +101,9 @@ type UserServiceClient interface {
 	// SetPlaybookAccess replaces one playbook's rule. Admins and owners only: who may run
 	// what is theirs to decide, and they run every playbook themselves.
 	SetPlaybookAccess(context.Context, *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error)
+	// SetPlaybookOutsiders sets what one playbook does for somebody outside Podium, and the
+	// service account it runs as for them. Admins and owners only.
+	SetPlaybookOutsiders(context.Context, *connect.Request[v1.SetPlaybookOutsidersRequest]) (*connect.Response[v1.SetPlaybookOutsidersResponse], error)
 	// GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
 	// decides what a turn may run on every surface, Slack and Linear included.
 	GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error)
@@ -178,6 +184,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("SetPlaybookAccess")),
 			connect.WithClientOptions(opts...),
 		),
+		setPlaybookOutsiders: connect.NewClient[v1.SetPlaybookOutsidersRequest, v1.SetPlaybookOutsidersResponse](
+			httpClient,
+			baseURL+UserServiceSetPlaybookOutsidersProcedure,
+			connect.WithSchema(userServiceMethods.ByName("SetPlaybookOutsiders")),
+			connect.WithClientOptions(opts...),
+		),
 		getPlaybookScope: connect.NewClient[v1.GetPlaybookScopeRequest, v1.GetPlaybookScopeResponse](
 			httpClient,
 			baseURL+UserServiceGetPlaybookScopeProcedure,
@@ -228,6 +240,7 @@ type userServiceClient struct {
 	setUserCustomRoles   *connect.Client[v1.SetUserCustomRolesRequest, v1.SetUserCustomRolesResponse]
 	listPlaybookAccess   *connect.Client[v1.ListPlaybookAccessRequest, v1.ListPlaybookAccessResponse]
 	setPlaybookAccess    *connect.Client[v1.SetPlaybookAccessRequest, v1.SetPlaybookAccessResponse]
+	setPlaybookOutsiders *connect.Client[v1.SetPlaybookOutsidersRequest, v1.SetPlaybookOutsidersResponse]
 	getPlaybookScope     *connect.Client[v1.GetPlaybookScopeRequest, v1.GetPlaybookScopeResponse]
 	listServiceAccounts  *connect.Client[v1.ListServiceAccountsRequest, v1.ListServiceAccountsResponse]
 	createServiceAccount *connect.Client[v1.CreateServiceAccountRequest, v1.CreateServiceAccountResponse]
@@ -279,6 +292,11 @@ func (c *userServiceClient) ListPlaybookAccess(ctx context.Context, req *connect
 // SetPlaybookAccess calls podium.v1.UserService.SetPlaybookAccess.
 func (c *userServiceClient) SetPlaybookAccess(ctx context.Context, req *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error) {
 	return c.setPlaybookAccess.CallUnary(ctx, req)
+}
+
+// SetPlaybookOutsiders calls podium.v1.UserService.SetPlaybookOutsiders.
+func (c *userServiceClient) SetPlaybookOutsiders(ctx context.Context, req *connect.Request[v1.SetPlaybookOutsidersRequest]) (*connect.Response[v1.SetPlaybookOutsidersResponse], error) {
+	return c.setPlaybookOutsiders.CallUnary(ctx, req)
 }
 
 // GetPlaybookScope calls podium.v1.UserService.GetPlaybookScope.
@@ -335,6 +353,9 @@ type UserServiceHandler interface {
 	// SetPlaybookAccess replaces one playbook's rule. Admins and owners only: who may run
 	// what is theirs to decide, and they run every playbook themselves.
 	SetPlaybookAccess(context.Context, *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error)
+	// SetPlaybookOutsiders sets what one playbook does for somebody outside Podium, and the
+	// service account it runs as for them. Admins and owners only.
+	SetPlaybookOutsiders(context.Context, *connect.Request[v1.SetPlaybookOutsidersRequest]) (*connect.Response[v1.SetPlaybookOutsidersResponse], error)
 	// GetPlaybookScope is which playbooks one login may run. Only the conductor may ask: it
 	// decides what a turn may run on every surface, Slack and Linear included.
 	GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error)
@@ -411,6 +432,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("SetPlaybookAccess")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceSetPlaybookOutsidersHandler := connect.NewUnaryHandler(
+		UserServiceSetPlaybookOutsidersProcedure,
+		svc.SetPlaybookOutsiders,
+		connect.WithSchema(userServiceMethods.ByName("SetPlaybookOutsiders")),
+		connect.WithHandlerOptions(opts...),
+	)
 	userServiceGetPlaybookScopeHandler := connect.NewUnaryHandler(
 		UserServiceGetPlaybookScopeProcedure,
 		svc.GetPlaybookScope,
@@ -467,6 +494,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceListPlaybookAccessHandler.ServeHTTP(w, r)
 		case UserServiceSetPlaybookAccessProcedure:
 			userServiceSetPlaybookAccessHandler.ServeHTTP(w, r)
+		case UserServiceSetPlaybookOutsidersProcedure:
+			userServiceSetPlaybookOutsidersHandler.ServeHTTP(w, r)
 		case UserServiceGetPlaybookScopeProcedure:
 			userServiceGetPlaybookScopeHandler.ServeHTTP(w, r)
 		case UserServiceListServiceAccountsProcedure:
@@ -522,6 +551,10 @@ func (UnimplementedUserServiceHandler) ListPlaybookAccess(context.Context, *conn
 
 func (UnimplementedUserServiceHandler) SetPlaybookAccess(context.Context, *connect.Request[v1.SetPlaybookAccessRequest]) (*connect.Response[v1.SetPlaybookAccessResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.SetPlaybookAccess is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) SetPlaybookOutsiders(context.Context, *connect.Request[v1.SetPlaybookOutsidersRequest]) (*connect.Response[v1.SetPlaybookOutsidersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.SetPlaybookOutsiders is not implemented"))
 }
 
 func (UnimplementedUserServiceHandler) GetPlaybookScope(context.Context, *connect.Request[v1.GetPlaybookScopeRequest]) (*connect.Response[v1.GetPlaybookScopeResponse], error) {

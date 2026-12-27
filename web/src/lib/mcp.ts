@@ -252,3 +252,48 @@ export function takePending(): PendingMcpOAuth | undefined {
     return undefined;
   }
 }
+
+/**
+ * McpScope is whose registry a write goes to: the person's own, the organization's, or a
+ * service account's own. The conductor takes it as for_bot or for_login.
+ */
+export type McpScope =
+  | { kind: "personal" }
+  | { kind: "global" }
+  | { kind: "service"; login: string; name: string };
+
+/** SERVICE_PREFIX is how a service account's login starts (service:<name>). */
+const SERVICE_PREFIX = "service:";
+
+/** scopeTarget is the request fields that address scope. for_login is left out unless it names someone. */
+export function scopeTarget(scope: McpScope): { forBot: boolean; forLogin?: string } {
+  return scope.kind === "service" ? { forBot: false, forLogin: scope.login } : { forBot: scope.kind === "global" };
+}
+
+/** serverScope is the registry a listed server is in, read from its owner. */
+export function serverScope(server: { owner?: string }): McpScope {
+  const owner = server.owner ?? "";
+  if (owner === "") return { kind: "global" };
+  if (owner.startsWith(SERVICE_PREFIX)) {
+    return { kind: "service", login: owner, name: owner.slice(SERVICE_PREFIX.length) };
+  }
+  return { kind: "personal" };
+}
+
+/** serverTarget is the request fields that address a listed server's own registry. */
+export function serverTarget(server: { owner?: string }) {
+  return scopeTarget(serverScope(server));
+}
+
+/** serviceAccountPath is a service account's page in organization settings, on one of its tabs. */
+export function serviceAccountPath(name: string, tab?: string) {
+  return `/org/settings/service-accounts/${encodeURIComponent(name)}${tab ? `/${tab}` : ""}`;
+}
+
+/** McpReturn is where a sign-in's callback sends the browser back to, and what that place is called. */
+export type McpReturn = { path: string; label: string };
+
+/** scopeOwnerLabel names a scope's owner in a sentence: "your account", "the workspace", "ops-bot". */
+export function scopeOwnerLabel(scope: McpScope): string {
+  return scope.kind === "service" ? scope.name : scope.kind === "global" ? "the workspace" : "your account";
+}

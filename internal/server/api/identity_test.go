@@ -82,16 +82,19 @@ func TestWhoAmIWithoutTheMiddlewareIsUnauthenticated(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 }
 
-func TestClaimRequiresGoogle(t *testing.T) {
+// A Tailscale login claims an instance as a Google session does: no Google sign-in needed.
+// Without a store the claim gets as far as the store, which is past every precondition.
+func TestClaimDoesNotRequireGoogle(t *testing.T) {
 	t.Parallel()
 	ctx := transport.NewContext(t.Context(), transport.Identity{
 		Kind:  transport.KindUser,
-		Login: "alice@acme.com",
+		Login: "alice@github",
 	})
 	_, err := NewIdentityService(nil, false, false).Claim(ctx, connect.NewRequest(&podiumv1.ClaimRequest{
-		HostedDomain: "acme.com",
+		HostedDomain: "github",
 	}))
-	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
+	require.ErrorContains(t, err, "store is not configured")
 }
 
 func TestClaimRejectsLocalToken(t *testing.T) {

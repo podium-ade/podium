@@ -30,7 +30,7 @@ The comment is a GitHub alert with a title, then the pull request:
 > [!NOTE]
 > **Review in progress**
 >
-> Podium is reading this pull request. The review will be posted below.
+> <deployment> is reading this pull request. The review will be posted below.
 
 ### <title>
 
@@ -40,6 +40,10 @@ The comment is a GitHub alert with a title, then the pull request:
 |---:|---:|---:|---:|
 | <changedFiles> | +<additions> | −<deletions> | <commits> |
 ```
+
+`<deployment>` is what this deployment is called: the name your instructions give it, else
+Podium. It is the only name the comment uses, so a deployment called AI Buddy reads "AI Buddy is
+reading this pull request".
 
 Write it to a file and post it, or edit yours when `$STATUS` is set:
 

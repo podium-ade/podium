@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { MemoryRouter } from "react-router";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PlaybookDefinitionSchema } from "../../gen/podium/agent/v1/agent_pb";
 import { catalogue } from "../../test/agents";
@@ -173,7 +173,7 @@ describe("PlaybookEditor", () => {
     await userEvent.type(screen.getByLabelText("Image"), "ghcr.io/example/reporter:v1");
     await userEvent.type(screen.getByLabelText("System prompt"), "Write the weekly report.");
     await userEvent.type(screen.getByLabelText("Allowed tools"), "read\nbash");
-    await userEvent.type(screen.getByLabelText("Agent Skills"), "pr-review\nrelease-notes");
+    await userEvent.type(screen.getByLabelText("Add a skill by name"), "pr-review release-notes{enter}");
 
     await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
     expect(onSubmit.mock.calls[0][0].skills).toEqual(["pr-review", "release-notes"]);
@@ -185,7 +185,7 @@ describe("PlaybookEditor", () => {
       await userEvent.type(screen.getByLabelText("Image"), "ghcr.io/example/reporter:v1");
       await userEvent.type(screen.getByLabelText("System prompt"), "Write the weekly report.");
       await userEvent.type(screen.getByLabelText("Allowed tools"), "read");
-      if (servers) await userEvent.type(screen.getByLabelText("MCP servers"), servers);
+      if (servers) await userEvent.type(screen.getByLabelText("Add an MCP server by name"), `${servers}{enter}`);
       await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
     }
 
@@ -210,8 +210,18 @@ describe("PlaybookEditor", () => {
     expect(onSubmit.mock.calls[0][0].interactive).toBe(true);
   });
 
-  it("sends personalAccounts when the switch is on, and false by default", async () => {
-    mount();
+  it("sends personalAccounts, which the access card above Save changes, and false by default", async () => {
+    mount({
+      accessCard: (own) => (
+        <input
+          type="checkbox"
+          aria-label="Only the asker's own accounts"
+          checked={own.value}
+          disabled={own.lockedReason !== ""}
+          onChange={(e) => own.onChange(e.target.checked)}
+        />
+      ),
+    });
     await userEvent.type(screen.getByLabelText("Playbook name"), "deploy");
     await userEvent.type(screen.getByLabelText("Image"), "ghcr.io/example/deploy:v1");
     await userEvent.type(screen.getByLabelText("System prompt"), "Deploy it.");
@@ -219,7 +229,7 @@ describe("PlaybookEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
     expect(onSubmit.mock.calls[0][0].personalAccounts).toBe(false);
 
-    await userEvent.click(screen.getByLabelText("Only the person's own accounts"));
+    await userEvent.click(screen.getByLabelText("Only the asker's own accounts"));
     await userEvent.click(screen.getByRole("button", { name: "Create playbook" }));
     expect(onSubmit.mock.calls[1][0].personalAccounts).toBe(true);
   });
@@ -297,12 +307,11 @@ describe("PlaybookEditor", () => {
   // name nobody registered, and one that is registered and turned off.
   it("warns about an MCP server that is not registered, or is disabled", async () => {
     mount({ mcpNames: MCP, disabledMcpNames: ["wiki"] });
-    await userEvent.type(screen.getByLabelText("MCP servers"), "linear\nwiki\nnope");
+    await userEvent.type(screen.getByLabelText("Add an MCP server by name"), "linear wiki nope{enter}");
 
-    const options = Array.from(document.querySelectorAll("#podium-mcp-names option")).map(
-      (o) => (o as HTMLOptionElement).value,
-    );
-    expect(options).toEqual(MCP);
+    // The registered ones are offered as toggles, and the ones named are pressed.
+    const offered = within(screen.getByRole("group", { name: "MCP servers" })).getAllByRole("button", { pressed: true });
+    expect(offered.map((o) => o.textContent?.split("·")[0].trim())).toEqual(["linear", "wiki"]);
     expect(screen.getByTestId("mcp-missing")).toHaveTextContent("nope");
     expect(screen.getAllByTestId("mcp-missing")).toHaveLength(1);
     expect(screen.getByTestId("mcp-disabled")).toHaveTextContent("wiki");
@@ -310,12 +319,15 @@ describe("PlaybookEditor", () => {
 
   it("offers the installed skill names and warns about one that is not there", async () => {
     mount();
-    await userEvent.type(screen.getByLabelText("Agent Skills"), "pr-review\nnot-installed");
+    await userEvent.type(screen.getByLabelText("Add a skill by name"), "pr-review not-installed{enter}");
 
-    const options = Array.from(document.querySelectorAll("#podium-skill-names option")).map(
-      (o) => (o as HTMLOptionElement).value,
-    );
-    expect(options).toEqual(INSTALLED);
+    const group = within(screen.getByRole("group", { name: "Agent Skills" }));
+    expect(group.getByRole("button", { name: "pr-review" })).toHaveAttribute("aria-pressed", "true");
+    expect(group.getByRole("button", { name: "release-notes" })).toHaveAttribute("aria-pressed", "false");
+    expect(group.getByRole("button", { name: "Remove not-installed" })).toBeInTheDocument();
+    // An installed one is picked and dropped by clicking it.
+    await userEvent.click(group.getByRole("button", { name: "pr-review" }));
+    expect(group.getByRole("button", { name: "pr-review" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByTestId("skill-missing")).toHaveTextContent("not-installed");
     expect(screen.getByTestId("skill-missing")).toHaveTextContent("will fail");
     // The one that is installed is not complained about.
@@ -326,7 +338,7 @@ describe("PlaybookEditor", () => {
   // turn still fails, so the warning has to say which of the two it is.
   it("warns separately about a skill that is installed and disabled", async () => {
     mount({ skillNames: INSTALLED, disabledSkillNames: ["release-notes"] });
-    await userEvent.type(screen.getByLabelText("Agent Skills"), "release-notes");
+    await userEvent.type(screen.getByLabelText("Add a skill by name"), "release-notes{enter}");
 
     expect(screen.queryByTestId("skill-missing")).toBeNull();
     expect(screen.getByTestId("skill-disabled")).toHaveTextContent("installed but disabled");
@@ -335,7 +347,7 @@ describe("PlaybookEditor", () => {
   // A skill list that could not be read cannot be used to claim a name is wrong.
   it("claims nothing about skills when the library could not be read", async () => {
     mount({ skillNames: [], skillsUnknown: true });
-    await userEvent.type(screen.getByLabelText("Agent Skills"), "pr-review");
+    await userEvent.type(screen.getByLabelText("Add a skill by name"), "pr-review{enter}");
     expect(screen.queryByTestId("skill-missing")).toBeNull();
   });
 

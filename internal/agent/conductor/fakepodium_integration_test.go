@@ -74,6 +74,7 @@ type fakePodium struct {
 
 // fakeAudit is the control plane's audit log: it keeps every entry the conductor records.
 type fakeAudit struct {
+	podiumv1connect.UnimplementedAuditServiceHandler
 	mu      sync.Mutex
 	entries []*podiumv1.RecordAuditRequest
 }

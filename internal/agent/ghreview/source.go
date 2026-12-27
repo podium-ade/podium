@@ -727,7 +727,7 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 	case conductor.ReactionWorking:
 		s.reactSeen(ctx, p)
 	case conductor.ReactionDone, conductor.ReactionFailed:
-	case conductor.ReactionRefused:
+	case conductor.ReactionRefused, conductor.ReactionDeclined:
 		s.reactOn(ctx, p, reactionRefused)
 	case conductor.ReactionAwaiting:
 		return nil

@@ -2105,11 +2105,24 @@ A workspace whose app is not declared as an agent has no agent sessions, and the
 state is a reaction on your message instead: ⏳ while it works, then ✅ or ❌. A turn whose
 session Slack failed to start gets the same ⏳ for that turn alone.
 
-Somebody who is not in Podium gets a note only they can see, where they asked: *I can only work
-for people who are signed in to Podium. Sign in to Podium with the same email address you use in
-Slack, then ask me again.* — with the app's display name in that workspace (the name they just
-mentioned) in place of "Podium", when Slack says what it is. When the note cannot be sent, 🚫
-goes on their message instead.
+Somebody who is not in Podium gets a note only they can see, where they asked: *I can only help
+people who use Podium. Sign in to Podium and ask me again.* —
+with the app's display name in that workspace (the name they just mentioned) in place of
+"Podium" when Slack says what it is, else the deployment's name from Settings. When the web UI
+has a public address (`PODIUM_AGENT_UI_URL`, `PODIUM_AGENT_PUBLIC_URL` or `PODIUM_PUBLIC_URL`)
+the note ends with it; a dev install's own address is never linked. When the note cannot be
+sent, 🚫 goes on their message instead.
+
+Somebody who *is* in Podium but asks for a playbook their roles don't include is told why in
+the thread — *You don't have access to the `ops` playbook. Ask an admin to add you to a role that
+includes it.* — and 🚫 goes on their message. They are not told to sign in, nor which roles do
+include it. Somebody with no Podium account yet whom Identity answers — most often a colleague
+who hasn't signed in — asking for a playbook whose rule keeps them out, is told *The `ops` playbook
+only runs for people who use Podium. Sign in to Podium and ask me again, or ask a teammate to run
+it for you.* — by the deployment's name from Settings. When Podium
+cannot check their access just then: *I couldn't check your access to `ops` just now, so I didn't
+run it. Try again in a minute.* The same words go to a Linear session or a GitHub comment (with a
+confused reaction there), and to the web chat.
 
 ### Stopping a turn from Slack
 
@@ -2368,8 +2381,9 @@ that prompt, not whoever opened the session. The app asks Linear about them (`us
 ten minutes) and offers their email only for an active, full member of its workspace — not a
 guest, not an app user; the conductor keeps it only when it is a login that has signed in to
 Podium, on a `PODIUM_ALLOWED_DOMAINS` domain when that is set, exactly as for Slack. Anybody else
-sees “Starting on this.” replaced by an error — *I can only work for people who are signed in to
-Podium. Sign in to Podium with the same email address you use in Linear, then ask me again.* —
+sees “Starting on this.” replaced by an error — *I can only help people who use Podium. Sign in to
+Podium and ask me again.* (ending with the web UI's public
+address when one is set) —
 which ends the session; nothing runs, and a delegated issue is not moved. When somebody else's
 turn is still open in that session, or a task one delegated is still working, the same words are a
 thought instead, so that work is not shown ended under them. *Stop* is not gated: it starts nothing, and anybody Linear shows the button to
@@ -3479,8 +3493,8 @@ env:
   the next replaces.
 - **The Linear poll interval** is how long an assignment waits before anything happens: up to 30
   seconds by default, and never less than 10.
-- **The bot is not behind RBAC.** Google Workspace sign-in can claim the instance for a domain
-  and gate the web UI; it does not change what a Slack mention or a Linear assignment can make
+- **The bot is not behind RBAC.** Claiming the instance (a Tailscale login, or Google Workspace
+  sign-in for a domain) gates the web UI and the API; it does not change what a Slack mention or a Linear assignment can make
   the bot do. See below.
 
 ---
@@ -3488,8 +3502,8 @@ env:
 ## The bot is not behind RBAC
 
 **Whoever can tag the bot, or assign it a ticket, can run code on a worker with that playbook's
-credentials.** Google Workspace sign-in, when configured, claims the web UI for a domain and
-enforces member / admin / owner on KindUser; it is not an allowlist of Slack or Linear users,
+credentials.** Claiming the instance, from a Tailscale login or a Google Workspace sign-in,
+enforces roles on KindUser in the web UI and the API; it is not an allowlist of Slack or Linear users,
 and a member can still submit a task. Keep `secrets:` minimal per playbook, and do not put a
 credential in a playbook that anybody in a public channel can reach — but do not mistake that
 for a boundary around the secret store. `CreateTask` checks only that a named secret **exists**,
@@ -3790,6 +3804,26 @@ issues only" admits the opening of a delegation and nothing else from them: its 
 issue as Podium words it, never something they typed, and their mentions and replies are refused.
 The issue's own text is still what the turn reads.
 They are never recorded as anybody (`identities`), and their turns count as nobody's in Usage.
+
+**Per playbook, what they may run and as whom.** A playbook's **Who can run it** card has a
+**People outside Podium** setting, for those this page answers:
+
+| Choice | What they get |
+|---|---|
+| Follow Identity setting (default) | the playbook, as Podium, while it is open; nothing while it is restricted |
+| Never | nothing, even while it is open |
+| Yes, as the organization | the playbook as Podium, even while it is restricted |
+| Yes, as a service account | the playbook as that service account, even while it is restricted |
+
+A run as a service account (Settings → Service accounts) uses that account wherever a person's
+would be used: its own GitHub user and MCP tokens under the access table's rules, its personal
+secrets for `user_secrets`, its model key. It never runs as a person. Whoever asked is still who
+the work is for: what it writes names them, and the audit log records `identity.run_as` with the
+account, the playbook, and their name, surface and account. Their turns count as the service
+account's in Usage. The setting applies where a playbook is chosen for them: the assistant's
+menu, a `/playbook` prefix, a Linear claim, a channel's playbook. It does not let anybody in whom
+this page refuses. A service account deleted from under the setting refuses them rather than
+running as Podium.
 
 **On behalf of.** A turn that writes as the organization for somebody — through the Linear app or
 the GitHub App — names them in what it writes, by their name and where they asked, never by

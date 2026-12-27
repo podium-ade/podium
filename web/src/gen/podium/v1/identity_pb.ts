@@ -88,7 +88,7 @@ export type WhoAmIResponse = Message<"podium.v1.WhoAmIResponse"> & {
   roles: string[];
 
   /**
-   * claimed is true when a Google Workspace domain owns this instance.
+   * claimed is true when somebody owns this instance; roles apply to people from then on.
    *
    * @generated from field: bool claimed = 9;
    */
@@ -148,8 +148,9 @@ export type WhoAmIResponse = Message<"podium.v1.WhoAmIResponse"> & {
 
   /**
    * permissions is what this caller may do, area to "none", "view" or "edit" (see
-   * UserService.ListRoles), when roles are enforced on them: a person on a claimed instance
-   * with Google sign-in. Empty otherwise, and the UI then gates nothing, as the server does.
+   * UserService.ListRoles), when roles are enforced on them: a person (a Tailscale login or a
+   * Google session) on a claimed instance. Empty otherwise, and the UI then gates nothing, as
+   * the server does.
    *
    * @generated from field: map<string, string> permissions = 17;
    */
@@ -271,7 +272,8 @@ export const IdentityService: GenService<{
   },
   /**
    * Claim binds an unclaimed instance to the caller's Google Workspace (or email) domain and
-   * makes them the owner. It is a no-op if they already claimed the same domain. Anyone else,
+   * makes them the owner. A Tailscale login claims as a Google session does; the domain limits
+   * who may sign in only with Google sign-in on. It is a no-op if they already claimed the same domain. Anyone else,
    * or a second domain, is FailedPrecondition. KindLocalToken and KindNode cannot claim.
    *
    * @generated from rpc podium.v1.IdentityService.Claim

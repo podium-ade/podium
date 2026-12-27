@@ -983,8 +983,7 @@ func TestARefusalIsToldPrivatelyWhereItWasAsked(t *testing.T) {
 	assert.Equal(t, "C1", note.Get("channel"))
 	assert.Equal(t, "UOUTSIDER", note.Get("user"), "the person who asked, not whoever opened the thread")
 	assert.Equal(t, "100.1", note.Get("thread_ts"))
-	assert.Equal(t, "I can only work for people who are signed in to Ada. Sign in to Ada with the "+
-		"same email address you use in Slack, then ask me again.", note.Get("text"))
+	assert.Equal(t, "I can only help people who use Ada. Sign in to Ada and ask me again.", note.Get("text"))
 }
 
 // A mention at the top of a channel is told so in the channel, not in a thread of its own.
@@ -999,8 +998,31 @@ func TestARefusalAtTheTopOfAChannelIsToldInTheChannel(t *testing.T) {
 	note := f.form(t, "chat.postEphemeral", 0)
 	assert.Equal(t, "UOUTSIDER", note.Get("user"))
 	assert.Empty(t, note.Get("thread_ts"))
-	assert.Equal(t, refusedText("Podium"), note.Get("text"),
+	assert.Equal(t, refusedText("Podium", ""), note.Get("text"),
 		"Podium by its own name when Slack does not say what the app is called")
+}
+
+// Where a public address is configured, the refusal ends with it, so a stranger knows where.
+func TestARefusalLinksWhereToSignInWhenThereIsAnAddress(t *testing.T) {
+	assert.Equal(t, "I can only help people who use Fernhill AI. Sign in to Fernhill AI and ask me again. "+
+		"https://podium.fernhill.example",
+		refusedText("Fernhill AI", "https://podium.fernhill.example"))
+	assert.NotContains(t, refusedText("Podium", ""), "http", "no address configured, no link")
+}
+
+// A playbook kept from a known person is only marked: the thread already says why, and a signed-
+// in person must not be told to sign in, as a stranger is.
+func TestADeclinedPlaybookIsOnlyMarkedNeverToldToSignIn(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("reactions.add", `{"ok":true}`)
+	s := testSource(t, f)
+
+	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.9"), conductor.ReactionDeclined))
+
+	assert.Equal(t, []string{"reactions.add"}, f.methods())
+	add := f.form(t, "reactions.add", 0)
+	assert.Equal(t, emojiRefused, add.Get("name"))
+	assert.Equal(t, "100.9", add.Get("timestamp"))
 }
 
 // When Slack will not say what the app is called, a renamed deployment is called by its own name.
@@ -1014,7 +1036,7 @@ func TestARefusalFallsBackToTheDeploymentsName(t *testing.T) {
 	require.NoError(t, s.React(t.Context(), Ref("C1", "100.5", "100.5"), conductor.ReactionRefused))
 
 	note := f.form(t, "chat.postEphemeral", 0)
-	assert.Equal(t, refusedText("Acme AI"), note.Get("text"))
+	assert.Equal(t, refusedText("Acme AI", ""), note.Get("text"))
 	assert.NotContains(t, note.Get("text"), "Podium")
 }
 
