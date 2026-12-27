@@ -188,7 +188,9 @@ func (c *Conductor) mayRunPlaybook(ctx context.Context, src Source, ev InboundEv
 	}
 	c.gateDecision(src.Kind(), "playbook_refused")
 	c.post(ctx, src, ev.Ref, Outbound{Type: OutFailure, Text: text, Speaker: Speaker{Playbook: playbook}})
-	if rerr := src.React(ctx, ev.Ref, ReactionRefused); rerr != nil {
+	// Declined, not Refused: they are known, and the text above says why. Refused would have
+	// Slack and Linear tell a signed-in person to sign in.
+	if rerr := src.React(ctx, ev.Ref, ReactionDeclined); rerr != nil {
 		c.logger.WarnContext(ctx, "reacting to a refused message failed", "ref", ev.Ref, "error", rerr)
 	}
 	return false

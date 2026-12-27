@@ -86,7 +86,8 @@ func TestARestrictedPlaybookTurnIsRefusedWhereItWasAsked(t *testing.T) {
 	assert.Empty(t, src.reacted())
 
 	assert.False(t, c.mayRunPlaybook(ctx, src, sessionPrompt("bob@acme.com", "u-2"), "ops"))
-	assert.Equal(t, []Reaction{ReactionRefused}, src.reacted())
+	assert.Equal(t, []Reaction{ReactionDeclined}, src.reacted(),
+		"declined, not refused: a known person isn't told to sign in")
 
 	outsider := sessionPrompt("", "u-9")
 	assert.True(t, c.mayRunPlaybook(ctx, src, outsider, "general"), "somebody outside Podium still gets the open ones")

@@ -1003,6 +1003,21 @@ func TestARefusalAtTheTopOfAChannelIsToldInTheChannel(t *testing.T) {
 		"Podium by its own name when Slack does not say what the app is called")
 }
 
+// A playbook kept from a known person is only marked: the thread already says why, and a signed-
+// in person must not be told to sign in, as a stranger is.
+func TestADeclinedPlaybookIsOnlyMarkedNeverToldToSignIn(t *testing.T) {
+	f := newFakeSlack(t)
+	f.reply("reactions.add", `{"ok":true}`)
+	s := testSource(t, f)
+
+	require.NoError(t, s.React(t.Context(), Ref("C1", "100.1", "100.9"), conductor.ReactionDeclined))
+
+	assert.Equal(t, []string{"reactions.add"}, f.methods())
+	add := f.form(t, "reactions.add", 0)
+	assert.Equal(t, emojiRefused, add.Get("name"))
+	assert.Equal(t, "100.9", add.Get("timestamp"))
+}
+
 // When Slack will not say what the app is called, a renamed deployment is called by its own name.
 func TestARefusalFallsBackToTheDeploymentsName(t *testing.T) {
 	f := newFakeSlack(t)

@@ -1013,6 +1013,13 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 	case conductor.ReactionRefused:
 		// Nothing ran, so there is no working reaction to take off.
 		return s.refuse(ctx, channel, thread, trigger, item)
+	case conductor.ReactionDeclined:
+		// A playbook kept from a known person: the thread already says why, so only mark it.
+		// Not refuse, whose private note tells a stranger to sign in.
+		if err := s.api.AddReactionContext(ctx, emojiRefused, item); err != nil && !isBenignReactionError(err) {
+			return fmt.Errorf("slack: react %s on %s: %w", emojiRefused, trigger, err)
+		}
+		return nil
 	case conductor.ReactionAwaiting:
 		// The question is in the thread; keep the working emoji so the mention still
 		// looks in-flight rather than done. The session waits on the person.

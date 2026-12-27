@@ -1008,10 +1008,11 @@ func (s *Source) React(ctx context.Context, ref string, kind conductor.Reaction)
 		}
 		s.bcast.Publish(ref, Frame{Kind: FrameStatus, State: StatusFailed})
 		return err
-	case conductor.ReactionRefused:
+	case conductor.ReactionRefused, conductor.ReactionDeclined:
 		// The web chat's caller is always a signed-in person, so nothing it sends is
-		// refused for who sent it. Accepted and ignored rather than an error, so a change
-		// to the gate cannot turn into a failure here.
+		// refused for who sent it, and a declined playbook already says why in the chat.
+		// Accepted and ignored rather than an error, so a change to the gate cannot turn
+		// into a failure here.
 		return nil
 	default:
 		return fmt.Errorf("chat: unknown reaction %q", kind)

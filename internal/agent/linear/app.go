@@ -1072,6 +1072,14 @@ func (s *AppSource) React(ctx context.Context, ref string, kind conductor.Reacti
 		return nil
 	case conductor.ReactionRefused:
 		return s.refuseSpeaker(ctx, sessionID)
+	case conductor.ReactionDeclined:
+		// A playbook kept from a known person: the session already says why. End the turn as a
+		// failure does, without refuseSpeaker's "sign in", which is for strangers.
+		st := s.session(sessionID)
+		s.mu.Lock()
+		s.endTurnLocked(st)
+		s.mu.Unlock()
+		return nil
 	default:
 		return fmt.Errorf("linear: %q is not a reaction", kind)
 	}

@@ -149,6 +149,23 @@ func TestAnAccountIsAskedAboutOnceWithinItsTTL(t *testing.T) {
 // a refusal
 // ---------------------------------------------------------------------------
 
+// A playbook kept from a known person adds nothing to the session: the conductor has already
+// said why, and they are not told to sign in. The turn ends, and nothing is kept alive.
+func TestADeclinedPlaybookSaysNothingMoreAndEndsTheTurn(t *testing.T) {
+	h := newAppHarness(t)
+	h.issueIn(StateTypeBacklog)
+	ctx := context.Background()
+	h.deliver(h.fixture(t, "session_created_delegation"), "delivery-1")
+	ev := h.event(t)
+
+	require.NoError(t, h.src.React(ctx, ev.Ref, conductor.ReactionDeclined))
+	for _, a := range h.activities() {
+		body, _ := a["content"].(map[string]any)["body"].(string)
+		assert.NotContains(t, body, "signed in", "a known person is never told to sign in")
+	}
+	assert.Zero(t, h.clock.pending(), "nothing is kept alive")
+}
+
 // Somebody who is not in Podium is told so in the session, in words, with an error that ends
 // it. Nothing ran, so the delegated issue does not move and nothing is kept alive.
 func TestARefusedDelegationIsToldInTheSessionAndMovesNothing(t *testing.T) {

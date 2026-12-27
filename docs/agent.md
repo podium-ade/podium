@@ -2111,6 +2111,14 @@ Slack, then ask me again.* — with the app's display name in that workspace (th
 mentioned) in place of "Podium", when Slack says what it is. When the note cannot be sent, 🚫
 goes on their message instead.
 
+Somebody who *is* in Podium but asks for a playbook their roles don't include is told why in
+the thread — *The `ops` playbook is kept to some roles, and yours do not include it. Ask an admin
+for a role that can run it.* — and 🚫 goes on their message. They are not told to sign in. Somebody
+outside Podium whom Identity answers, asking for a playbook whose rule keeps them out, is told
+*The `ops` playbook doesn't run for people outside Podium. Ask somebody in the organization to run
+it for you.* The same words go to a Linear session or a GitHub comment (with a confused reaction
+there), and to the web chat.
+
 ### Stopping a turn from Slack
 
 While a turn works, Slack shows its own **Stop** beside the thread. Pressing it stops that
