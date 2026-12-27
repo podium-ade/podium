@@ -25,6 +25,9 @@ services:
   postgres:
     image: pgvector/pgvector:pg16@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b
     container_name: podium-dev-postgres
+    # Docker's default is 64 MB, which parallel queries exhaust ("could not resize shared
+    # memory segment").
+    shm_size: 1g
     environment:
       POSTGRES_USER: podium
       # A throwaway by default. It reads deploy/.env like every other compose file, so a
@@ -47,7 +50,10 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-      start_period: 5s
+      # Crash recovery syncs every file in the volume before Postgres accepts a connection,
+      # and stopping WSL or losing power under it causes one each time. It is healthy as soon
+      # as a check passes; this only stops a slow recovery being reported as a failure.
+      start_period: 10m
     restart: unless-stopped
 
   # The agents' shared memory. Same image and configuration as docker-compose.yml, with dev
