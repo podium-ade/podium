@@ -455,7 +455,7 @@ func (s *Server) mux() http.Handler {
 	// conductor: a control plane whose agent is down is still a working task runner, and
 	// readyz is what a load balancer and the compose healthcheck gate on.
 	if s.cfg.AgentEnabled() {
-		agent, err := api.NewAgentProxy(s.cfg.AgentURL, s.cfg.AgentToken, s.logger, s.agentInfra)
+		agent, err := api.NewAgentProxy(s.cfg.AgentURL, s.cfg.AgentToken, s.logger, s.agentCaller)
 		if err != nil {
 			// Validate has already parsed the URL, so this cannot fire in a started
 			// server; refusing to serve the prefix beats serving it wrongly.
@@ -515,19 +515,22 @@ func (s *Server) desktops() *desktop.Service {
 	return svc
 }
 
-// agentInfra is true for a signed-in admin or owner. The dev token is handled by the
-// proxy itself. A member, a missing user, and a lookup error are false: the Slack bot's
-// MCP list stays closed when the server cannot prove the caller may edit it.
-func (s *Server) agentInfra(ctx context.Context) bool {
+// agentCaller is what a signed-in person may do, for the conductor: whether they are a
+// built-in admin or owner, and what their roles allow. The dev token is handled by the
+// proxy itself. A missing user and a lookup error are nobody: the conductor's
+// organization-wide settings stay closed when the server cannot prove the caller may
+// change them.
+func (s *Server) agentCaller(ctx context.Context) api.AgentCaller {
 	id, ok := transport.From(ctx)
 	if !ok || id.Kind != transport.KindUser || id.Login == "" {
-		return false
+		return api.AgentCaller{}
 	}
-	user, err := s.store.GetUser(ctx, id.Login)
+	caller, err := s.store.UserAccess(ctx, id.Login)
 	if err != nil {
-		return false
+		s.logger.WarnContext(ctx, "reading what a person may do failed", "login", id.Login, "error", err)
+		return api.AgentCaller{}
 	}
-	return store.HasRole(user.Roles, store.RoleAdmin)
+	return api.AgentCaller{Infra: caller.IsAdmin(), Permissions: caller.Permissions}
 }
 
 // readyz reports whether the dependencies this process cannot work without are reachable.

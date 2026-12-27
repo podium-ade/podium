@@ -35,8 +35,10 @@ type User struct {
 	HostedDomain string   `protobuf:"bytes,4,opt,name=hosted_domain,json=hostedDomain,proto3" json:"hosted_domain,omitempty"`
 	// picture_url is an https Google avatar when they signed in that way. Empty otherwise.
 	// The Users screen does not render it as <img src>: CSP img-src is this origin.
-	PictureUrl    string                 `protobuf:"bytes,5,opt,name=picture_url,json=pictureUrl,proto3" json:"picture_url,omitempty"`
-	LastSeenAt    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
+	PictureUrl string                 `protobuf:"bytes,5,opt,name=picture_url,json=pictureUrl,proto3" json:"picture_url,omitempty"`
+	LastSeenAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
+	// custom_role_ids are the custom roles this login holds, on top of its built-in role.
+	CustomRoleIds []string `protobuf:"bytes,7,rep,name=custom_role_ids,json=customRoleIds,proto3" json:"custom_role_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -109,6 +111,13 @@ func (x *User) GetPictureUrl() string {
 func (x *User) GetLastSeenAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LastSeenAt
+	}
+	return nil
+}
+
+func (x *User) GetCustomRoleIds() []string {
+	if x != nil {
+		return x.CustomRoleIds
 	}
 	return nil
 }
@@ -290,11 +299,648 @@ func (x *SetUserRoleResponse) GetUser() *User {
 	return nil
 }
 
+// Role is a set of permissions people can hold. permissions maps each area of
+// PermissionArea to "none", "view" or "edit"; every area is present.
+type Role struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is "owner", "admin" or "member" for a built-in role, "role_…" for a custom one.
+	Id          string            `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name        string            `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description string            `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Permissions map[string]string `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Builtin     bool              `protobuf:"varint,5,opt,name=builtin,proto3" json:"builtin,omitempty"`
+	// member_count is how many people hold the role. For member it is everybody recorded.
+	MemberCount   int32                  `protobuf:"varint,6,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	UpdatedBy     string                 `protobuf:"bytes,7,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Role) Reset() {
+	*x = Role{}
+	mi := &file_podium_v1_user_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Role) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Role) ProtoMessage() {}
+
+func (x *Role) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Role.ProtoReflect.Descriptor instead.
+func (*Role) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Role) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Role) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Role) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Role) GetPermissions() map[string]string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+func (x *Role) GetBuiltin() bool {
+	if x != nil {
+		return x.Builtin
+	}
+	return false
+}
+
+func (x *Role) GetMemberCount() int32 {
+	if x != nil {
+		return x.MemberCount
+	}
+	return 0
+}
+
+func (x *Role) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *Role) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+// PermissionArea is one area a role can grant, and the levels it offers besides "none".
+type PermissionArea struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Area          string                 `protobuf:"bytes,1,opt,name=area,proto3" json:"area,omitempty"`
+	Levels        []string               `protobuf:"bytes,2,rep,name=levels,proto3" json:"levels,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PermissionArea) Reset() {
+	*x = PermissionArea{}
+	mi := &file_podium_v1_user_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PermissionArea) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PermissionArea) ProtoMessage() {}
+
+func (x *PermissionArea) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PermissionArea.ProtoReflect.Descriptor instead.
+func (*PermissionArea) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *PermissionArea) GetArea() string {
+	if x != nil {
+		return x.Area
+	}
+	return ""
+}
+
+func (x *PermissionArea) GetLevels() []string {
+	if x != nil {
+		return x.Levels
+	}
+	return nil
+}
+
+type ListRolesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRolesRequest) Reset() {
+	*x = ListRolesRequest{}
+	mi := &file_podium_v1_user_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRolesRequest) ProtoMessage() {}
+
+func (x *ListRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRolesRequest.ProtoReflect.Descriptor instead.
+func (*ListRolesRequest) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{7}
+}
+
+type ListRolesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Roles         []*Role                `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
+	Areas         []*PermissionArea      `protobuf:"bytes,2,rep,name=areas,proto3" json:"areas,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRolesResponse) Reset() {
+	*x = ListRolesResponse{}
+	mi := &file_podium_v1_user_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRolesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRolesResponse) ProtoMessage() {}
+
+func (x *ListRolesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRolesResponse.ProtoReflect.Descriptor instead.
+func (*ListRolesResponse) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListRolesResponse) GetRoles() []*Role {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *ListRolesResponse) GetAreas() []*PermissionArea {
+	if x != nil {
+		return x.Areas
+	}
+	return nil
+}
+
+type CreateRoleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	Permissions   map[string]string      `protobuf:"bytes,3,rep,name=permissions,proto3" json:"permissions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateRoleRequest) Reset() {
+	*x = CreateRoleRequest{}
+	mi := &file_podium_v1_user_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateRoleRequest) ProtoMessage() {}
+
+func (x *CreateRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateRoleRequest.ProtoReflect.Descriptor instead.
+func (*CreateRoleRequest) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *CreateRoleRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateRoleRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *CreateRoleRequest) GetPermissions() map[string]string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+type CreateRoleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Role          *Role                  `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateRoleResponse) Reset() {
+	*x = CreateRoleResponse{}
+	mi := &file_podium_v1_user_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateRoleResponse) ProtoMessage() {}
+
+func (x *CreateRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateRoleResponse.ProtoReflect.Descriptor instead.
+func (*CreateRoleResponse) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *CreateRoleResponse) GetRole() *Role {
+	if x != nil {
+		return x.Role
+	}
+	return nil
+}
+
+type UpdateRoleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Permissions   map[string]string      `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateRoleRequest) Reset() {
+	*x = UpdateRoleRequest{}
+	mi := &file_podium_v1_user_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateRoleRequest) ProtoMessage() {}
+
+func (x *UpdateRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateRoleRequest.ProtoReflect.Descriptor instead.
+func (*UpdateRoleRequest) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *UpdateRoleRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UpdateRoleRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *UpdateRoleRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *UpdateRoleRequest) GetPermissions() map[string]string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+type UpdateRoleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Role          *Role                  `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateRoleResponse) Reset() {
+	*x = UpdateRoleResponse{}
+	mi := &file_podium_v1_user_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateRoleResponse) ProtoMessage() {}
+
+func (x *UpdateRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateRoleResponse.ProtoReflect.Descriptor instead.
+func (*UpdateRoleResponse) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *UpdateRoleResponse) GetRole() *Role {
+	if x != nil {
+		return x.Role
+	}
+	return nil
+}
+
+type DeleteRoleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRoleRequest) Reset() {
+	*x = DeleteRoleRequest{}
+	mi := &file_podium_v1_user_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRoleRequest) ProtoMessage() {}
+
+func (x *DeleteRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRoleRequest.ProtoReflect.Descriptor instead.
+func (*DeleteRoleRequest) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DeleteRoleRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteRoleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRoleResponse) Reset() {
+	*x = DeleteRoleResponse{}
+	mi := &file_podium_v1_user_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRoleResponse) ProtoMessage() {}
+
+func (x *DeleteRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRoleResponse.ProtoReflect.Descriptor instead.
+func (*DeleteRoleResponse) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{14}
+}
+
+type SetUserCustomRolesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Login         string                 `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
+	RoleIds       []string               `protobuf:"bytes,2,rep,name=role_ids,json=roleIds,proto3" json:"role_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserCustomRolesRequest) Reset() {
+	*x = SetUserCustomRolesRequest{}
+	mi := &file_podium_v1_user_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserCustomRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserCustomRolesRequest) ProtoMessage() {}
+
+func (x *SetUserCustomRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserCustomRolesRequest.ProtoReflect.Descriptor instead.
+func (*SetUserCustomRolesRequest) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SetUserCustomRolesRequest) GetLogin() string {
+	if x != nil {
+		return x.Login
+	}
+	return ""
+}
+
+func (x *SetUserCustomRolesRequest) GetRoleIds() []string {
+	if x != nil {
+		return x.RoleIds
+	}
+	return nil
+}
+
+type SetUserCustomRolesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserCustomRolesResponse) Reset() {
+	*x = SetUserCustomRolesResponse{}
+	mi := &file_podium_v1_user_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserCustomRolesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserCustomRolesResponse) ProtoMessage() {}
+
+func (x *SetUserCustomRolesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_podium_v1_user_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserCustomRolesResponse.ProtoReflect.Descriptor instead.
+func (*SetUserCustomRolesResponse) Descriptor() ([]byte, []int) {
+	return file_podium_v1_user_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SetUserCustomRolesResponse) GetUser() *User {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
 var File_podium_v1_user_proto protoreflect.FileDescriptor
 
 const file_podium_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x14podium/v1/user.proto\x12\tpodium.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd9\x01\n" +
+	"\x14podium/v1/user.proto\x12\tpodium.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x81\x02\n" +
 	"\x04User\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
@@ -303,7 +949,8 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\vpicture_url\x18\x05 \x01(\tR\n" +
 	"pictureUrl\x12<\n" +
 	"\flast_seen_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"lastSeenAt\"\x12\n" +
+	"lastSeenAt\x12&\n" +
+	"\x0fcustom_role_ids\x18\a \x03(\tR\rcustomRoleIds\"\x12\n" +
 	"\x10ListUsersRequest\":\n" +
 	"\x11ListUsersResponse\x12%\n" +
 	"\x05users\x18\x01 \x03(\v2\x0f.podium.v1.UserR\x05users\">\n" +
@@ -311,10 +958,66 @@ const file_podium_v1_user_proto_rawDesc = "" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\":\n" +
 	"\x13SetUserRoleResponse\x12#\n" +
-	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user2\xa3\x01\n" +
+	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user\"\xe7\x02\n" +
+	"\x04Role\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12B\n" +
+	"\vpermissions\x18\x04 \x03(\v2 .podium.v1.Role.PermissionsEntryR\vpermissions\x12\x18\n" +
+	"\abuiltin\x18\x05 \x01(\bR\abuiltin\x12!\n" +
+	"\fmember_count\x18\x06 \x01(\x05R\vmemberCount\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\a \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x1a>\n" +
+	"\x10PermissionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +
+	"\x0ePermissionArea\x12\x12\n" +
+	"\x04area\x18\x01 \x01(\tR\x04area\x12\x16\n" +
+	"\x06levels\x18\x02 \x03(\tR\x06levels\"\x12\n" +
+	"\x10ListRolesRequest\"k\n" +
+	"\x11ListRolesResponse\x12%\n" +
+	"\x05roles\x18\x01 \x03(\v2\x0f.podium.v1.RoleR\x05roles\x12/\n" +
+	"\x05areas\x18\x02 \x03(\v2\x19.podium.v1.PermissionAreaR\x05areas\"\xda\x01\n" +
+	"\x11CreateRoleRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12O\n" +
+	"\vpermissions\x18\x03 \x03(\v2-.podium.v1.CreateRoleRequest.PermissionsEntryR\vpermissions\x1a>\n" +
+	"\x10PermissionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"9\n" +
+	"\x12CreateRoleResponse\x12#\n" +
+	"\x04role\x18\x01 \x01(\v2\x0f.podium.v1.RoleR\x04role\"\xea\x01\n" +
+	"\x11UpdateRoleRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12O\n" +
+	"\vpermissions\x18\x04 \x03(\v2-.podium.v1.UpdateRoleRequest.PermissionsEntryR\vpermissions\x1a>\n" +
+	"\x10PermissionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"9\n" +
+	"\x12UpdateRoleResponse\x12#\n" +
+	"\x04role\x18\x01 \x01(\v2\x0f.podium.v1.RoleR\x04role\"#\n" +
+	"\x11DeleteRoleRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x14\n" +
+	"\x12DeleteRoleResponse\"L\n" +
+	"\x19SetUserCustomRolesRequest\x12\x14\n" +
+	"\x05login\x18\x01 \x01(\tR\x05login\x12\x19\n" +
+	"\brole_ids\x18\x02 \x03(\tR\aroleIds\"A\n" +
+	"\x1aSetUserCustomRolesResponse\x12#\n" +
+	"\x04user\x18\x01 \x01(\v2\x0f.podium.v1.UserR\x04user2\xaf\x04\n" +
 	"\vUserService\x12F\n" +
 	"\tListUsers\x12\x1b.podium.v1.ListUsersRequest\x1a\x1c.podium.v1.ListUsersResponse\x12L\n" +
-	"\vSetUserRole\x12\x1d.podium.v1.SetUserRoleRequest\x1a\x1e.podium.v1.SetUserRoleResponseB\x9f\x01\n" +
+	"\vSetUserRole\x12\x1d.podium.v1.SetUserRoleRequest\x1a\x1e.podium.v1.SetUserRoleResponse\x12F\n" +
+	"\tListRoles\x12\x1b.podium.v1.ListRolesRequest\x1a\x1c.podium.v1.ListRolesResponse\x12I\n" +
+	"\n" +
+	"CreateRole\x12\x1c.podium.v1.CreateRoleRequest\x1a\x1d.podium.v1.CreateRoleResponse\x12I\n" +
+	"\n" +
+	"UpdateRole\x12\x1c.podium.v1.UpdateRoleRequest\x1a\x1d.podium.v1.UpdateRoleResponse\x12I\n" +
+	"\n" +
+	"DeleteRole\x12\x1c.podium.v1.DeleteRoleRequest\x1a\x1d.podium.v1.DeleteRoleResponse\x12a\n" +
+	"\x12SetUserCustomRoles\x12$.podium.v1.SetUserCustomRolesRequest\x1a%.podium.v1.SetUserCustomRolesResponseB\x9f\x01\n" +
 	"\rcom.podium.v1B\tUserProtoP\x01Z>github.com/podium-ade/podium/internal/proto/podium/v1;podiumv1\xa2\x02\x03PXX\xaa\x02\tPodium.V1\xca\x02\tPodium\\V1\xe2\x02\x15Podium\\V1\\GPBMetadata\xea\x02\n" +
 	"Podium::V1b\x06proto3"
 
@@ -330,28 +1033,62 @@ func file_podium_v1_user_proto_rawDescGZIP() []byte {
 	return file_podium_v1_user_proto_rawDescData
 }
 
-var file_podium_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_podium_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_podium_v1_user_proto_goTypes = []any{
-	(*User)(nil),                  // 0: podium.v1.User
-	(*ListUsersRequest)(nil),      // 1: podium.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),     // 2: podium.v1.ListUsersResponse
-	(*SetUserRoleRequest)(nil),    // 3: podium.v1.SetUserRoleRequest
-	(*SetUserRoleResponse)(nil),   // 4: podium.v1.SetUserRoleResponse
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(*User)(nil),                       // 0: podium.v1.User
+	(*ListUsersRequest)(nil),           // 1: podium.v1.ListUsersRequest
+	(*ListUsersResponse)(nil),          // 2: podium.v1.ListUsersResponse
+	(*SetUserRoleRequest)(nil),         // 3: podium.v1.SetUserRoleRequest
+	(*SetUserRoleResponse)(nil),        // 4: podium.v1.SetUserRoleResponse
+	(*Role)(nil),                       // 5: podium.v1.Role
+	(*PermissionArea)(nil),             // 6: podium.v1.PermissionArea
+	(*ListRolesRequest)(nil),           // 7: podium.v1.ListRolesRequest
+	(*ListRolesResponse)(nil),          // 8: podium.v1.ListRolesResponse
+	(*CreateRoleRequest)(nil),          // 9: podium.v1.CreateRoleRequest
+	(*CreateRoleResponse)(nil),         // 10: podium.v1.CreateRoleResponse
+	(*UpdateRoleRequest)(nil),          // 11: podium.v1.UpdateRoleRequest
+	(*UpdateRoleResponse)(nil),         // 12: podium.v1.UpdateRoleResponse
+	(*DeleteRoleRequest)(nil),          // 13: podium.v1.DeleteRoleRequest
+	(*DeleteRoleResponse)(nil),         // 14: podium.v1.DeleteRoleResponse
+	(*SetUserCustomRolesRequest)(nil),  // 15: podium.v1.SetUserCustomRolesRequest
+	(*SetUserCustomRolesResponse)(nil), // 16: podium.v1.SetUserCustomRolesResponse
+	nil,                                // 17: podium.v1.Role.PermissionsEntry
+	nil,                                // 18: podium.v1.CreateRoleRequest.PermissionsEntry
+	nil,                                // 19: podium.v1.UpdateRoleRequest.PermissionsEntry
+	(*timestamppb.Timestamp)(nil),      // 20: google.protobuf.Timestamp
 }
 var file_podium_v1_user_proto_depIdxs = []int32{
-	5, // 0: podium.v1.User.last_seen_at:type_name -> google.protobuf.Timestamp
-	0, // 1: podium.v1.ListUsersResponse.users:type_name -> podium.v1.User
-	0, // 2: podium.v1.SetUserRoleResponse.user:type_name -> podium.v1.User
-	1, // 3: podium.v1.UserService.ListUsers:input_type -> podium.v1.ListUsersRequest
-	3, // 4: podium.v1.UserService.SetUserRole:input_type -> podium.v1.SetUserRoleRequest
-	2, // 5: podium.v1.UserService.ListUsers:output_type -> podium.v1.ListUsersResponse
-	4, // 6: podium.v1.UserService.SetUserRole:output_type -> podium.v1.SetUserRoleResponse
-	5, // [5:7] is the sub-list for method output_type
-	3, // [3:5] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	20, // 0: podium.v1.User.last_seen_at:type_name -> google.protobuf.Timestamp
+	0,  // 1: podium.v1.ListUsersResponse.users:type_name -> podium.v1.User
+	0,  // 2: podium.v1.SetUserRoleResponse.user:type_name -> podium.v1.User
+	17, // 3: podium.v1.Role.permissions:type_name -> podium.v1.Role.PermissionsEntry
+	20, // 4: podium.v1.Role.updated_at:type_name -> google.protobuf.Timestamp
+	5,  // 5: podium.v1.ListRolesResponse.roles:type_name -> podium.v1.Role
+	6,  // 6: podium.v1.ListRolesResponse.areas:type_name -> podium.v1.PermissionArea
+	18, // 7: podium.v1.CreateRoleRequest.permissions:type_name -> podium.v1.CreateRoleRequest.PermissionsEntry
+	5,  // 8: podium.v1.CreateRoleResponse.role:type_name -> podium.v1.Role
+	19, // 9: podium.v1.UpdateRoleRequest.permissions:type_name -> podium.v1.UpdateRoleRequest.PermissionsEntry
+	5,  // 10: podium.v1.UpdateRoleResponse.role:type_name -> podium.v1.Role
+	0,  // 11: podium.v1.SetUserCustomRolesResponse.user:type_name -> podium.v1.User
+	1,  // 12: podium.v1.UserService.ListUsers:input_type -> podium.v1.ListUsersRequest
+	3,  // 13: podium.v1.UserService.SetUserRole:input_type -> podium.v1.SetUserRoleRequest
+	7,  // 14: podium.v1.UserService.ListRoles:input_type -> podium.v1.ListRolesRequest
+	9,  // 15: podium.v1.UserService.CreateRole:input_type -> podium.v1.CreateRoleRequest
+	11, // 16: podium.v1.UserService.UpdateRole:input_type -> podium.v1.UpdateRoleRequest
+	13, // 17: podium.v1.UserService.DeleteRole:input_type -> podium.v1.DeleteRoleRequest
+	15, // 18: podium.v1.UserService.SetUserCustomRoles:input_type -> podium.v1.SetUserCustomRolesRequest
+	2,  // 19: podium.v1.UserService.ListUsers:output_type -> podium.v1.ListUsersResponse
+	4,  // 20: podium.v1.UserService.SetUserRole:output_type -> podium.v1.SetUserRoleResponse
+	8,  // 21: podium.v1.UserService.ListRoles:output_type -> podium.v1.ListRolesResponse
+	10, // 22: podium.v1.UserService.CreateRole:output_type -> podium.v1.CreateRoleResponse
+	12, // 23: podium.v1.UserService.UpdateRole:output_type -> podium.v1.UpdateRoleResponse
+	14, // 24: podium.v1.UserService.DeleteRole:output_type -> podium.v1.DeleteRoleResponse
+	16, // 25: podium.v1.UserService.SetUserCustomRoles:output_type -> podium.v1.SetUserCustomRolesResponse
+	19, // [19:26] is the sub-list for method output_type
+	12, // [12:19] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_podium_v1_user_proto_init() }
@@ -365,7 +1102,7 @@ func file_podium_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_podium_v1_user_proto_rawDesc), len(file_podium_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

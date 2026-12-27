@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/podium-ade/podium/internal/access"
 	"github.com/podium-ade/podium/internal/transport"
 )
 
@@ -31,6 +32,7 @@ func echoHeaders(t *testing.T) (*httptest.Server, *[]*http.Request) {
 			`,"login":` + quote(r.Header.Get(AgentLoginHeader)) +
 			`,"scope":` + quote(r.Header.Get(AgentScopeHeader)) +
 			`,"infra":` + quote(r.Header.Get(AgentInfraHeader)) +
+			`,"permissions":` + quote(r.Header.Get(AgentPermissionsHeader)) +
 			`,"path":` + quote(r.URL.Path) + `}`))
 	}))
 	t.Cleanup(srv.Close)
@@ -135,9 +137,12 @@ func TestAgentProxyLoginPerIdentityKind(t *testing.T) {
 
 func TestAgentProxyMarksAnAdminAndDropsAClientInfraHeader(t *testing.T) {
 	upstream, _ := echoHeaders(t)
-	proxy, err := NewAgentProxy(upstream.URL, agentToken, nil, func(ctx context.Context) bool {
+	proxy, err := NewAgentProxy(upstream.URL, agentToken, nil, func(ctx context.Context) AgentCaller {
 		id, ok := transport.From(ctx)
-		return ok && id.Login == "admin@acme.com"
+		if ok && id.Login == "admin@acme.com" {
+			return AgentCaller{Infra: true, Permissions: access.Full()}
+		}
+		return AgentCaller{}
 	})
 	require.NoError(t, err)
 
@@ -157,6 +162,22 @@ func TestAgentProxyMarksAnAdminAndDropsAClientInfraHeader(t *testing.T) {
 	require.Equal(t, http.StatusOK, local.Code)
 	require.NoError(t, json.Unmarshal(local.Body.Bytes(), &got))
 	assert.Equal(t, "1", got["infra"], "the dev token may edit the bot list")
+}
+
+func TestAgentProxySendsWhatARoleAllowsAndDropsAClientCopy(t *testing.T) {
+	upstream, _ := echoHeaders(t)
+	proxy, err := NewAgentProxy(upstream.URL, agentToken, nil, func(context.Context) AgentCaller {
+		return AgentCaller{Permissions: access.Permissions{access.MCP: access.Edit, access.Chat: access.View}}
+	})
+	require.NoError(t, err)
+
+	rec := call(t, proxy, &transport.Identity{Kind: transport.KindUser, Login: "ops@acme.com"},
+		func(r *http.Request) { r.Header.Set(AgentPermissionsHeader, "secrets:edit") })
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got map[string]string
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, "chat:view,mcp:edit", got["permissions"], "the server's word, never the browser's")
+	assert.Empty(t, got["infra"], "a custom role is not a built-in admin")
 }
 
 func TestAgentProxyRefusesANode(t *testing.T) {

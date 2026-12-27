@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/podium-ade/podium/internal/access"
 	"github.com/podium-ade/podium/internal/agent/conductor"
 	"github.com/podium-ade/podium/internal/agent/conductor/fakesource"
 	"github.com/podium-ade/podium/internal/agent/store"
@@ -119,6 +120,36 @@ func TestRequireBearerRecordsTheDevTokenScope(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, tc.want, rec.Body.String())
 	}
+}
+
+func TestCanReadsWhatTheProxySaidTheRolesAllow(t *testing.T) {
+	var got map[string]bool
+	h := RequireBearer("t", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = map[string]bool{
+			"mcp:edit":     Can(r.Context(), access.MCP, access.Edit),
+			"models:edit":  Can(r.Context(), access.Models, access.Edit),
+			"memory:view":  Can(r.Context(), access.Memory, access.View),
+			"secrets:none": Can(r.Context(), access.Secrets, access.None),
+		}
+	}))
+	send := func(set func(*http.Request)) {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer t")
+		set(req)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+	}
+
+	send(func(r *http.Request) { r.Header.Set(PermissionsHeader, "mcp:edit,memory:view") })
+	assert.Equal(t, map[string]bool{"mcp:edit": true, "models:edit": false, "memory:view": true, "secrets:none": true}, got)
+
+	send(func(*http.Request) {})
+	assert.False(t, got["mcp:edit"], "no header is no permission")
+
+	send(func(r *http.Request) { r.Header.Set(InfraHeader, "1") })
+	assert.True(t, got["models:edit"], "a built-in admin or owner can do everything")
+
+	send(func(r *http.Request) { r.Header.Set(ScopeHeader, ScopeAll) })
+	assert.True(t, got["models:edit"], "so can the dev token")
 }
 
 func TestLoginComesFromTheProxyHeader(t *testing.T) {

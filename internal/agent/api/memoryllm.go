@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/access"
 	"github.com/podium-ade/podium/internal/agent/store"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
 )
@@ -95,9 +96,9 @@ func (s *AgentService) SetMemorySettings(
 	if s.memory == nil {
 		return nil, notConfigured()
 	}
-	if !Infra(ctx) {
+	if !Can(ctx, access.Memory, access.Edit) {
 		return nil, connect.NewError(connect.CodePermissionDenied,
-			errors.New("only an admin or owner can choose the memory model"))
+			errors.New("choosing the memory model needs edit access to memory"))
 	}
 	if s.env.MemoryLLMToken == "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition,

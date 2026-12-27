@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/access"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 	"github.com/podium-ade/podium/internal/server/secrets"
 	"github.com/podium-ade/podium/internal/server/store"
@@ -17,9 +18,10 @@ import (
 	"github.com/podium-ade/podium/pkg/spec"
 )
 
-// userLookup is the user row a global write checks. *store.Store satisfies it.
+// userLookup is what a global write checks: whether the caller's roles give secrets:edit.
+// *store.Store satisfies it.
 type userLookup interface {
-	GetUser(ctx context.Context, login string) (store.User, error)
+	UserAccess(ctx context.Context, login string) (store.Access, error)
 }
 
 // SecretService implements podium.v1.SecretService.
@@ -130,9 +132,9 @@ func (s *SecretService) authorizeWrite(ctx context.Context, requested podiumv1.S
 			if s.users == nil {
 				return "", "", fmt.Errorf("%w: only an admin can set a global secret", secrets.ErrForbidden)
 			}
-			user, uerr := s.users.GetUser(ctx, id.Login)
-			if uerr != nil || !store.HasRole(user.Roles, store.RoleAdmin) {
-				return "", "", fmt.Errorf("%w: only an admin can set a global secret", secrets.ErrForbidden)
+			caller, uerr := s.users.UserAccess(ctx, id.Login)
+			if uerr != nil || !caller.Permissions.Allows(access.Secrets, access.Edit) {
+				return "", "", fmt.Errorf("%w: setting a global secret needs edit access to secrets", secrets.ErrForbidden)
 			}
 			return store.SecretScopeGlobal, "", nil
 		default:

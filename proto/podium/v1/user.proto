@@ -16,6 +16,18 @@ service UserService {
   // SetUserRole replaces the role on one login. Only an owner may call it. Demoting the
   // last owner is FailedPrecondition: an instance with no owner cannot recover from the UI.
   rpc SetUserRole(SetUserRoleRequest) returns (SetUserRoleResponse);
+
+  // ListRoles is every role, built-in first, and the catalog of areas a role can grant.
+  // Anyone who may see Members may read it.
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  // CreateRole, UpdateRole and DeleteRole change the organization's custom roles. Only an
+  // owner may. UpdateRole on "member" changes what everybody signed in gets; owner and
+  // admin hold everything and cannot be changed or deleted.
+  rpc CreateRole(CreateRoleRequest) returns (CreateRoleResponse);
+  rpc UpdateRole(UpdateRoleRequest) returns (UpdateRoleResponse);
+  rpc DeleteRole(DeleteRoleRequest) returns (DeleteRoleResponse);
+  // SetUserCustomRoles replaces the custom roles one login holds. Only an owner may.
+  rpc SetUserCustomRoles(SetUserCustomRolesRequest) returns (SetUserCustomRolesResponse);
 }
 
 // User is a person Tailscale's WhoIs or a Google Workspace session has named. There is no
@@ -32,6 +44,8 @@ message User {
   // The Users screen does not render it as <img src>: CSP img-src is this origin.
   string picture_url = 5;
   google.protobuf.Timestamp last_seen_at = 6;
+  // custom_role_ids are the custom roles this login holds, on top of its built-in role.
+  repeated string custom_role_ids = 7;
 }
 
 message ListUsersRequest {}
@@ -47,5 +61,69 @@ message SetUserRoleRequest {
 }
 
 message SetUserRoleResponse {
+  User user = 1;
+}
+
+// Role is a set of permissions people can hold. permissions maps each area of
+// PermissionArea to "none", "view" or "edit"; every area is present.
+message Role {
+  // id is "owner", "admin" or "member" for a built-in role, "role_…" for a custom one.
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  map<string, string> permissions = 4;
+  bool builtin = 5;
+  // member_count is how many people hold the role. For member it is everybody recorded.
+  int32 member_count = 6;
+  string updated_by = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+// PermissionArea is one area a role can grant, and the levels it offers besides "none".
+message PermissionArea {
+  string area = 1;
+  repeated string levels = 2;
+}
+
+message ListRolesRequest {}
+
+message ListRolesResponse {
+  repeated Role roles = 1;
+  repeated PermissionArea areas = 2;
+}
+
+message CreateRoleRequest {
+  string name = 1;
+  string description = 2;
+  map<string, string> permissions = 3;
+}
+
+message CreateRoleResponse {
+  Role role = 1;
+}
+
+message UpdateRoleRequest {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  map<string, string> permissions = 4;
+}
+
+message UpdateRoleResponse {
+  Role role = 1;
+}
+
+message DeleteRoleRequest {
+  string id = 1;
+}
+
+message DeleteRoleResponse {}
+
+message SetUserCustomRolesRequest {
+  string login = 1;
+  repeated string role_ids = 2;
+}
+
+message SetUserCustomRolesResponse {
   User user = 1;
 }

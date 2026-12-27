@@ -37,6 +37,17 @@ const (
 	UserServiceListUsersProcedure = "/podium.v1.UserService/ListUsers"
 	// UserServiceSetUserRoleProcedure is the fully-qualified name of the UserService's SetUserRole RPC.
 	UserServiceSetUserRoleProcedure = "/podium.v1.UserService/SetUserRole"
+	// UserServiceListRolesProcedure is the fully-qualified name of the UserService's ListRoles RPC.
+	UserServiceListRolesProcedure = "/podium.v1.UserService/ListRoles"
+	// UserServiceCreateRoleProcedure is the fully-qualified name of the UserService's CreateRole RPC.
+	UserServiceCreateRoleProcedure = "/podium.v1.UserService/CreateRole"
+	// UserServiceUpdateRoleProcedure is the fully-qualified name of the UserService's UpdateRole RPC.
+	UserServiceUpdateRoleProcedure = "/podium.v1.UserService/UpdateRole"
+	// UserServiceDeleteRoleProcedure is the fully-qualified name of the UserService's DeleteRole RPC.
+	UserServiceDeleteRoleProcedure = "/podium.v1.UserService/DeleteRole"
+	// UserServiceSetUserCustomRolesProcedure is the fully-qualified name of the UserService's
+	// SetUserCustomRoles RPC.
+	UserServiceSetUserCustomRolesProcedure = "/podium.v1.UserService/SetUserCustomRoles"
 )
 
 // UserServiceClient is a client for the podium.v1.UserService service.
@@ -46,6 +57,17 @@ type UserServiceClient interface {
 	// SetUserRole replaces the role on one login. Only an owner may call it. Demoting the
 	// last owner is FailedPrecondition: an instance with no owner cannot recover from the UI.
 	SetUserRole(context.Context, *connect.Request[v1.SetUserRoleRequest]) (*connect.Response[v1.SetUserRoleResponse], error)
+	// ListRoles is every role, built-in first, and the catalog of areas a role can grant.
+	// Anyone who may see Members may read it.
+	ListRoles(context.Context, *connect.Request[v1.ListRolesRequest]) (*connect.Response[v1.ListRolesResponse], error)
+	// CreateRole, UpdateRole and DeleteRole change the organization's custom roles. Only an
+	// owner may. UpdateRole on "member" changes what everybody signed in gets; owner and
+	// admin hold everything and cannot be changed or deleted.
+	CreateRole(context.Context, *connect.Request[v1.CreateRoleRequest]) (*connect.Response[v1.CreateRoleResponse], error)
+	UpdateRole(context.Context, *connect.Request[v1.UpdateRoleRequest]) (*connect.Response[v1.UpdateRoleResponse], error)
+	DeleteRole(context.Context, *connect.Request[v1.DeleteRoleRequest]) (*connect.Response[v1.DeleteRoleResponse], error)
+	// SetUserCustomRoles replaces the custom roles one login holds. Only an owner may.
+	SetUserCustomRoles(context.Context, *connect.Request[v1.SetUserCustomRolesRequest]) (*connect.Response[v1.SetUserCustomRolesResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the podium.v1.UserService service. By default, it
@@ -71,13 +93,48 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("SetUserRole")),
 			connect.WithClientOptions(opts...),
 		),
+		listRoles: connect.NewClient[v1.ListRolesRequest, v1.ListRolesResponse](
+			httpClient,
+			baseURL+UserServiceListRolesProcedure,
+			connect.WithSchema(userServiceMethods.ByName("ListRoles")),
+			connect.WithClientOptions(opts...),
+		),
+		createRole: connect.NewClient[v1.CreateRoleRequest, v1.CreateRoleResponse](
+			httpClient,
+			baseURL+UserServiceCreateRoleProcedure,
+			connect.WithSchema(userServiceMethods.ByName("CreateRole")),
+			connect.WithClientOptions(opts...),
+		),
+		updateRole: connect.NewClient[v1.UpdateRoleRequest, v1.UpdateRoleResponse](
+			httpClient,
+			baseURL+UserServiceUpdateRoleProcedure,
+			connect.WithSchema(userServiceMethods.ByName("UpdateRole")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteRole: connect.NewClient[v1.DeleteRoleRequest, v1.DeleteRoleResponse](
+			httpClient,
+			baseURL+UserServiceDeleteRoleProcedure,
+			connect.WithSchema(userServiceMethods.ByName("DeleteRole")),
+			connect.WithClientOptions(opts...),
+		),
+		setUserCustomRoles: connect.NewClient[v1.SetUserCustomRolesRequest, v1.SetUserCustomRolesResponse](
+			httpClient,
+			baseURL+UserServiceSetUserCustomRolesProcedure,
+			connect.WithSchema(userServiceMethods.ByName("SetUserCustomRoles")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
-	listUsers   *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
-	setUserRole *connect.Client[v1.SetUserRoleRequest, v1.SetUserRoleResponse]
+	listUsers          *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
+	setUserRole        *connect.Client[v1.SetUserRoleRequest, v1.SetUserRoleResponse]
+	listRoles          *connect.Client[v1.ListRolesRequest, v1.ListRolesResponse]
+	createRole         *connect.Client[v1.CreateRoleRequest, v1.CreateRoleResponse]
+	updateRole         *connect.Client[v1.UpdateRoleRequest, v1.UpdateRoleResponse]
+	deleteRole         *connect.Client[v1.DeleteRoleRequest, v1.DeleteRoleResponse]
+	setUserCustomRoles *connect.Client[v1.SetUserCustomRolesRequest, v1.SetUserCustomRolesResponse]
 }
 
 // ListUsers calls podium.v1.UserService.ListUsers.
@@ -90,6 +147,31 @@ func (c *userServiceClient) SetUserRole(ctx context.Context, req *connect.Reques
 	return c.setUserRole.CallUnary(ctx, req)
 }
 
+// ListRoles calls podium.v1.UserService.ListRoles.
+func (c *userServiceClient) ListRoles(ctx context.Context, req *connect.Request[v1.ListRolesRequest]) (*connect.Response[v1.ListRolesResponse], error) {
+	return c.listRoles.CallUnary(ctx, req)
+}
+
+// CreateRole calls podium.v1.UserService.CreateRole.
+func (c *userServiceClient) CreateRole(ctx context.Context, req *connect.Request[v1.CreateRoleRequest]) (*connect.Response[v1.CreateRoleResponse], error) {
+	return c.createRole.CallUnary(ctx, req)
+}
+
+// UpdateRole calls podium.v1.UserService.UpdateRole.
+func (c *userServiceClient) UpdateRole(ctx context.Context, req *connect.Request[v1.UpdateRoleRequest]) (*connect.Response[v1.UpdateRoleResponse], error) {
+	return c.updateRole.CallUnary(ctx, req)
+}
+
+// DeleteRole calls podium.v1.UserService.DeleteRole.
+func (c *userServiceClient) DeleteRole(ctx context.Context, req *connect.Request[v1.DeleteRoleRequest]) (*connect.Response[v1.DeleteRoleResponse], error) {
+	return c.deleteRole.CallUnary(ctx, req)
+}
+
+// SetUserCustomRoles calls podium.v1.UserService.SetUserCustomRoles.
+func (c *userServiceClient) SetUserCustomRoles(ctx context.Context, req *connect.Request[v1.SetUserCustomRolesRequest]) (*connect.Response[v1.SetUserCustomRolesResponse], error) {
+	return c.setUserCustomRoles.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the podium.v1.UserService service.
 type UserServiceHandler interface {
 	// ListUsers returns every login the control plane has seen, most recently seen first.
@@ -97,6 +179,17 @@ type UserServiceHandler interface {
 	// SetUserRole replaces the role on one login. Only an owner may call it. Demoting the
 	// last owner is FailedPrecondition: an instance with no owner cannot recover from the UI.
 	SetUserRole(context.Context, *connect.Request[v1.SetUserRoleRequest]) (*connect.Response[v1.SetUserRoleResponse], error)
+	// ListRoles is every role, built-in first, and the catalog of areas a role can grant.
+	// Anyone who may see Members may read it.
+	ListRoles(context.Context, *connect.Request[v1.ListRolesRequest]) (*connect.Response[v1.ListRolesResponse], error)
+	// CreateRole, UpdateRole and DeleteRole change the organization's custom roles. Only an
+	// owner may. UpdateRole on "member" changes what everybody signed in gets; owner and
+	// admin hold everything and cannot be changed or deleted.
+	CreateRole(context.Context, *connect.Request[v1.CreateRoleRequest]) (*connect.Response[v1.CreateRoleResponse], error)
+	UpdateRole(context.Context, *connect.Request[v1.UpdateRoleRequest]) (*connect.Response[v1.UpdateRoleResponse], error)
+	DeleteRole(context.Context, *connect.Request[v1.DeleteRoleRequest]) (*connect.Response[v1.DeleteRoleResponse], error)
+	// SetUserCustomRoles replaces the custom roles one login holds. Only an owner may.
+	SetUserCustomRoles(context.Context, *connect.Request[v1.SetUserCustomRolesRequest]) (*connect.Response[v1.SetUserCustomRolesResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -118,12 +211,52 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("SetUserRole")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceListRolesHandler := connect.NewUnaryHandler(
+		UserServiceListRolesProcedure,
+		svc.ListRoles,
+		connect.WithSchema(userServiceMethods.ByName("ListRoles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceCreateRoleHandler := connect.NewUnaryHandler(
+		UserServiceCreateRoleProcedure,
+		svc.CreateRole,
+		connect.WithSchema(userServiceMethods.ByName("CreateRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceUpdateRoleHandler := connect.NewUnaryHandler(
+		UserServiceUpdateRoleProcedure,
+		svc.UpdateRole,
+		connect.WithSchema(userServiceMethods.ByName("UpdateRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceDeleteRoleHandler := connect.NewUnaryHandler(
+		UserServiceDeleteRoleProcedure,
+		svc.DeleteRole,
+		connect.WithSchema(userServiceMethods.ByName("DeleteRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceSetUserCustomRolesHandler := connect.NewUnaryHandler(
+		UserServiceSetUserCustomRolesProcedure,
+		svc.SetUserCustomRoles,
+		connect.WithSchema(userServiceMethods.ByName("SetUserCustomRoles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/podium.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceListUsersProcedure:
 			userServiceListUsersHandler.ServeHTTP(w, r)
 		case UserServiceSetUserRoleProcedure:
 			userServiceSetUserRoleHandler.ServeHTTP(w, r)
+		case UserServiceListRolesProcedure:
+			userServiceListRolesHandler.ServeHTTP(w, r)
+		case UserServiceCreateRoleProcedure:
+			userServiceCreateRoleHandler.ServeHTTP(w, r)
+		case UserServiceUpdateRoleProcedure:
+			userServiceUpdateRoleHandler.ServeHTTP(w, r)
+		case UserServiceDeleteRoleProcedure:
+			userServiceDeleteRoleHandler.ServeHTTP(w, r)
+		case UserServiceSetUserCustomRolesProcedure:
+			userServiceSetUserCustomRolesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -139,4 +272,24 @@ func (UnimplementedUserServiceHandler) ListUsers(context.Context, *connect.Reque
 
 func (UnimplementedUserServiceHandler) SetUserRole(context.Context, *connect.Request[v1.SetUserRoleRequest]) (*connect.Response[v1.SetUserRoleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.SetUserRole is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) ListRoles(context.Context, *connect.Request[v1.ListRolesRequest]) (*connect.Response[v1.ListRolesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.ListRoles is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) CreateRole(context.Context, *connect.Request[v1.CreateRoleRequest]) (*connect.Response[v1.CreateRoleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.CreateRole is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) UpdateRole(context.Context, *connect.Request[v1.UpdateRoleRequest]) (*connect.Response[v1.UpdateRoleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.UpdateRole is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) DeleteRole(context.Context, *connect.Request[v1.DeleteRoleRequest]) (*connect.Response[v1.DeleteRoleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.DeleteRole is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) SetUserCustomRoles(context.Context, *connect.Request[v1.SetUserCustomRolesRequest]) (*connect.Response[v1.SetUserCustomRolesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.v1.UserService.SetUserCustomRoles is not implemented"))
 }

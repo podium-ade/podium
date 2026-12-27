@@ -79,6 +79,13 @@ func (s *IdentityService) WhoAmI(
 				out.ClaimDomain = store.EmailDomain(id.Login)
 			}
 			out.CanClaim = s.googleEnabled && out.ClaimDomain != "" && !out.Claimed
+			// Permissions are only what is enforced: with Google sign-in off, or before a
+			// claim, RestrictRBAC gates nobody and the UI must not either.
+			if s.googleEnabled && out.Claimed {
+				if caller, err := s.store.UserAccess(ctx, id.Login); err == nil {
+					out.Permissions = caller.Permissions.Strings()
+				}
+			}
 		}
 	}
 	return connect.NewResponse(out), nil

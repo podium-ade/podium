@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file podium/v1/user.proto.
  */
 export const file_podium_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChRwb2RpdW0vdjEvdXNlci5wcm90bxIJcG9kaXVtLnYxIpgBCgRVc2VyEg0KBWxvZ2luGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVyb2xlcxgDIAMoCRIVCg1ob3N0ZWRfZG9tYWluGAQgASgJEhMKC3BpY3R1cmVfdXJsGAUgASgJEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiEgoQTGlzdFVzZXJzUmVxdWVzdCIzChFMaXN0VXNlcnNSZXNwb25zZRIeCgV1c2VycxgBIAMoCzIPLnBvZGl1bS52MS5Vc2VyIjEKElNldFVzZXJSb2xlUmVxdWVzdBINCgVsb2dpbhgBIAEoCRIMCgRyb2xlGAIgASgJIjQKE1NldFVzZXJSb2xlUmVzcG9uc2USHQoEdXNlchgBIAEoCzIPLnBvZGl1bS52MS5Vc2VyMqMBCgtVc2VyU2VydmljZRJGCglMaXN0VXNlcnMSGy5wb2RpdW0udjEuTGlzdFVzZXJzUmVxdWVzdBocLnBvZGl1bS52MS5MaXN0VXNlcnNSZXNwb25zZRJMCgtTZXRVc2VyUm9sZRIdLnBvZGl1bS52MS5TZXRVc2VyUm9sZVJlcXVlc3QaHi5wb2RpdW0udjEuU2V0VXNlclJvbGVSZXNwb25zZUKfAQoNY29tLnBvZGl1bS52MUIJVXNlclByb3RvUAFaPmdpdGh1Yi5jb20vcG9kaXVtLWFkZS9wb2RpdW0vaW50ZXJuYWwvcHJvdG8vcG9kaXVtL3YxO3BvZGl1bXYxogIDUFhYqgIJUG9kaXVtLlYxygIJUG9kaXVtXFYx4gIVUG9kaXVtXFYxXEdQQk1ldGFkYXRh6gIKUG9kaXVtOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChRwb2RpdW0vdjEvdXNlci5wcm90bxIJcG9kaXVtLnYxIrEBCgRVc2VyEg0KBWxvZ2luGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVyb2xlcxgDIAMoCRIVCg1ob3N0ZWRfZG9tYWluGAQgASgJEhMKC3BpY3R1cmVfdXJsGAUgASgJEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3VzdG9tX3JvbGVfaWRzGAcgAygJIhIKEExpc3RVc2Vyc1JlcXVlc3QiMwoRTGlzdFVzZXJzUmVzcG9uc2USHgoFdXNlcnMYASADKAsyDy5wb2RpdW0udjEuVXNlciIxChJTZXRVc2VyUm9sZVJlcXVlc3QSDQoFbG9naW4YASABKAkSDAoEcm9sZRgCIAEoCSI0ChNTZXRVc2VyUm9sZVJlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlciKLAgoEUm9sZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEjUKC3Blcm1pc3Npb25zGAQgAygLMiAucG9kaXVtLnYxLlJvbGUuUGVybWlzc2lvbnNFbnRyeRIPCgdidWlsdGluGAUgASgIEhQKDG1lbWJlcl9jb3VudBgGIAEoBRISCgp1cGRhdGVkX2J5GAcgASgJEi4KCnVwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wGjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIuCg5QZXJtaXNzaW9uQXJlYRIMCgRhcmVhGAEgASgJEg4KBmxldmVscxgCIAMoCSISChBMaXN0Um9sZXNSZXF1ZXN0Il0KEUxpc3RSb2xlc1Jlc3BvbnNlEh4KBXJvbGVzGAEgAygLMg8ucG9kaXVtLnYxLlJvbGUSKAoFYXJlYXMYAiADKAsyGS5wb2RpdW0udjEuUGVybWlzc2lvbkFyZWEirgEKEUNyZWF0ZVJvbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSQgoLcGVybWlzc2lvbnMYAyADKAsyLS5wb2RpdW0udjEuQ3JlYXRlUm9sZVJlcXVlc3QuUGVybWlzc2lvbnNFbnRyeRoyChBQZXJtaXNzaW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiMwoSQ3JlYXRlUm9sZVJlc3BvbnNlEh0KBHJvbGUYASABKAsyDy5wb2RpdW0udjEuUm9sZSK6AQoRVXBkYXRlUm9sZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRJCCgtwZXJtaXNzaW9ucxgEIAMoCzItLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVxdWVzdC5QZXJtaXNzaW9uc0VudHJ5GjIKEFBlcm1pc3Npb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIzChJVcGRhdGVSb2xlUmVzcG9uc2USHQoEcm9sZRgBIAEoCzIPLnBvZGl1bS52MS5Sb2xlIh8KEURlbGV0ZVJvbGVSZXF1ZXN0EgoKAmlkGAEgASgJIhQKEkRlbGV0ZVJvbGVSZXNwb25zZSI8ChlTZXRVc2VyQ3VzdG9tUm9sZXNSZXF1ZXN0Eg0KBWxvZ2luGAEgASgJEhAKCHJvbGVfaWRzGAIgAygJIjsKGlNldFVzZXJDdXN0b21Sb2xlc1Jlc3BvbnNlEh0KBHVzZXIYASABKAsyDy5wb2RpdW0udjEuVXNlcjKvBAoLVXNlclNlcnZpY2USRgoJTGlzdFVzZXJzEhsucG9kaXVtLnYxLkxpc3RVc2Vyc1JlcXVlc3QaHC5wb2RpdW0udjEuTGlzdFVzZXJzUmVzcG9uc2USTAoLU2V0VXNlclJvbGUSHS5wb2RpdW0udjEuU2V0VXNlclJvbGVSZXF1ZXN0Gh4ucG9kaXVtLnYxLlNldFVzZXJSb2xlUmVzcG9uc2USRgoJTGlzdFJvbGVzEhsucG9kaXVtLnYxLkxpc3RSb2xlc1JlcXVlc3QaHC5wb2RpdW0udjEuTGlzdFJvbGVzUmVzcG9uc2USSQoKQ3JlYXRlUm9sZRIcLnBvZGl1bS52MS5DcmVhdGVSb2xlUmVxdWVzdBodLnBvZGl1bS52MS5DcmVhdGVSb2xlUmVzcG9uc2USSQoKVXBkYXRlUm9sZRIcLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVxdWVzdBodLnBvZGl1bS52MS5VcGRhdGVSb2xlUmVzcG9uc2USSQoKRGVsZXRlUm9sZRIcLnBvZGl1bS52MS5EZWxldGVSb2xlUmVxdWVzdBodLnBvZGl1bS52MS5EZWxldGVSb2xlUmVzcG9uc2USYQoSU2V0VXNlckN1c3RvbVJvbGVzEiQucG9kaXVtLnYxLlNldFVzZXJDdXN0b21Sb2xlc1JlcXVlc3QaJS5wb2RpdW0udjEuU2V0VXNlckN1c3RvbVJvbGVzUmVzcG9uc2VCnwEKDWNvbS5wb2RpdW0udjFCCVVzZXJQcm90b1ABWj5naXRodWIuY29tL3BvZGl1bS1hZGUvcG9kaXVtL2ludGVybmFsL3Byb3RvL3BvZGl1bS92MTtwb2RpdW12MaICA1BYWKoCCVBvZGl1bS5WMcoCCVBvZGl1bVxWMeICFVBvZGl1bVxWMVxHUEJNZXRhZGF0YeoCClBvZGl1bTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * User is a person Tailscale's WhoIs or a Google Workspace session has named. There is no
@@ -57,6 +57,13 @@ export type User = Message<"podium.v1.User"> & {
    * @generated from field: google.protobuf.Timestamp last_seen_at = 6;
    */
   lastSeenAt?: Timestamp | undefined;
+
+  /**
+   * custom_role_ids are the custom roles this login holds, on top of its built-in role.
+   *
+   * @generated from field: repeated string custom_role_ids = 7;
+   */
+  customRoleIds: string[];
 };
 
 /**
@@ -138,6 +145,286 @@ export const SetUserRoleResponseSchema: GenMessage<SetUserRoleResponse> = /*@__P
   messageDesc(file_podium_v1_user, 4);
 
 /**
+ * Role is a set of permissions people can hold. permissions maps each area of
+ * PermissionArea to "none", "view" or "edit"; every area is present.
+ *
+ * @generated from message podium.v1.Role
+ */
+export type Role = Message<"podium.v1.Role"> & {
+  /**
+   * id is "owner", "admin" or "member" for a built-in role, "role_…" for a custom one.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: map<string, string> permissions = 4;
+   */
+  permissions: { [key: string]: string };
+
+  /**
+   * @generated from field: bool builtin = 5;
+   */
+  builtin: boolean;
+
+  /**
+   * member_count is how many people hold the role. For member it is everybody recorded.
+   *
+   * @generated from field: int32 member_count = 6;
+   */
+  memberCount: number;
+
+  /**
+   * @generated from field: string updated_by = 7;
+   */
+  updatedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 8;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message podium.v1.Role.
+ * Use `create(RoleSchema)` to create a new message.
+ */
+export const RoleSchema: GenMessage<Role> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 5);
+
+/**
+ * PermissionArea is one area a role can grant, and the levels it offers besides "none".
+ *
+ * @generated from message podium.v1.PermissionArea
+ */
+export type PermissionArea = Message<"podium.v1.PermissionArea"> & {
+  /**
+   * @generated from field: string area = 1;
+   */
+  area: string;
+
+  /**
+   * @generated from field: repeated string levels = 2;
+   */
+  levels: string[];
+};
+
+/**
+ * Describes the message podium.v1.PermissionArea.
+ * Use `create(PermissionAreaSchema)` to create a new message.
+ */
+export const PermissionAreaSchema: GenMessage<PermissionArea> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 6);
+
+/**
+ * @generated from message podium.v1.ListRolesRequest
+ */
+export type ListRolesRequest = Message<"podium.v1.ListRolesRequest"> & {
+};
+
+/**
+ * Describes the message podium.v1.ListRolesRequest.
+ * Use `create(ListRolesRequestSchema)` to create a new message.
+ */
+export const ListRolesRequestSchema: GenMessage<ListRolesRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 7);
+
+/**
+ * @generated from message podium.v1.ListRolesResponse
+ */
+export type ListRolesResponse = Message<"podium.v1.ListRolesResponse"> & {
+  /**
+   * @generated from field: repeated podium.v1.Role roles = 1;
+   */
+  roles: Role[];
+
+  /**
+   * @generated from field: repeated podium.v1.PermissionArea areas = 2;
+   */
+  areas: PermissionArea[];
+};
+
+/**
+ * Describes the message podium.v1.ListRolesResponse.
+ * Use `create(ListRolesResponseSchema)` to create a new message.
+ */
+export const ListRolesResponseSchema: GenMessage<ListRolesResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 8);
+
+/**
+ * @generated from message podium.v1.CreateRoleRequest
+ */
+export type CreateRoleRequest = Message<"podium.v1.CreateRoleRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 2;
+   */
+  description: string;
+
+  /**
+   * @generated from field: map<string, string> permissions = 3;
+   */
+  permissions: { [key: string]: string };
+};
+
+/**
+ * Describes the message podium.v1.CreateRoleRequest.
+ * Use `create(CreateRoleRequestSchema)` to create a new message.
+ */
+export const CreateRoleRequestSchema: GenMessage<CreateRoleRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 9);
+
+/**
+ * @generated from message podium.v1.CreateRoleResponse
+ */
+export type CreateRoleResponse = Message<"podium.v1.CreateRoleResponse"> & {
+  /**
+   * @generated from field: podium.v1.Role role = 1;
+   */
+  role?: Role | undefined;
+};
+
+/**
+ * Describes the message podium.v1.CreateRoleResponse.
+ * Use `create(CreateRoleResponseSchema)` to create a new message.
+ */
+export const CreateRoleResponseSchema: GenMessage<CreateRoleResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 10);
+
+/**
+ * @generated from message podium.v1.UpdateRoleRequest
+ */
+export type UpdateRoleRequest = Message<"podium.v1.UpdateRoleRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: map<string, string> permissions = 4;
+   */
+  permissions: { [key: string]: string };
+};
+
+/**
+ * Describes the message podium.v1.UpdateRoleRequest.
+ * Use `create(UpdateRoleRequestSchema)` to create a new message.
+ */
+export const UpdateRoleRequestSchema: GenMessage<UpdateRoleRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 11);
+
+/**
+ * @generated from message podium.v1.UpdateRoleResponse
+ */
+export type UpdateRoleResponse = Message<"podium.v1.UpdateRoleResponse"> & {
+  /**
+   * @generated from field: podium.v1.Role role = 1;
+   */
+  role?: Role | undefined;
+};
+
+/**
+ * Describes the message podium.v1.UpdateRoleResponse.
+ * Use `create(UpdateRoleResponseSchema)` to create a new message.
+ */
+export const UpdateRoleResponseSchema: GenMessage<UpdateRoleResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 12);
+
+/**
+ * @generated from message podium.v1.DeleteRoleRequest
+ */
+export type DeleteRoleRequest = Message<"podium.v1.DeleteRoleRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message podium.v1.DeleteRoleRequest.
+ * Use `create(DeleteRoleRequestSchema)` to create a new message.
+ */
+export const DeleteRoleRequestSchema: GenMessage<DeleteRoleRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 13);
+
+/**
+ * @generated from message podium.v1.DeleteRoleResponse
+ */
+export type DeleteRoleResponse = Message<"podium.v1.DeleteRoleResponse"> & {
+};
+
+/**
+ * Describes the message podium.v1.DeleteRoleResponse.
+ * Use `create(DeleteRoleResponseSchema)` to create a new message.
+ */
+export const DeleteRoleResponseSchema: GenMessage<DeleteRoleResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 14);
+
+/**
+ * @generated from message podium.v1.SetUserCustomRolesRequest
+ */
+export type SetUserCustomRolesRequest = Message<"podium.v1.SetUserCustomRolesRequest"> & {
+  /**
+   * @generated from field: string login = 1;
+   */
+  login: string;
+
+  /**
+   * @generated from field: repeated string role_ids = 2;
+   */
+  roleIds: string[];
+};
+
+/**
+ * Describes the message podium.v1.SetUserCustomRolesRequest.
+ * Use `create(SetUserCustomRolesRequestSchema)` to create a new message.
+ */
+export const SetUserCustomRolesRequestSchema: GenMessage<SetUserCustomRolesRequest> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 15);
+
+/**
+ * @generated from message podium.v1.SetUserCustomRolesResponse
+ */
+export type SetUserCustomRolesResponse = Message<"podium.v1.SetUserCustomRolesResponse"> & {
+  /**
+   * @generated from field: podium.v1.User user = 1;
+   */
+  user?: User | undefined;
+};
+
+/**
+ * Describes the message podium.v1.SetUserCustomRolesResponse.
+ * Use `create(SetUserCustomRolesResponseSchema)` to create a new message.
+ */
+export const SetUserCustomRolesResponseSchema: GenMessage<SetUserCustomRolesResponse> = /*@__PURE__*/
+  messageDesc(file_podium_v1_user, 16);
+
+/**
  * UserService is who is on this instance, and what they may do.
  *
  * Roles are enforced on KindUser after a Google Workspace claim. The local token and every
@@ -168,6 +455,55 @@ export const UserService: GenService<{
     methodKind: "unary";
     input: typeof SetUserRoleRequestSchema;
     output: typeof SetUserRoleResponseSchema;
+  },
+  /**
+   * ListRoles is every role, built-in first, and the catalog of areas a role can grant.
+   * Anyone who may see Members may read it.
+   *
+   * @generated from rpc podium.v1.UserService.ListRoles
+   */
+  listRoles: {
+    methodKind: "unary";
+    input: typeof ListRolesRequestSchema;
+    output: typeof ListRolesResponseSchema;
+  },
+  /**
+   * CreateRole, UpdateRole and DeleteRole change the organization's custom roles. Only an
+   * owner may. UpdateRole on "member" changes what everybody signed in gets; owner and
+   * admin hold everything and cannot be changed or deleted.
+   *
+   * @generated from rpc podium.v1.UserService.CreateRole
+   */
+  createRole: {
+    methodKind: "unary";
+    input: typeof CreateRoleRequestSchema;
+    output: typeof CreateRoleResponseSchema;
+  },
+  /**
+   * @generated from rpc podium.v1.UserService.UpdateRole
+   */
+  updateRole: {
+    methodKind: "unary";
+    input: typeof UpdateRoleRequestSchema;
+    output: typeof UpdateRoleResponseSchema;
+  },
+  /**
+   * @generated from rpc podium.v1.UserService.DeleteRole
+   */
+  deleteRole: {
+    methodKind: "unary";
+    input: typeof DeleteRoleRequestSchema;
+    output: typeof DeleteRoleResponseSchema;
+  },
+  /**
+   * SetUserCustomRoles replaces the custom roles one login holds. Only an owner may.
+   *
+   * @generated from rpc podium.v1.UserService.SetUserCustomRoles
+   */
+  setUserCustomRoles: {
+    methodKind: "unary";
+    input: typeof SetUserCustomRolesRequestSchema;
+    output: typeof SetUserCustomRolesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_podium_v1_user, 0);
