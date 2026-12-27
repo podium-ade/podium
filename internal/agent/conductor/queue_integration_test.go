@@ -5,9 +5,6 @@ package conductor_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +18,7 @@ import (
 	"github.com/podium-ade/podium/internal/agent/conductor"
 	"github.com/podium-ade/podium/internal/agent/conductor/fakesource"
 	"github.com/podium-ade/podium/internal/agent/store"
+	"github.com/podium-ade/podium/internal/pgtest"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 )
 
@@ -407,20 +405,12 @@ func TestAQueueRowNobodyCanTakeIsRetriedNotSpunOn(t *testing.T) {
 func newStoreWithURL(t *testing.T) (*store.Store, string) {
 	t.Helper()
 	ctx := context.Background()
-	name := fmt.Sprintf("podium_agent_conductor_%d_%d", os.Getpid(), dbSeq.Add(1))
-	conn, err := pgx.Connect(ctx, adminURL)
-	require.NoError(t, err)
-	_, err = conn.Exec(ctx, fmt.Sprintf("create database %q", name))
-	require.NoError(t, err)
-	require.NoError(t, conn.Close(ctx))
-	u, err := url.Parse(adminURL)
-	require.NoError(t, err)
-	u.Path = "/" + name
-	st, err := store.New(ctx, u.String())
+	dsn := pgtest.NewDatabase(t, adminURL, "podium_agent_conductor")
+	st, err := store.New(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(st.Close)
 	require.NoError(t, st.Migrate(ctx))
-	return st, u.String()
+	return st, dsn
 }
 
 // heldRecorder is a dev source that, like the web chat, can leave a message out of its record

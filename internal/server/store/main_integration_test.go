@@ -5,25 +5,20 @@ package store
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/podium-ade/podium/internal/pgtest"
 	"github.com/podium-ade/podium/pkg/spec"
 )
 
 // One Postgres 16 container for the whole package; every test gets its own database inside it.
-var (
-	adminURL string
-	dbSeq    atomic.Int64
-)
+var adminURL string
 
 func TestMain(m *testing.M) {
 	// PODIUM_TEST_POSTGRES_URL is a server somebody already runs, for a machine with no
@@ -59,19 +54,7 @@ func TestMain(m *testing.M) {
 // newDatabase creates an empty database and returns its URL.
 func newDatabase(t *testing.T) string {
 	t.Helper()
-	ctx := context.Background()
-	name := fmt.Sprintf("podium_test_%d_%d", os.Getpid(), dbSeq.Add(1))
-
-	conn, err := pgx.Connect(ctx, adminURL)
-	require.NoError(t, err)
-	defer func() { _ = conn.Close(ctx) }()
-	_, err = conn.Exec(ctx, fmt.Sprintf("create database %q", name))
-	require.NoError(t, err)
-
-	u, err := url.Parse(adminURL)
-	require.NoError(t, err)
-	u.Path = "/" + name
-	return u.String()
+	return pgtest.NewDatabase(t, adminURL, "podium_test")
 }
 
 // newStore returns a migrated store on a database of its own.

@@ -14,15 +14,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -30,6 +27,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/pgtest"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 	"github.com/podium-ade/podium/internal/proto/podium/v1/podiumv1connect"
 	"github.com/podium-ade/podium/internal/server"
@@ -49,10 +47,7 @@ const agentToken = "agenttoken-integration"
 const assignTimeout = 20 * time.Second
 
 // One Postgres 16 container for the whole package; every harness gets its own database in it.
-var (
-	adminURL string
-	dbSeq    atomic.Int64
-)
+var adminURL string
 
 func TestMain(m *testing.M) {
 	// PODIUM_TEST_POSTGRES_URL is a server somebody already runs, for a machine with no
@@ -92,19 +87,7 @@ func runPostgres(ctx context.Context) (*postgres.PostgresContainer, error) {
 // newDatabase creates an empty database in the shared container and returns its URL.
 func newDatabase(t *testing.T) string {
 	t.Helper()
-	ctx := context.Background()
-	name := fmt.Sprintf("podium_server_test_%d_%d", os.Getpid(), dbSeq.Add(1))
-
-	conn, err := pgx.Connect(ctx, adminURL)
-	require.NoError(t, err)
-	defer func() { _ = conn.Close(ctx) }()
-	_, err = conn.Exec(ctx, fmt.Sprintf("create database %q", name))
-	require.NoError(t, err)
-
-	u, err := url.Parse(adminURL)
-	require.NoError(t, err)
-	u.Path = "/" + name
-	return u.String()
+	return pgtest.NewDatabase(t, adminURL, "podium_server_test")
 }
 
 // ---------------------------------------------------------------------------

@@ -10,9 +10,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"net/url"
 	"os"
-	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -21,14 +19,12 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/podium-ade/podium/internal/pgtest"
 	"github.com/podium-ade/podium/internal/server/store"
 	"github.com/podium-ade/podium/pkg/spec"
 )
 
-var (
-	adminURL string
-	dbSeq    atomic.Int64
-)
+var adminURL string
 
 func TestMain(m *testing.M) {
 	// PODIUM_TEST_POSTGRES_URL is a server somebody already runs, for a machine with no
@@ -63,19 +59,7 @@ func TestMain(m *testing.M) {
 
 func newDatabaseURL(t *testing.T) string {
 	t.Helper()
-	ctx := context.Background()
-	name := fmt.Sprintf("podium_secrets_%d_%d", os.Getpid(), dbSeq.Add(1))
-
-	conn, err := pgx.Connect(ctx, adminURL)
-	require.NoError(t, err)
-	defer func() { _ = conn.Close(ctx) }()
-	_, err = conn.Exec(ctx, fmt.Sprintf("create database %q", name))
-	require.NoError(t, err)
-
-	u, err := url.Parse(adminURL)
-	require.NoError(t, err)
-	u.Path = "/" + name
-	return u.String()
+	return pgtest.NewDatabase(t, adminURL, "podium_secrets")
 }
 
 // newService returns a migrated store, its URL and a service holding a fresh master key.

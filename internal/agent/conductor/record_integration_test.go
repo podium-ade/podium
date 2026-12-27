@@ -4,13 +4,9 @@ package conductor_test
 
 import (
 	"context"
-	"fmt"
-	"net/url"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +14,7 @@ import (
 	"github.com/podium-ade/podium/internal/agent/conductor"
 	"github.com/podium-ade/podium/internal/agent/conductor/fakesource"
 	"github.com/podium-ade/podium/internal/agent/store"
+	"github.com/podium-ade/podium/internal/pgtest"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 )
 
@@ -406,21 +403,13 @@ func TestAFrameReachesAWatcherOnAnotherConductor(t *testing.T) {
 func newStorePair(t *testing.T) (*store.Store, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
-	name := fmt.Sprintf("podium_agent_conductor_%d_%d", os.Getpid(), dbSeq.Add(1))
-	conn, err := pgx.Connect(ctx, adminURL)
-	require.NoError(t, err)
-	_, err = conn.Exec(ctx, fmt.Sprintf("create database %q", name))
-	require.NoError(t, err)
-	require.NoError(t, conn.Close(ctx))
-	u, err := url.Parse(adminURL)
-	require.NoError(t, err)
-	u.Path = "/" + name
+	dsn := pgtest.NewDatabase(t, adminURL, "podium_agent_conductor")
 
-	a, err := store.New(ctx, u.String())
+	a, err := store.New(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(a.Close)
 	require.NoError(t, a.Migrate(ctx))
-	b, err := store.New(ctx, u.String())
+	b, err := store.New(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(b.Close)
 	return a, b

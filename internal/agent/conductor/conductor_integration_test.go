@@ -10,16 +10,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,6 +28,7 @@ import (
 	"github.com/podium-ade/podium/internal/agent/podium"
 	"github.com/podium-ade/podium/internal/agent/profiles"
 	"github.com/podium-ade/podium/internal/agent/store"
+	"github.com/podium-ade/podium/internal/pgtest"
 	podiumv1 "github.com/podium-ade/podium/internal/proto/podium/v1"
 	"github.com/podium-ade/podium/pkg/spec"
 )
@@ -39,10 +37,7 @@ import (
 // step 19, and already what internal/agent's own tests use.
 const postgresImage = "pgvector/pgvector:pg16"
 
-var (
-	adminURL string
-	dbSeq    atomic.Int64
-)
+var adminURL string
 
 func TestMain(m *testing.M) {
 	// Before anything else, and before a container is started: with this set the process is
@@ -85,19 +80,9 @@ func TestMain(m *testing.M) {
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	name := fmt.Sprintf("podium_agent_conductor_%d_%d", os.Getpid(), dbSeq.Add(1))
+	dsn := pgtest.NewDatabase(t, adminURL, "podium_agent_conductor")
 
-	conn, err := pgx.Connect(ctx, adminURL)
-	require.NoError(t, err)
-	_, err = conn.Exec(ctx, fmt.Sprintf("create database %q", name))
-	require.NoError(t, err)
-	require.NoError(t, conn.Close(ctx))
-
-	u, err := url.Parse(adminURL)
-	require.NoError(t, err)
-	u.Path = "/" + name
-
-	st, err := store.New(ctx, u.String())
+	st, err := store.New(ctx, dsn)
 	require.NoError(t, err)
 	t.Cleanup(st.Close)
 	require.NoError(t, st.Migrate(ctx))
