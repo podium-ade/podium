@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlarmClock, Bot, Globe2, CalendarClock, MessageSquare, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -64,8 +64,29 @@ export function RemindersPanel() {
     // A reminder fires on its own, and "in 3 minutes" moves.
     refetchInterval: 30_000,
   });
-  const [creating, setCreating] = useState(false);
-  const [moving, setMoving] = useState<Reminder | null>(null);
+  const [creating, setCreatingState] = useState(false);
+  const [moving, setMovingState] = useState<Reminder | null>(null);
+  // A dialog here is mounted only while open, so it cannot hand focus back itself: the control
+  // that opened it gets it back on closing, as a keyboard user expects.
+  const opener = useRef<HTMLElement | null>(null);
+  const remember = () => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  };
+  const giveBack = () => {
+    const el = opener.current;
+    opener.current = null;
+    requestAnimationFrame(() => el?.isConnected && el.focus());
+  };
+  const setCreating = (open: boolean) => {
+    if (open) remember();
+    else giveBack();
+    setCreatingState(open);
+  };
+  const setMoving = (r: Reminder | null) => {
+    if (r) remember();
+    else giveBack();
+    setMovingState(r);
+  };
   const [showAll, setShowAll] = useState(false);
   const earlierId = useId();
   const zone = browserZone();
@@ -80,7 +101,11 @@ export function RemindersPanel() {
       await refresh();
       toast("Reminder cancelled.", "ok");
     },
-    onError: (err) => toast(errorMessage(err)),
+    // Cancelled in another tab, or fired meanwhile: say so, and show the list as it is now.
+    onError: async (err) => {
+      toast(sentence(errorMessage(err)));
+      await refresh();
+    },
   });
 
   const reminders = list.data?.reminders ?? [];
@@ -133,9 +158,12 @@ export function RemindersPanel() {
       {list.isSuccess && reminders.length > 0 ? (
         <div className="space-y-8">
           {waiting.length === 0 ? (
-            <p className="m-0 text-sm text-muted" data-testid="reminders-none-waiting">
+            <div
+              className="rounded-md border border-dashed border-line-strong px-4 py-5 text-sm text-muted sm:px-5"
+              data-testid="reminders-none-waiting"
+            >
               Nothing waiting. The ones that are over are below.
-            </p>
+            </div>
           ) : (
             <section aria-label="Coming up" className="space-y-6">
               {days.map((day) => (
@@ -213,6 +241,39 @@ export function RemindersPanel() {
         />
       ) : null}
     </PageFrame>
+  );
+}
+
+/** sentence is a server's message as the page says it: a capital first, a stop last. */
+function sentence(msg: string): string {
+  const t = msg.trim();
+  if (!t) return t;
+  const s = t[0]!.toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(s) ? s : `${s}.`;
+}
+
+/** LONG is how long a note may be before the row shows only its start, so a long one does not
+ * push its own Move and menu screens away. */
+const LONG = 280;
+
+/** Note is a reminder's note, the start of a long one with a control to read all of it. */
+function Note({ text, className }: { text: string; className: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > LONG;
+  return (
+    <div className="min-w-0">
+      <p className={cn("m-0 break-words whitespace-pre-wrap", long && !open && "line-clamp-4", className)}>{text}</p>
+      {long ? (
+        <button
+          type="button"
+          className="mt-1 text-xs font-medium text-muted underline-offset-4 hover:text-fg hover:underline focus-visible:underline focus-visible:outline-none"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? "Show less" : "Show all of it"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -315,7 +376,7 @@ function ReminderRow({
         <p className="m-0 mt-1.5 text-2xs text-faint">{zoneName(at, zone)}</p>
       </div>
       <div className="min-w-0 space-y-1.5">
-        <p className="m-0 text-base font-semibold break-words whitespace-pre-wrap text-fg">{r.note}</p>
+        <Note text={r.note} className="text-base font-semibold text-fg" />
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <OriginMark origin={originOf(r)} />
           <Where reminder={r} slackAlways={slackAlways} />
@@ -390,14 +451,13 @@ function PastRow({ reminder: r, zone }: { reminder: Reminder; zone: string }) {
         ) : null}
       </div>
       <div className="min-w-0 space-y-1">
-        <p
+        <Note
+          text={r.note}
           className={cn(
-            "m-0 text-sm font-medium break-words whitespace-pre-wrap",
+            "text-sm font-medium",
             r.status === "cancelled" ? "text-muted line-through decoration-line-strong" : "text-soft",
           )}
-        >
-          {r.note}
-        </p>
+        />
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <Where reminder={r} />
           {r.mode === "followup" ? <FollowUp /> : null}
@@ -459,7 +519,7 @@ function ReminderDialog({
     try {
       await onSave({ note: note.trim(), due, timezone, slackDm });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(sentence(errorMessage(err)));
     } finally {
       setSaving(false);
     }

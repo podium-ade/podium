@@ -18,7 +18,7 @@ export function ReminderChannels({ slackAvailable, slackDm }: { slackAvailable: 
   return (
     <section
       aria-label="How you are told"
-      className="m-0 divide-y divide-border overflow-hidden rounded-md border border-border bg-panel"
+      className="divide-y divide-border overflow-hidden rounded-md border border-border bg-panel"
     >
       <DesktopChannel />
       <SlackChannel available={slackAvailable} on={slackDm} />

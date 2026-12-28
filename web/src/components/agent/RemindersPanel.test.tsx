@@ -177,6 +177,44 @@ describe("RemindersPanel", () => {
     expect(screen.getByText(/Turn this off, or connect Slack again/)).toBeInTheDocument();
   });
 
+  it("says so, and shows the list as it is, when a reminder was cancelled elsewhere", async () => {
+    const { ConnectError, Code } = await import("@connectrpc/connect");
+    listReminders.mockResolvedValueOnce({ reminders: [reminder()], slackDmAvailable: false });
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false });
+    cancelReminder.mockRejectedValue(
+      new ConnectError("that reminder is not waiting any more: it fired or was cancelled, maybe in another tab", Code.NotFound),
+    );
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: /Actions for the reminder/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Cancel reminder" }));
+    expect(
+      await screen.findByText("That reminder is not waiting any more: it fired or was cancelled, maybe in another tab."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("reminder-row")).not.toBeInTheDocument());
+  });
+
+  it("gives focus back to what opened the dialog when it closes", async () => {
+    listReminders.mockResolvedValue({ reminders: [reminder()], slackDmAvailable: false });
+    mount();
+    const move = await screen.findByRole("button", { name: "Move" });
+    move.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(move).toHaveFocus());
+  });
+
+  it("shows the start of a long note, and all of it when asked", async () => {
+    const long = "Check the drivetrain stock levels across every warehouse. ".repeat(10);
+    listReminders.mockResolvedValue({ reminders: [reminder({ note: long })], slackDmAvailable: false });
+    mount();
+    const more = await screen.findByRole("button", { name: "Show all of it" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(more);
+    expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("cancels one that is waiting", async () => {
     listReminders.mockResolvedValue({ reminders: [reminder()], slackDmAvailable: false });
     cancelReminder.mockResolvedValue({});
