@@ -118,6 +118,10 @@ function MemoryList({ manage, withModel = true }: { manage: boolean; withModel?:
   const screen = useSuspenseQuery({
     queryKey: ["agent", "memories", "screen"],
     queryFn: readMemoryScreen,
+    // "Nothing remembered yet" is what somebody who just switched memory on is watching, and the
+    // first conversation ends that. A list with something in it stays still while it is read.
+    refetchInterval: ({ state: { data } }) =>
+      data?.kind === "ready" && data.page.items.length === 0 ? 5000 : false,
   });
 
   useEffect(() => {

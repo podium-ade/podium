@@ -291,6 +291,14 @@ describe("MemoryPanel", () => {
     expect(await screen.findByText("Nothing remembered yet.")).toBeInTheDocument();
   });
 
+  it("shows the first memory without a reload", async () => {
+    listMemories.mockResolvedValueOnce({ items: [], nextCursor: "", total: 0 });
+    listMemories.mockResolvedValue({ items: [memory], nextCursor: "", total: 1 });
+    mount();
+    expect(await screen.findByText("Nothing remembered yet.")).toBeInTheDocument();
+    expect(await screen.findByTestId("memory-row", {}, { timeout: 8000 })).toBeInTheDocument();
+  }, 12_000);
+
   it("keeps the list usable when the conductor is down", async () => {
     listMemories.mockRejectedValue(
       new ConnectError("podium-agent is not reachable", Code.Unavailable),
@@ -442,6 +450,7 @@ describe("Memory model settings", () => {
     );
     expect(setMemorySettings).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByTestId("memory-model-sheet")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("memory-model-change")).toHaveFocus());
     expect(within(card).getByTestId("memory-model-change")).toHaveTextContent("Haiku 5.5");
   });
 
@@ -524,9 +533,12 @@ describe("The memory switch", () => {
     expect(listMemories).not.toHaveBeenCalled();
 
     getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "starting" }));
-    await userEvent.click(within(card).getByRole("switch", { name: /Shared memory/ }));
+    const toggle = within(card).getByRole("switch", { name: "Shared memory" });
+    toggle.focus();
+    await userEvent.keyboard(" ");
     expect(setMemoryEnabled).toHaveBeenCalledWith({ enabled: true });
     await waitFor(() => expect(within(card).getByTestId("memory-engine-state")).toHaveTextContent("Starting"));
+    expect(toggle).toHaveFocus();
 
     getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "running" }));
     expect(await screen.findByTestId("memory-row", {}, { timeout: 4000 })).toBeInTheDocument();

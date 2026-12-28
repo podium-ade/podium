@@ -48,20 +48,25 @@ export function MemoryEngineCard({ settings, manage }: { settings: MemorySetting
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <h2 id="memory-engine-title" className="flex items-center gap-2 text-sm font-semibold text-fg">
-            Shared memory
+          <div className="flex items-center gap-2">
+            <h2 id="memory-engine-title" className="text-sm font-semibold text-fg">
+              Shared memory
+            </h2>
             <span data-testid="memory-engine-state" aria-live="polite">
               <Badge tone={tone}>{label}</Badge>
             </span>
-          </h2>
+          </div>
           <p className="text-xs leading-relaxed text-muted">{text}</p>
         </div>
         <Switch
           aria-labelledby="memory-engine-title"
           data-testid="memory-engine-switch"
           checked={settings.enabled}
-          disabled={!manage || set.isPending}
-          onCheckedChange={(on) => set.mutate(on)}
+          // Not disabled while saving: that would take the keyboard's focus away.
+          disabled={!manage}
+          onCheckedChange={(on) => {
+            if (!set.isPending) set.mutate(on);
+          }}
         />
       </div>
       {settings.engineError ? (
