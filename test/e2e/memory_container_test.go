@@ -115,6 +115,10 @@ func TestTheRealMemoryEngineSpeaksWhatTheClientExpects(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, found)
 
+	// A search past the engine's token limit is refused in words the client recognises.
+	_, err = client.Recall(ctx, strings.Repeat("a", 5000), 10)
+	require.ErrorIs(t, err, memory.ErrQueryTooLong)
+
 	// Retain is accepted. What it becomes is the engine's business; see the file comment.
 	require.NoError(t, client.Retain(ctx, memory.Item{
 		Content:    "Bob owns the Podium scheduler, and has since the 12.4 release.",

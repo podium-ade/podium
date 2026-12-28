@@ -58,6 +58,13 @@ var ErrUnreachable = errors.New("the memory service is not answering")
 // an empty page rather than a 404, so this only ever means "no such memory".
 var ErrNotFound = errors.New("no such memory")
 
+// ErrQueryTooLong is a search longer than Hindsight reads, which it counts in tokens.
+var ErrQueryTooLong = errors.New("the search is too long")
+
+// ErrDerived is a Forget of an observation. Hindsight worked it out from other facts and only
+// forgets those; the observation goes with them.
+var ErrDerived = errors.New("this memory was worked out from others and cannot be forgotten by itself")
+
 // ErrRedacted is what Retain answers when the content carries a redaction marker. A marker
 // means a secret was in that text and the node caught it on the way out; whatever the
 // sentence around it says, it is not a durable fact about the organisation, and a memory
@@ -394,6 +401,14 @@ func statusError(method, path string, res *http.Response) error {
 		}
 	}
 	switch res.StatusCode {
+	case http.StatusBadRequest:
+		// Hindsight gives these no code of their own, only words.
+		switch {
+		case strings.Contains(detail, "Query too long"):
+			return fmt.Errorf("%w (%s %s): %s", ErrQueryTooLong, method, path, detail)
+		case strings.Contains(detail, "Observations are derived"):
+			return fmt.Errorf("%w (%s %s): %s", ErrDerived, method, path, detail)
+		}
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return fmt.Errorf("%w (%s %s): %s", ErrUnauthorized, method, path, detail)
 	case http.StatusNotFound:
