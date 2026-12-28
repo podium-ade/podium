@@ -433,7 +433,13 @@ func ReminderTime(at, in, tz, fallback string, now time.Time) (time.Time, string
 		if d <= 0 {
 			return time.Time{}, "", fmt.Errorf("%w: in must be some time from now", ErrInvalidReminderCall)
 		}
-		return now.Add(d).Truncate(time.Minute), tz, nil
+		// On a whole minute, as people say times, and never before the span asked for: "in 1
+		// minute" said at 10:00:58 is 10:02, not two seconds away at 10:01.
+		due := now.Add(d)
+		if t := due.Truncate(time.Minute); t.Before(due) {
+			due = t.Add(time.Minute)
+		}
+		return due, tz, nil
 	case at != "":
 		if t, err := time.Parse(time.RFC3339, at); err == nil {
 			return t.UTC(), tz, nil
