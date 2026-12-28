@@ -35,6 +35,7 @@ import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { ConductorDown } from "./ConductorDown";
+import { DesktopNotifications } from "./DesktopNotifications";
 import { OriginMark } from "./OriginMark";
 import { TimezonePicker } from "./TimezonePicker";
 
@@ -99,6 +100,7 @@ export function RemindersPanel() {
         </Button>
       }
     >
+      {list.isSuccess ? <DesktopNotifications /> : null}
       {unreachable ? (
         <ConductorDown what="Reminders could not be read" onRetry={() => void list.refetch()} retrying={list.isFetching} />
       ) : null}

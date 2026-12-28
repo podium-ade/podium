@@ -106,6 +106,43 @@ describe("RemindersPanel", () => {
     expect(rows[1]).not.toHaveAttribute("data-next");
   });
 
+  it("asks the browser for desktop notifications from its switch", async () => {
+    const requestPermission = vi.fn(async () => {
+      Fake.permission = "granted";
+      return "granted";
+    });
+    const Fake = { permission: "default" as NotificationPermission, requestPermission };
+    vi.stubGlobal("Notification", Fake);
+    try {
+      listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false });
+      mount();
+      const toggle = await screen.findByRole("switch", { name: "Desktop notifications" });
+      expect(toggle).not.toBeChecked();
+      await userEvent.click(toggle);
+      await waitFor(() => expect(toggle).toBeChecked());
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Send a test" })).toBeInTheDocument();
+      await userEvent.click(toggle);
+      await waitFor(() => expect(toggle).not.toBeChecked());
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+      window.localStorage.clear();
+    }
+  });
+
+  it("says where to allow desktop notifications the browser blocks", async () => {
+    vi.stubGlobal("Notification", { permission: "denied", requestPermission: vi.fn() });
+    try {
+      listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false });
+      mount();
+      expect(await screen.findByRole("switch", { name: "Desktop notifications" })).toBeDisabled();
+      expect(screen.getByText(/blocks notifications from Podium/)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("cancels one that is waiting", async () => {
     listReminders.mockResolvedValue({ reminders: [reminder()], slackDmAvailable: false });
     cancelReminder.mockResolvedValue({});
