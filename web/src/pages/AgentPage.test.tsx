@@ -54,6 +54,7 @@ vi.mock("../lib/client", async () => {
       listTurns: (...a: unknown[]) => listTurns(...a),
       listChats: (...a: unknown[]) => listChats(...a),
       listMemories: () => Promise.resolve({ items: [], nextCursor: "" }),
+      getMemorySettings: () => Promise.resolve({ settings: { managed: false, providers: [] } }),
       listPlaybooks: (...a: unknown[]) => listPlaybooks(...a),
       streamChat: (...a: unknown[]) => streamChat(...a),
       getProfile: (...a: unknown[]) => getProfile(...a),

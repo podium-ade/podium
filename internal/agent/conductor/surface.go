@@ -51,6 +51,18 @@ func (c *Conductor) memoryFor(runsOn string) *BriefMemory {
 	return &m
 }
 
+// offeredMemory is memoryFor, or nothing while the memory cannot be used: the runtime fails a
+// turn whose memory server does not answer.
+func (c *Conductor) offeredMemory(ctx context.Context, runsOn string) *BriefMemory {
+	if c.memory == nil {
+		return nil
+	}
+	if _, usable := c.memoryIs(ctx); !usable {
+		return nil
+	}
+	return c.memoryFor(runsOn)
+}
+
 // placedRunsOn is where this job's turn runs, as turnSurfaceURL needs it: the host for the
 // assistant, or the playbook's runs_on resolved against the conductor's default.
 func (c *Conductor) placedRunsOn(ctx context.Context, j job) string {

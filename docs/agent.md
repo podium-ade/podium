@@ -3541,6 +3541,28 @@ Memory is optional. Leave `PODIUM_AGENT_MEMORY_URL` empty and every turn runs wi
 briefs carry no `memory` block, nothing is retained, `/readyz` does not probe it, and the Memory
 tab says so.
 
+### Switching it on and off
+
+The **Shared memory** switch on the Memory page starts and stops Hindsight. It needs edit access
+to memory (`SetMemoryEnabled`). A new install is off; one that was already using memory when it
+was upgraded is on.
+
+The `hindsight` container's entrypoint is
+[`memory-supervisor.py`](../deploy/memory-supervisor.py), which runs `hindsight-api` as a child
+process. Every two seconds it posts the engine's state to the conductor's `/memory-llm/engine`,
+with `PODIUM_AGENT_MEMORY_LLM_TOKEN` as its bearer, and is answered with whether the engine should
+be running. So nothing needs the Docker socket and nothing dials the container. A conductor that
+does not answer changes nothing: a running engine keeps running.
+
+- **Off**, the container is about 10 MB, briefs carry no `memory` block, and nothing is
+  retained. What was remembered stays in `podium_memory`.
+- **Starting or failed**, turns run without memory, because the runtime fails a turn whose memory
+  server does not answer. What they said is queued and handed over once the engine runs.
+- **Several conductors** share one switch and one engine state, in the conductor database.
+
+Without the token, or without the supervisor, Hindsight runs all the time and the page has no
+switch.
+
 ### What an agent can do with it
 
 The runtime adds three MCP tools to every turn's allow-list, whatever the playbook file says, and a
@@ -3580,7 +3602,8 @@ a memory every future turn reads is the last place that belongs.
 
 A retain happens **after** the answer is posted and the outcome is on the triggering message, on
 its own goroutine with a 10-second budget. A memory outage is a log line and a bump on
-`podium_agent_memory_retain_total{result="error"}`. It is never said in the conversation, and it
+`podium_agent_memory_retain_total{result="error"}`, and the item waits in `memory_retains` until
+the engine takes it, for at most seven days. It is never said in the conversation, and it
 never fails or delays a turn.
 
 ### Accepted is not retained
@@ -3673,6 +3696,7 @@ by tag **and** digest. Notes an operator needs:
   The token is deliberately not `PODIUM_AGENT_MEMORY_API_KEY`: every turn holds that one, and
   this one spends the organisation's model key. To give Hindsight its own key instead, set
   `PODIUM_MEMORY_LLM_PROVIDER`, `_MODEL`, `_API_KEY` and an empty `PODIUM_MEMORY_LLM_BASE_URL`.
+  The switch works either way.
 - **The models are baked into the image.** It comes up in seconds with no HuggingFace egress and
   needs no volume of its own — every byte of state is in `podium_memory`.
 - **Hindsight's own web UI (port 9999) is not published.** Podium's UI is the front door.

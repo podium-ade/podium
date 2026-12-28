@@ -15,6 +15,7 @@
 | `docker-compose.tailnet.yml` | the same deployment on a tailnet, so workers can be on other machines: no published ports at all, no token anywhere, and it **fails closed** on every credential rather than shipping defaults. Also one file — the Postgres script is inline in it too |
 | `docker-compose.host.yml` | the same deployment on **this machine's network** (LAN, WireGuard, a corporate VPN): `network_mode: host` for the server, conductor and a co-located worker, local-transport token, fails closed. Linux Engine; on a Mac use `make stack-up` |
 | `docker-compose.dev.yml` | Postgres, with Hindsight and the object store behind profiles, for running the binaries by hand |
+| `memory-supervisor.py` | the memory container's entrypoint: starts and stops Hindsight as the Memory page says. Inline in the three distributed compose files, and a test keeps the copies identical |
 | `run-host.sh` | runs `podium-server`, `podium-agent` and `podium-node` as host binaries from the same `.env`. `make stack-up` |
 | `.env.example` | **every** `PODIUM_*` variable, commented. A test fails the build if the code reads one this file does not mention |
 | `install-node.sh` | turns a Linux machine into a worker: checks, downloads, verifies, configures, starts, waits |
@@ -78,7 +79,7 @@ is affected.
 
 | | what it unlocks | without it |
 |---|---|---|
-| a model chosen on the Memory page | the agents' shared memory | nothing new is remembered. Hindsight calls the conductor for extraction, which spends one of the keys saved under Models. `PODIUM_MEMORY_LLM_API_KEY`, with an empty `PODIUM_MEMORY_LLM_BASE_URL`, gives Hindsight a key of its own instead |
+| the switch and a model, both on the Memory page | the agents' shared memory | nothing is remembered. Hindsight calls the conductor for extraction, which spends one of the keys saved under Models. `PODIUM_MEMORY_LLM_API_KEY`, with an empty `PODIUM_MEMORY_LLM_BASE_URL`, gives Hindsight a key of its own instead |
 | `PODIUM_NODE_ENROLL_TOKEN` | a worker's **first** run | the node cannot enrol. Single-use, one hour, and only a running control plane can mint one: `docker compose run --rm cli node enroll-token --label demo`. After enrolling, `identity.json` is the identity and this is never read again |
 | `PODIUM_AGENT_SLACK_APP_TOKEN` + `PODIUM_AGENT_SLACK_BOT_TOKEN` | the Slack source | no Slack bot. **Both or neither** — one alone is a startup error naming the other. Access → Connections stores the same pair and replaces these on the next start |
 | `PODIUM_AGENT_LINEAR_API_KEY` | the Linear source | no Linear source. A key that is set and does not work stops the conductor at boot |
@@ -204,7 +205,8 @@ Then, each switching on one feature and each optional:
 | `PODIUM_AGENT_SKILLS_HOST` | compose only: host path (or volume name) bind-mounted at `PODIUM_AGENT_SKILLS_DIR`. Unset is the named volume `agent-skills` |
 | `PODIUM_AGENT_HOST_RUNTIME` + `PODIUM_AGENT_RUNNER_BIN` | answer a turn as a child process instead of a container. Opt-in, and a security decision — read [`../docs/security.md`](../docs/security.md) first. `auto` under `make stack-up` means this checkout's own build |
 
-The memory service is a container of its own. By default it holds no model key:
+The memory service is a container of its own, which runs Hindsight only while memory is switched
+on in the web UI (`memory-supervisor.py`, inline in the compose files). By default it holds no model key:
 `PODIUM_AGENT_MEMORY_LLM_TOKEN` is what it presents to the conductor's `/memory-llm/` route,
 and the conductor spends the key chosen on the Memory page. That token must differ from
 `PODIUM_AGENT_MEMORY_API_KEY`, which every turn's container holds. Reads need no model at all;

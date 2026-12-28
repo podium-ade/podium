@@ -304,7 +304,9 @@ server v0.4.0 (e4f5g6h)
    safe. There is no down-migration and no rollback — take the Postgres backup first.
 3. **Then the shared memory** (`hindsight`), after `postgres` and before `agent`. It runs its
    own migrations at startup and needs the `vector` extension in `podium_memory` — see the
-   recipe below if the volume predates it.
+   recipe below if the volume predates it. A memory in use stays switched on across the upgrade
+   that adds the Memory page's switch. The container needs `PODIUM_AGENT_MEMORY_LLM_TOKEN`
+   for that switch: without it Hindsight runs all the time, as it used to.
 4. **Then the conductor** (`agent`).
 5. **Then the workers**, one at a time. A worker upgrade is also what starts mapping
    `host.docker.internal` into a task container, which is what lets a turn reach the shared
@@ -528,7 +530,27 @@ run with no memory and nothing is retained. Set it and `PODIUM_AGENT_MEMORY_API_
 the conductor. Setting the URL without the key is a startup error naming the key: the memory
 service has no authentication until it is given one.
 
+### Memory will not switch on
+
+The Memory page shows the engine's state and, when it failed, its own error. It is tried again by
+itself, at most a minute apart.
+
+- **Not reporting**: the `hindsight` container is stopped, or cannot reach the conductor, or
+  holds a different `PODIUM_AGENT_MEMORY_LLM_TOKEN` from it. `docker compose logs --tail 50
+  hindsight` says which.
+- **Failed, `database "podium_memory" does not exist`**: the volume predates it; the recipe is
+  above.
+- **Failed, `the engine was killed (SIGKILL)`**: usually the machine ran out of memory.
+- **No switch at all**: the memory service is one Podium does not start and stop — it runs
+  without the compose files' `memory-supervisor.py` in front of it, or without the token above.
+
+A turn that finishes while the engine is starting or down is kept in the conductor's database
+(`memory_retains`) and handed over when it answers, for up to seven days.
+
 ### The conductor's readyz says `memory unreachable`
+
+Only while memory is switched on: a memory that is off, or still starting, does not make the
+conductor unready.
 
 ```sh
 curl -si http://127.0.0.1:8888/health           # the memory service's own, unauthenticated
@@ -546,8 +568,8 @@ docker compose logs --tail 50 hindsight
   `HINDSIGHT_API_TENANT_API_KEY` disagree. The compose files build both from the same variable,
   so this is a hand-run container or a `.env` that changed without a restart of both.
 
-Meanwhile turns keep working: `podium_agent_memory_retain_total{result="error"}` counts what was
-not remembered, and nothing about it reaches a conversation.
+Meanwhile turns keep working: `podium_agent_memory_retain_total{result="error"}` counts what the
+memory refused, each kept to be handed over later, and nothing about it reaches a conversation.
 
 ### An agent's `recall` fails inside a turn but the conductor is fine
 

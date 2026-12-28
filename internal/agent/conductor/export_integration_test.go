@@ -225,3 +225,7 @@ func (c *Conductor) SystemRoutineForTest(ctx context.Context, token string) (sto
 	}
 	return c.systemRoutineFor(ctx, g)
 }
+
+// HandOverRetainsForTest is one pass over the turns queued for the shared memory, which leaves
+// one that is refused due at once.
+func (c *Conductor) HandOverRetainsForTest(ctx context.Context) { c.handOverRetains(ctx, 0) }

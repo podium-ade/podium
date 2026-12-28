@@ -103,6 +103,9 @@ service AgentService {
   // The pair is tried with one small completion first; a pair that does not answer is not
   // saved. Admin or owner only.
   rpc SetMemorySettings(SetMemorySettingsRequest) returns (SetMemorySettingsResponse);
+  // SetMemoryEnabled switches the memory engine on or off. It returns before the engine has
+  // started or stopped; GetMemorySettings says how far it got.
+  rpc SetMemoryEnabled(SetMemoryEnabledRequest) returns (SetMemoryEnabledResponse);
   // ListPlaybooks reports the profile's playbooks so the chat can offer them. Nothing secret:
   // a name, an image and which one the chat starts with.
   rpc ListPlaybooks(ListPlaybooksRequest) returns (ListPlaybooksResponse);
@@ -1499,6 +1502,16 @@ message MemorySettings {
   bool proxy_enabled = 5;
   // providers is every provider, and whether its saved key can be used for this.
   repeated MemoryProviderOption providers = 6;
+  // managed is whether Podium starts and stops the memory engine. When false it runs by
+  // itself, and the three fields below mean nothing.
+  bool managed = 7;
+  // enabled is the switch: whether the engine should be running.
+  bool enabled = 8;
+  // engine_state is what it is doing: off, starting, running, failed, or silent when the
+  // memory container has stopped reporting.
+  string engine_state = 9;
+  // engine_error is why it failed, in its own words. Empty otherwise.
+  string engine_error = 10;
 }
 
 // MemoryProviderOption is one provider extraction could spend.
@@ -1522,6 +1535,14 @@ message SetMemorySettingsRequest {
 }
 
 message SetMemorySettingsResponse {
+  MemorySettings settings = 1;
+}
+
+message SetMemoryEnabledRequest {
+  bool enabled = 1;
+}
+
+message SetMemoryEnabledResponse {
   MemorySettings settings = 1;
 }
 

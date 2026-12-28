@@ -114,6 +114,9 @@ const (
 	// AgentServiceSetMemorySettingsProcedure is the fully-qualified name of the AgentService's
 	// SetMemorySettings RPC.
 	AgentServiceSetMemorySettingsProcedure = "/podium.agent.v1.AgentService/SetMemorySettings"
+	// AgentServiceSetMemoryEnabledProcedure is the fully-qualified name of the AgentService's
+	// SetMemoryEnabled RPC.
+	AgentServiceSetMemoryEnabledProcedure = "/podium.agent.v1.AgentService/SetMemoryEnabled"
 	// AgentServiceListPlaybooksProcedure is the fully-qualified name of the AgentService's
 	// ListPlaybooks RPC.
 	AgentServiceListPlaybooksProcedure = "/podium.agent.v1.AgentService/ListPlaybooks"
@@ -418,6 +421,9 @@ type AgentServiceClient interface {
 	// The pair is tried with one small completion first; a pair that does not answer is not
 	// saved. Admin or owner only.
 	SetMemorySettings(context.Context, *connect.Request[v1.SetMemorySettingsRequest]) (*connect.Response[v1.SetMemorySettingsResponse], error)
+	// SetMemoryEnabled switches the memory engine on or off. It returns before the engine has
+	// started or stopped; GetMemorySettings says how far it got.
+	SetMemoryEnabled(context.Context, *connect.Request[v1.SetMemoryEnabledRequest]) (*connect.Response[v1.SetMemoryEnabledResponse], error)
 	// ListPlaybooks reports the profile's playbooks so the chat can offer them. Nothing secret:
 	// a name, an image and which one the chat starts with.
 	ListPlaybooks(context.Context, *connect.Request[v1.ListPlaybooksRequest]) (*connect.Response[v1.ListPlaybooksResponse], error)
@@ -836,6 +842,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceSetMemorySettingsProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("SetMemorySettings")),
+			connect.WithClientOptions(opts...),
+		),
+		setMemoryEnabled: connect.NewClient[v1.SetMemoryEnabledRequest, v1.SetMemoryEnabledResponse](
+			httpClient,
+			baseURL+AgentServiceSetMemoryEnabledProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SetMemoryEnabled")),
 			connect.WithClientOptions(opts...),
 		),
 		listPlaybooks: connect.NewClient[v1.ListPlaybooksRequest, v1.ListPlaybooksResponse](
@@ -1304,6 +1316,7 @@ type agentServiceClient struct {
 	deleteMemory               *connect.Client[v1.DeleteMemoryRequest, v1.DeleteMemoryResponse]
 	getMemorySettings          *connect.Client[v1.GetMemorySettingsRequest, v1.GetMemorySettingsResponse]
 	setMemorySettings          *connect.Client[v1.SetMemorySettingsRequest, v1.SetMemorySettingsResponse]
+	setMemoryEnabled           *connect.Client[v1.SetMemoryEnabledRequest, v1.SetMemoryEnabledResponse]
 	listPlaybooks              *connect.Client[v1.ListPlaybooksRequest, v1.ListPlaybooksResponse]
 	getProfile                 *connect.Client[v1.GetProfileRequest, v1.GetProfileResponse]
 	updateProfile              *connect.Client[v1.UpdateProfileRequest, v1.UpdateProfileResponse]
@@ -1521,6 +1534,11 @@ func (c *agentServiceClient) GetMemorySettings(ctx context.Context, req *connect
 // SetMemorySettings calls podium.agent.v1.AgentService.SetMemorySettings.
 func (c *agentServiceClient) SetMemorySettings(ctx context.Context, req *connect.Request[v1.SetMemorySettingsRequest]) (*connect.Response[v1.SetMemorySettingsResponse], error) {
 	return c.setMemorySettings.CallUnary(ctx, req)
+}
+
+// SetMemoryEnabled calls podium.agent.v1.AgentService.SetMemoryEnabled.
+func (c *agentServiceClient) SetMemoryEnabled(ctx context.Context, req *connect.Request[v1.SetMemoryEnabledRequest]) (*connect.Response[v1.SetMemoryEnabledResponse], error) {
+	return c.setMemoryEnabled.CallUnary(ctx, req)
 }
 
 // ListPlaybooks calls podium.agent.v1.AgentService.ListPlaybooks.
@@ -1979,6 +1997,9 @@ type AgentServiceHandler interface {
 	// The pair is tried with one small completion first; a pair that does not answer is not
 	// saved. Admin or owner only.
 	SetMemorySettings(context.Context, *connect.Request[v1.SetMemorySettingsRequest]) (*connect.Response[v1.SetMemorySettingsResponse], error)
+	// SetMemoryEnabled switches the memory engine on or off. It returns before the engine has
+	// started or stopped; GetMemorySettings says how far it got.
+	SetMemoryEnabled(context.Context, *connect.Request[v1.SetMemoryEnabledRequest]) (*connect.Response[v1.SetMemoryEnabledResponse], error)
 	// ListPlaybooks reports the profile's playbooks so the chat can offer them. Nothing secret:
 	// a name, an image and which one the chat starts with.
 	ListPlaybooks(context.Context, *connect.Request[v1.ListPlaybooksRequest]) (*connect.Response[v1.ListPlaybooksResponse], error)
@@ -2393,6 +2414,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceSetMemorySettingsProcedure,
 		svc.SetMemorySettings,
 		connect.WithSchema(agentServiceMethods.ByName("SetMemorySettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceSetMemoryEnabledHandler := connect.NewUnaryHandler(
+		AgentServiceSetMemoryEnabledProcedure,
+		svc.SetMemoryEnabled,
+		connect.WithSchema(agentServiceMethods.ByName("SetMemoryEnabled")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceListPlaybooksHandler := connect.NewUnaryHandler(
@@ -2887,6 +2914,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceGetMemorySettingsHandler.ServeHTTP(w, r)
 		case AgentServiceSetMemorySettingsProcedure:
 			agentServiceSetMemorySettingsHandler.ServeHTTP(w, r)
+		case AgentServiceSetMemoryEnabledProcedure:
+			agentServiceSetMemoryEnabledHandler.ServeHTTP(w, r)
 		case AgentServiceListPlaybooksProcedure:
 			agentServiceListPlaybooksHandler.ServeHTTP(w, r)
 		case AgentServiceGetProfileProcedure:
@@ -3154,6 +3183,10 @@ func (UnimplementedAgentServiceHandler) GetMemorySettings(context.Context, *conn
 
 func (UnimplementedAgentServiceHandler) SetMemorySettings(context.Context, *connect.Request[v1.SetMemorySettingsRequest]) (*connect.Response[v1.SetMemorySettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.AgentService.SetMemorySettings is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SetMemoryEnabled(context.Context, *connect.Request[v1.SetMemoryEnabledRequest]) (*connect.Response[v1.SetMemoryEnabledResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.AgentService.SetMemoryEnabled is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) ListPlaybooks(context.Context, *connect.Request[v1.ListPlaybooksRequest]) (*connect.Response[v1.ListPlaybooksResponse], error) {

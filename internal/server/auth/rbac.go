@@ -224,6 +224,7 @@ var catalog = map[string]rule{
 	agentv1connect.AgentServicePollProviderOAuthProcedure:          signedIn(),
 	agentv1connect.AgentServiceDeleteMemoryProcedure:               edit(access.Memory),
 	agentv1connect.AgentServiceSetMemorySettingsProcedure:          edit(access.Memory),
+	agentv1connect.AgentServiceSetMemoryEnabledProcedure:           edit(access.Memory),
 	agentv1connect.AgentServiceUpdateProfileProcedure:              edit(access.Assistants),
 	agentv1connect.AgentServiceUpdateProfileFileProcedure:          edit(access.Assistants),
 	agentv1connect.AgentServiceReloadProfileDirProcedure:           edit(access.Assistants),

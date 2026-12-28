@@ -236,6 +236,13 @@ type McpServer struct {
 	Fallback           bool
 }
 
+type MemoryRetain struct {
+	TurnID    string
+	Item      []byte
+	NextAt    time.Time
+	CreatedAt time.Time
+}
+
 type Notification struct {
 	ID        int64
 	Login     string

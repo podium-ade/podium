@@ -5,11 +5,13 @@ package conductor_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -405,4 +407,119 @@ func TestAMemoryOutageDoesNotCostTheAnswer(t *testing.T) {
 		string(conductor.ReactionWorking), string(conductor.ReactionDone),
 	}, reactions(records))
 	assert.Empty(t, hs.Retained())
+}
+
+// ---------------------------------------------------------------------------
+// a memory that cannot take it yet
+// ---------------------------------------------------------------------------
+
+// memoryIs is a memory switched to enabled and usable, both of which a test can change.
+type memoryIs struct{ enabled, usable atomic.Bool }
+
+func (m *memoryIs) with(client memory.Client) func(*conductor.Options) {
+	return func(o *conductor.Options) {
+		withMemory(client)(o)
+		o.MemoryState = func(context.Context) (bool, bool) { return m.enabled.Load(), m.usable.Load() }
+	}
+}
+
+// queuedRetain is whether a turn is waiting. A lease of nothing leaves it due.
+func queuedRetain(t *testing.T, st *store.Store) bool {
+	t.Helper()
+	_, err := st.ClaimMemoryRetain(context.Background(), 0)
+	if errors.Is(err, store.ErrNotFound) {
+		return false
+	}
+	require.NoError(t, err)
+	return true
+}
+
+// One item the engine always refuses must not hold up the ones behind it.
+func TestARefusedRetainGoesBehindTheOthers(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	require.NoError(t, st.QueueMemoryRetain(ctx, "turn_refused", []byte(`{}`)))
+	require.NoError(t, st.QueueMemoryRetain(ctx, "turn_behind", []byte(`{}`)))
+
+	first, err := st.ClaimMemoryRetain(ctx, time.Minute)
+	require.NoError(t, err)
+	assert.Equal(t, "turn_refused", first.TurnID)
+	second, err := st.ClaimMemoryRetain(ctx, time.Minute)
+	require.NoError(t, err)
+	assert.Equal(t, "turn_behind", second.TurnID)
+	_, err = st.ClaimMemoryRetain(ctx, time.Minute)
+	assert.ErrorIs(t, err, store.ErrNotFound, "both are in somebody's hands")
+}
+
+// TestATurnFinishedWhileMemoryStartsIsRemembered: memory was switched on and the engine is not
+// up yet. The turn runs without it, and what it said is handed over once it is.
+func TestATurnFinishedWhileMemoryStartsIsRemembered(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	hs := newFakeHindsight(t)
+	answering(fake, "Bob owns the scheduler.")
+	src := fakesource.New(conductor.SourceSlack)
+	t.Cleanup(src.Close)
+	var is memoryIs
+	is.enabled.Store(true)
+
+	ev := slackish("C1/1.1", "who owns it?")
+	c := startWith(t, st, fake, src, is.with(hs.client(t)))
+	require.NoError(t, src.Send(context.Background(), ev))
+	waitFor(t, 30*time.Second, "the turn to be queued", func() bool { return queuedRetain(t, st) })
+	assert.Nil(t, decodeBrief(t, fake.Specs()[0]).Memory,
+		"the runtime fails a turn whose memory server does not answer, so it is not offered one")
+	assert.Empty(t, hs.Retained())
+
+	c.cond.HandOverRetainsForTest(context.Background())
+	assert.Empty(t, hs.Retained(), "still starting")
+
+	// Up, and refusing: the turn is kept.
+	is.usable.Store(true)
+	hs.fail(http.StatusInternalServerError)
+	c.cond.HandOverRetainsForTest(context.Background())
+
+	hs.fail(http.StatusOK)
+	require.True(t, queuedRetain(t, st))
+	c.cond.HandOverRetainsForTest(context.Background())
+	items := awaitRetains(t, hs, 1)
+	assert.Equal(t, turnOf(t, st, ev.SourceKey).ID, items[len(items)-1].DocumentID)
+	assert.Contains(t, items[len(items)-1].Content, "Bob owns the scheduler.")
+	assert.False(t, queuedRetain(t, st), "handed over once")
+}
+
+func TestATurnFinishedWhileMemoryIsOffIsNotRemembered(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	hs := newFakeHindsight(t)
+	answering(fake, "Bob owns the scheduler.")
+	src := fakesource.New(conductor.SourceSlack)
+	t.Cleanup(src.Close)
+	var is memoryIs
+
+	ev := slackish("C1/1.1", "who owns it?")
+	startWith(t, st, fake, src, is.with(hs.client(t)))
+	require.NoError(t, src.Send(context.Background(), ev))
+	awaitOutcome(t, src, conductor.ReactionDone)
+	time.Sleep(500 * time.Millisecond)
+	assert.False(t, queuedRetain(t, st))
+	assert.Empty(t, hs.Retained())
+}
+
+// A secret in an answer must not reach the database by way of the queue either.
+func TestARedactedAnswerIsNotQueued(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	hs := newFakeHindsight(t)
+	answering(fake, "the token is [redacted:GH_TOKEN]")
+	src := fakesource.New(conductor.SourceSlack)
+	t.Cleanup(src.Close)
+	var is memoryIs
+	is.enabled.Store(true)
+
+	startWith(t, st, fake, src, is.with(hs.client(t)))
+	require.NoError(t, src.Send(context.Background(), slackish("C1/1.1", "what is it?")))
+	awaitOutcome(t, src, conductor.ReactionDone)
+	time.Sleep(500 * time.Millisecond)
+	assert.False(t, queuedRetain(t, st))
 }

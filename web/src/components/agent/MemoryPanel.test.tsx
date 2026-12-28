@@ -18,6 +18,7 @@ const searchMemories = vi.fn();
 const deleteMemory = vi.fn();
 const getMemorySettings = vi.fn();
 const setMemorySettings = vi.fn();
+const setMemoryEnabled = vi.fn();
 const listAgents = vi.fn();
 
 vi.mock("../../lib/client", async () => {
@@ -30,6 +31,7 @@ vi.mock("../../lib/client", async () => {
       deleteMemory: (...a: unknown[]) => deleteMemory(...a),
       getMemorySettings: (...a: unknown[]) => getMemorySettings(...a),
       setMemorySettings: (...a: unknown[]) => setMemorySettings(...a),
+      setMemoryEnabled: (...a: unknown[]) => setMemoryEnabled(...a),
       listAgents: (...a: unknown[]) => listAgents(...a),
     },
   };
@@ -497,5 +499,59 @@ describe("Memory model settings", () => {
     const card = await screen.findByTestId("memory-model");
     expect(within(card).getByText(/uses the key it was started with/)).toBeInTheDocument();
     expect(within(card).queryByTestId("memory-model-change")).toBeNull();
+  });
+});
+
+describe("The memory switch", () => {
+  const engine = (over: Record<string, unknown>) => ({
+    settings: settings({ managed: true, enabled: false, engineState: "off", engineError: "", ...over }),
+  });
+
+  beforeEach(() => {
+    for (const f of [listMemories, getMemorySettings, setMemoryEnabled, listAgents]) f.mockReset();
+    listMemories.mockResolvedValue({ items: [memory], nextCursor: "", total: 1 });
+    listAgents.mockResolvedValue({ agents: backends });
+  });
+
+  it("turns memory on, says so while it starts, and lists what is remembered once it runs", async () => {
+    getMemorySettings.mockResolvedValue(engine({}));
+    setMemoryEnabled.mockResolvedValue(engine({ enabled: true, engineState: "starting" }));
+    mount(admin());
+    const card = await screen.findByTestId("memory-engine");
+    expect(within(card).getByTestId("memory-engine-state")).toHaveTextContent("Off");
+    // The model can be chosen before memory is on; the list has nothing to read from.
+    expect(await screen.findByTestId("memory-model")).toBeInTheDocument();
+    expect(listMemories).not.toHaveBeenCalled();
+
+    getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "starting" }));
+    await userEvent.click(within(card).getByRole("switch", { name: /Shared memory/ }));
+    expect(setMemoryEnabled).toHaveBeenCalledWith({ enabled: true });
+    await waitFor(() => expect(within(card).getByTestId("memory-engine-state")).toHaveTextContent("Starting"));
+
+    getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "running" }));
+    expect(await screen.findByTestId("memory-row", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(within(card).getByTestId("memory-engine-state")).toHaveTextContent("Running");
+  });
+
+  it("shows why the engine could not start", async () => {
+    getMemorySettings.mockResolvedValue(
+      engine({ enabled: true, engineState: "failed", engineError: 'database "podium_memory" does not exist' }),
+    );
+    mount(admin());
+    expect(await screen.findByTestId("memory-engine-error")).toHaveTextContent("does not exist");
+    expect(screen.getByTestId("memory-engine-state")).toHaveTextContent("Failed");
+  });
+
+  it("shows a member the state without letting them change it", async () => {
+    getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "running" }));
+    mount(member());
+    expect(await screen.findByTestId("memory-engine-switch")).toBeDisabled();
+  });
+
+  it("has no switch where Podium does not run the engine", async () => {
+    getMemorySettings.mockResolvedValue({ settings: settings() });
+    mount(admin());
+    await screen.findByTestId("memory-row");
+    expect(screen.queryByTestId("memory-engine")).toBeNull();
   });
 });

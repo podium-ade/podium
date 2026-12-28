@@ -27,14 +27,16 @@ const hostNetworkTransport = "host"
 // initSecrets are the values `init` mints. They are separated from the rendering so the
 // rendering is a pure function and can be tested without touching the filesystem.
 type initSecrets struct {
-	PGPassword    string
-	LocalToken    string
-	S3SecretKey   string
-	AgentToken    string
-	AgentAPIToken string
-	MasterKey     string // the path the key was written to
-	Transport     string
-	Tailnet       string
+	PGPassword     string
+	LocalToken     string
+	S3SecretKey    string
+	AgentToken     string
+	AgentAPIToken  string
+	MemoryAPIKey   string
+	MemoryLLMToken string
+	MasterKey      string // the path the key was written to
+	Transport      string
+	Tailnet        string
 }
 
 func newInitCommand() *cobra.Command {
@@ -98,6 +100,8 @@ func newInitCommand() *cobra.Command {
 				{&values.S3SecretKey, 24},
 				{&values.AgentToken, 32},
 				{&values.AgentAPIToken, 32},
+				{&values.MemoryAPIKey, 32},
+				{&values.MemoryLLMToken, 32},
 			} {
 				if *gen.dst, err = randomSecret(gen.bytes); err != nil {
 					return err
@@ -220,6 +224,12 @@ func renderEnv(v initSecrets) string {
 	b.WriteString("# the conductor accepts nothing else, so the two must agree — which is why it is\n")
 	b.WriteString("# minted here rather than left to be filled in. Every compose file requires it.\n")
 	b.WriteString("PODIUM_AGENT_TOKEN=" + v.AgentToken + "\n\n")
+
+	b.WriteString("# The agents' shared memory, which is switched on from the Memory page. The first guards\n")
+	b.WriteString("# the memory itself, and every agent turn holds it. The second is what the memory\n")
+	b.WriteString("# container presents to the conductor, whose model key it can spend: keep them different.\n")
+	b.WriteString("PODIUM_AGENT_MEMORY_API_KEY=" + v.MemoryAPIKey + "\n")
+	b.WriteString("PODIUM_AGENT_MEMORY_LLM_TOKEN=" + v.MemoryLLMToken + "\n\n")
 
 	b.WriteString("# Podium's own single-use enrollment token, from `podium node enroll-token`.\n")
 	b.WriteString("# Needed on a worker's first run only. Not the same thing as TS_AUTHKEY.\n")

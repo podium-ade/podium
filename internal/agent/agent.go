@@ -393,15 +393,17 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Agent, e
 	ticketReader := tickets.New(tickets.Options{Store: st, App: a.live.ticketApp, Logger: logger})
 
 	a.conductor, err = conductor.New(conductor.Options{
-		Store:                 st,
-		Podium:                a.podium,
-		Profiles:              live,
-		Sources:               sources,
-		Metrics:               conductor.NewMetrics(registry),
-		Logger:                logger,
-		Memory:                briefMemory,
-		MemorySandboxMCPURL:   memorySandboxMCPURL,
-		MemoryClient:          a.memory,
+		Store:               st,
+		Podium:              a.podium,
+		Profiles:            live,
+		Sources:             sources,
+		Metrics:             conductor.NewMetrics(registry),
+		Logger:              logger,
+		Memory:              briefMemory,
+		MemorySandboxMCPURL: memorySandboxMCPURL,
+		MemoryClient:        a.memory,
+		// Resolved when a turn asks: a.svc is built after the conductor.
+		MemoryState:           func(ctx context.Context) (bool, bool) { return a.svc.MemoryState(ctx) },
 		XAIBaseURL:            a.cfg.XAIBaseURL,
 		OpenAIBaseURL:         a.cfg.OpenAIBaseURL,
 		OpenAICodexBaseURL:    a.cfg.OpenAICodexBaseURL,
@@ -605,6 +607,7 @@ func (a *Agent) mux(registry *prometheus.Registry) http.Handler {
 		// The memory service's fact extraction, forwarded to the model chosen on the Memory
 		// page. Its own bearer, not the operator token: see config.MemoryLLMToken.
 		root.Handle(api.MemoryLLMPath, a.svc.MemoryLLMHandler())
+		root.Handle(api.MemoryEnginePath, a.svc.MemoryEngineHandler())
 	}
 	if a.chatHost != nil {
 		// The chat host's model gateway and tools. Each request names a conversation by a
@@ -697,7 +700,7 @@ func (a *Agent) readyz(w http.ResponseWriter, r *http.Request) {
 	// The memory service is a dependency of every turn's prompt, so a conductor that
 	// cannot reach it is not ready — but a turn still runs and finishes without it, which
 	// is why this is last and why nothing else in the process treats it as fatal.
-	if a.memory != nil {
+	if _, usable := a.svc.MemoryState(ctx); usable {
 		if err := a.memory.Ready(ctx); err != nil {
 			a.logger.WarnContext(ctx, "readyz: the shared memory is unreachable", "error", err)
 			writePlain(w, http.StatusServiceUnavailable, "memory unreachable")

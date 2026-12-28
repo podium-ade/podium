@@ -62,6 +62,13 @@ services:
   hindsight:
     profiles: ["memory"]
     image: ghcr.io/vectorize-io/hindsight:0.9.2@sha256:84ab276b8f501546deb6ea9c64a57291718b4e16a59dd9e02a02fdd5adfe9028
+    # Not Hindsight itself but what starts and stops it: the switch on the Memory page. It asks
+    # the conductor whether memory is on, so it needs no Docker socket. Off is about 10 MB.
+    entrypoint: ["python3", "-u", "/memory-supervisor.py"]
+    init: true
+    stop_grace_period: 45s                  # Hindsight finishes what it is extracting
+    volumes:
+      - ./memory-supervisor.py:/memory-supervisor.py:ro
     container_name: podium-dev-hindsight
     depends_on:
       postgres:
@@ -80,7 +87,8 @@ services:
       HINDSIGHT_API_LLM_PROVIDER: ${PODIUM_MEMORY_LLM_PROVIDER:-anthropic}
       HINDSIGHT_API_LLM_MODEL: ${PODIUM_MEMORY_LLM_MODEL:-claude-opus-5}
       HINDSIGHT_API_LLM_API_KEY: ${PODIUM_MEMORY_LLM_API_KEY:-}
-      # To choose the key on the Memory page instead, the conductor has to be reachable from
+      # To choose the key on the Memory page instead, and switch memory on and off there, the
+      # conductor has to be reachable from
       # this container: PODIUM_MEMORY_LLM_PROVIDER=openai, PODIUM_MEMORY_LLM_MODEL=podium,
       # PODIUM_MEMORY_LLM_BASE_URL=http://<conductor>:8090/memory-llm/v1 and
       # PODIUM_MEMORY_LLM_API_KEY=$PODIUM_AGENT_MEMORY_LLM_TOKEN.
@@ -91,7 +99,8 @@ services:
     ports:
       - "${PODIUM_MEMORY_BIND:-127.0.0.1}:${PODIUM_MEMORY_PORT:-8888}:8888"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8888/health >/dev/null || exit 1"]
+      # Switched off is healthy, or `up --wait` would never return.
+      test: ["CMD-SHELL", "grep -qx off /tmp/memory-engine 2>/dev/null || curl -fsS http://127.0.0.1:8888/health >/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 30
