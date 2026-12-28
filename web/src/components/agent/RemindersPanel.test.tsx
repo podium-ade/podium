@@ -13,6 +13,7 @@ const listReminders = vi.fn();
 const createReminder = vi.fn();
 const cancelReminder = vi.fn();
 const rescheduleReminder = vi.fn();
+const setReminderPrefs = vi.fn();
 
 vi.mock("../../lib/client", async () => {
   const actual = await vi.importActual<typeof import("../../lib/client")>("../../lib/client");
@@ -23,6 +24,7 @@ vi.mock("../../lib/client", async () => {
       createReminder: (...a: unknown[]) => createReminder(...a),
       cancelReminder: (...a: unknown[]) => cancelReminder(...a),
       rescheduleReminder: (...a: unknown[]) => rescheduleReminder(...a),
+      setReminderPrefs: (...a: unknown[]) => setReminderPrefs(...a),
     },
   };
 });
@@ -60,7 +62,7 @@ function mount() {
 
 describe("RemindersPanel", () => {
   beforeEach(() => {
-    for (const fn of [listReminders, createReminder, cancelReminder, rescheduleReminder]) fn.mockReset();
+    for (const fn of [listReminders, createReminder, cancelReminder, rescheduleReminder, setReminderPrefs]) fn.mockReset();
   });
 
   it("lists what is coming up, where each is said, and what became of the earlier ones", async () => {
@@ -141,6 +143,38 @@ describe("RemindersPanel", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("sends every reminder on Slack once the person turns it on", async () => {
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: true, prefs: { slackDm: false } });
+    setReminderPrefs.mockResolvedValue({ prefs: { slackDm: true } });
+    mount();
+    const toggle = await screen.findByRole("switch", { name: "Slack direct messages" });
+    expect(toggle).not.toBeChecked();
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: true, prefs: { slackDm: true } });
+    await userEvent.click(toggle);
+    await waitFor(() => expect(setReminderPrefs).toHaveBeenCalledWith({ prefs: { slackDm: true } }));
+    await waitFor(() => expect(toggle).toBeChecked());
+
+    // Then a reminder set here goes to Slack whatever its own switch says.
+    await userEvent.click(screen.getByTestId("reminders-new-empty"));
+    const own = screen.getByRole("switch", { name: "Also send it to me on Slack" });
+    expect(own).toBeChecked();
+    expect(own).toBeDisabled();
+    expect(screen.getByText(/Every reminder of yours goes to you on Slack/)).toBeInTheDocument();
+  });
+
+  it("cannot send every reminder on Slack while Slack is not connected, but can stop", async () => {
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false, prefs: { slackDm: false } });
+    const first = mount();
+    expect(await screen.findByRole("switch", { name: "Slack direct messages" })).toBeDisabled();
+    first.unmount();
+
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false, prefs: { slackDm: true } });
+    mount();
+    const toggle = await screen.findByRole("switch", { name: "Slack direct messages" });
+    expect(toggle).toBeEnabled();
+    expect(screen.getByText(/Turn this off, or connect Slack again/)).toBeInTheDocument();
   });
 
   it("cancels one that is waiting", async () => {

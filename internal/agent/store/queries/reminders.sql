@@ -79,3 +79,15 @@ update reminders set turn_id = @turn_id::text where id = @id;
 -- name: CountFollowUpsSince :one
 select count(*)::int from reminders
  where owner_login = @owner_login and mode = 'followup' and status = 'fired' and fired_at >= @since::timestamptz;
+
+-- GetReminderPrefs is how a person wants to be told of their reminders (0061). No row is the
+-- default.
+-- name: GetReminderPrefs :one
+select * from reminder_prefs where login = @login;
+
+-- SetReminderPrefs records how a person wants to be told of their reminders.
+-- name: SetReminderPrefs :one
+insert into reminder_prefs (login, slack_dm, updated_at)
+values (@login, @slack_dm, now())
+on conflict (login) do update set slack_dm = excluded.slack_dm, updated_at = excluded.updated_at
+returning *;

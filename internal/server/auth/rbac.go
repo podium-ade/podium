@@ -214,6 +214,7 @@ var catalog = map[string]rule{
 	agentv1connect.AgentServiceCreateReminderProcedure:     edit(access.Routines),
 	agentv1connect.AgentServiceCancelReminderProcedure:     edit(access.Routines),
 	agentv1connect.AgentServiceRescheduleReminderProcedure: edit(access.Routines),
+	agentv1connect.AgentServiceSetReminderPrefsProcedure:   edit(access.Routines),
 	// Every person's routines as metadata, and the per-person limits: admins.
 	agentv1connect.AgentServiceListMemberRoutinesProcedure: adminOnly(),
 	agentv1connect.AgentServiceSetRoutineLimitsProcedure:   adminOnly(),

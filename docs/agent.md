@@ -4736,10 +4736,30 @@ everyone in that conversation sees it.
 A conversation with a reminder of yours waiting shows it in its header, with how soon it is;
 it opens the Reminders page. Only you see it.
 
+### How you are told
+
+Every reminder goes to the inbox, and one set in a conversation is said there. The Reminders
+page has two more, each a switch at the top of the page:
+
+- **Desktop notifications** are this browser's. Turning the switch on is what asks the browser
+  for permission (a browser lets a page ask only from a click). A reminder that comes due while
+  Podium is in a background tab or behind another window then pops up on the computer, once,
+  tagged with its inbox row, so two open tabs show it once; clicking it opens the conversation,
+  or the inbox. While Podium is on screen the toast is enough. It needs a Podium tab open
+  somewhere, and the inbox is then polled in the background too. A browser that blocked them
+  says so, and where to allow them; one with no Notification API, or one that takes them only
+  from a service worker (Android Chrome), shows no switch, or silently none. The choice is kept
+  in the browser (`localStorage`), as the permission is.
+- **Slack direct messages** are the person's, kept by the conductor (`reminder_prefs`, `0061`),
+  so they hold in every browser and with none open: every reminder of theirs is sent to them on
+  Slack too, as one set on the page with **Also send it to me on Slack** is. One set in a Slack
+  thread is said there already and is not sent again. It is refused while Slack is not
+  connected; turning it off never is.
+
 ### When it fires
 
 ```
-tick ─► due? ─► inbox item (once) ─► Slack DM if asked (once)
+tick ─► due? ─► inbox item (once) ─► Slack DM if asked, on it or for all (once)
                      │
                      └─ in a conversation? ── no ─► fired
                               │
@@ -4801,9 +4821,9 @@ that went by in the last five minutes counts as now. A note is at most 2,000 cha
 A nudge needs nothing beyond the conductor's database, so every conductor has the scheduler and
 only the leader runs it. A follow-up needs the web chat and a host runtime, as a routine does. A
 Slack message needs Slack connected when the reminder fires; without it the reminder is in the
-inbox alone. The RPCs are `ListReminders`, `CreateReminder`, `CancelReminder` and
-`RescheduleReminder`, each answering for the caller's own reminders. Table: `reminders`, and
-`notifications.reminder_id` (`0060`).
+inbox alone. The RPCs are `ListReminders`, `CreateReminder`, `CancelReminder`,
+`RescheduleReminder` and `SetReminderPrefs`, each answering for the caller's own reminders.
+Tables: `reminders`, and `notifications.reminder_id` (`0060`); `reminder_prefs` (`0061`).
 
 ---
 

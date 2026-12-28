@@ -280,3 +280,33 @@ func TestRemindersAreListedByConversation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, all, 3)
 }
+
+func TestAPersonsReminderPrefsAreTheirsAndDefaultToNone(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+
+	p, err := s.GetReminderPrefs(ctx, "ana@acme.com")
+	require.NoError(t, err)
+	assert.False(t, p.SlackDM, "nobody is sent every reminder on Slack until they ask")
+
+	p, err = s.SetReminderPrefs(ctx, "ana@acme.com", ReminderPrefs{SlackDM: true})
+	require.NoError(t, err)
+	assert.True(t, p.SlackDM)
+	p, err = s.GetReminderPrefs(ctx, "ana@acme.com")
+	require.NoError(t, err)
+	assert.True(t, p.SlackDM)
+
+	other, err := s.GetReminderPrefs(ctx, "ben@acme.com")
+	require.NoError(t, err)
+	assert.False(t, other.SlackDM, "one person's preference is not another's")
+
+	p, err = s.SetReminderPrefs(ctx, "ana@acme.com", ReminderPrefs{SlackDM: false})
+	require.NoError(t, err)
+	assert.False(t, p.SlackDM)
+
+	assert.True(t, ReminderPrefs{SlackDM: true}.DirectMessage(Reminder{SourceKind: "chat"}))
+	assert.True(t, ReminderPrefs{SlackDM: true}.DirectMessage(Reminder{}))
+	assert.False(t, ReminderPrefs{SlackDM: true}.DirectMessage(Reminder{SourceKind: "slack"}))
+	assert.True(t, ReminderPrefs{}.DirectMessage(Reminder{SourceKind: "slack", SlackDM: true}))
+	assert.False(t, ReminderPrefs{}.DirectMessage(Reminder{SourceKind: "chat"}))
+}

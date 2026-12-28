@@ -310,3 +310,40 @@ func reminderFromRow(r db.Reminder) Reminder {
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
+
+// ReminderPrefs is how one person wants to be told of their reminders, beyond the inbox and
+// the conversation each was set in.
+type ReminderPrefs struct {
+	// SlackDM sends every reminder of theirs as a Slack direct message too, but those set in a
+	// Slack thread, which are said there.
+	SlackDM bool
+}
+
+// DirectMessage is whether r goes to its owner as a Slack direct message, with their prefs:
+// asked for on the reminder itself, or for all of theirs. One set in a Slack thread is said in
+// Slack already; only asking on the reminder sends it twice.
+func (p ReminderPrefs) DirectMessage(r Reminder) bool {
+	return r.SlackDM || (p.SlackDM && r.SourceKind != "slack")
+}
+
+// GetReminderPrefs is how login wants to be told of their reminders; the default for one who
+// never said.
+func (s *Store) GetReminderPrefs(ctx context.Context, login string) (ReminderPrefs, error) {
+	row, err := s.q.GetReminderPrefs(ctx, login)
+	if noRows(err) {
+		return ReminderPrefs{}, nil
+	}
+	if err != nil {
+		return ReminderPrefs{}, fmt.Errorf("read the reminder preferences of %s: %w", login, err)
+	}
+	return ReminderPrefs{SlackDM: row.SlackDm}, nil
+}
+
+// SetReminderPrefs records how login wants to be told of their reminders.
+func (s *Store) SetReminderPrefs(ctx context.Context, login string, p ReminderPrefs) (ReminderPrefs, error) {
+	row, err := s.q.SetReminderPrefs(ctx, db.SetReminderPrefsParams{Login: login, SlackDm: p.SlackDM})
+	if err != nil {
+		return ReminderPrefs{}, fmt.Errorf("record the reminder preferences of %s: %w", login, err)
+	}
+	return ReminderPrefs{SlackDM: row.SlackDm}, nil
+}

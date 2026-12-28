@@ -314,6 +314,9 @@ service AgentService {
   rpc CancelReminder(CancelReminderRequest) returns (CancelReminderResponse);
   // RescheduleReminder moves one to a new time: one waiting, or one that fired, armed again.
   rpc RescheduleReminder(RescheduleReminderRequest) returns (RescheduleReminderResponse);
+  // SetReminderPrefs records how the caller wants to be told of their reminders, beyond the
+  // inbox and the conversation each was set in.
+  rpc SetReminderPrefs(SetReminderPrefsRequest) returns (SetReminderPrefsResponse);
   // CreateRoutine opens the routine and its chat.
   rpc CreateRoutine(CreateRoutineRequest) returns (CreateRoutineResponse);
   rpc UpdateRoutine(UpdateRoutineRequest) returns (UpdateRoutineResponse);
@@ -565,6 +568,24 @@ message ListRemindersResponse {
   bool slack_dm_available = 2;
   // max_pending is how many reminders one person may have waiting.
   int32 max_pending = 3;
+  // prefs is how the caller wants to be told of their reminders.
+  ReminderPrefs prefs = 4;
+}
+
+// ReminderPrefs is how one person wants to be told of their reminders, beyond the inbox and the
+// conversation each was set in.
+message ReminderPrefs {
+  // slack_dm sends every reminder of theirs as a Slack direct message too, but those set in a
+  // Slack thread, which are said there already.
+  bool slack_dm = 1;
+}
+
+message SetReminderPrefsRequest {
+  ReminderPrefs prefs = 1;
+}
+
+message SetReminderPrefsResponse {
+  ReminderPrefs prefs = 1;
 }
 
 message CreateReminderRequest {

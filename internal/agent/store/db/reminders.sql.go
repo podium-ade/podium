@@ -253,6 +253,19 @@ func (q *Queries) GetReminder(ctx context.Context, id string) (Reminder, error) 
 	return i, err
 }
 
+const getReminderPrefs = `-- name: GetReminderPrefs :one
+select login, slack_dm, updated_at from reminder_prefs where login = $1
+`
+
+// GetReminderPrefs is how a person wants to be told of their reminders (0061). No row is the
+// default.
+func (q *Queries) GetReminderPrefs(ctx context.Context, login string) (ReminderPref, error) {
+	row := q.db.QueryRow(ctx, getReminderPrefs, login)
+	var i ReminderPref
+	err := row.Scan(&i.Login, &i.SlackDm, &i.UpdatedAt)
+	return i, err
+}
+
 const linkReminderTurn = `-- name: LinkReminderTurn :exec
 update reminders set turn_id = $1::text where id = $2
 `
@@ -386,5 +399,25 @@ func (q *Queries) RescheduleReminder(ctx context.Context, arg RescheduleReminder
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const setReminderPrefs = `-- name: SetReminderPrefs :one
+insert into reminder_prefs (login, slack_dm, updated_at)
+values ($1, $2, now())
+on conflict (login) do update set slack_dm = excluded.slack_dm, updated_at = excluded.updated_at
+returning login, slack_dm, updated_at
+`
+
+type SetReminderPrefsParams struct {
+	Login   string
+	SlackDm bool
+}
+
+// SetReminderPrefs records how a person wants to be told of their reminders.
+func (q *Queries) SetReminderPrefs(ctx context.Context, arg SetReminderPrefsParams) (ReminderPref, error) {
+	row := q.db.QueryRow(ctx, setReminderPrefs, arg.Login, arg.SlackDm)
+	var i ReminderPref
+	err := row.Scan(&i.Login, &i.SlackDm, &i.UpdatedAt)
 	return i, err
 }

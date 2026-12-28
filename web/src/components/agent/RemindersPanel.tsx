@@ -35,7 +35,7 @@ import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { ConductorDown } from "./ConductorDown";
-import { DesktopNotifications } from "./DesktopNotifications";
+import { ReminderChannels } from "./ReminderChannels";
 import { OriginMark } from "./OriginMark";
 import { TimezonePicker } from "./TimezonePicker";
 
@@ -100,7 +100,9 @@ export function RemindersPanel() {
         </Button>
       }
     >
-      {list.isSuccess ? <DesktopNotifications /> : null}
+      {list.isSuccess ? (
+        <ReminderChannels slackAvailable={list.data.slackDmAvailable} slackDm={list.data.prefs?.slackDm ?? false} />
+      ) : null}
       {unreachable ? (
         <ConductorDown what="Reminders could not be read" onRetry={() => void list.refetch()} retrying={list.isFetching} />
       ) : null}
@@ -145,6 +147,7 @@ export function RemindersPanel() {
                       zone={zone}
                       now={now}
                       next={r.id === waiting[0]?.id}
+                      slackAlways={list.data?.prefs?.slackDm ?? false}
                       busy={cancel.isPending && cancel.variables?.id === r.id}
                       onMove={() => setMoving(r)}
                       onCancel={() => cancel.mutate(r)}
@@ -180,6 +183,7 @@ export function RemindersPanel() {
       {creating ? (
         <ReminderDialog
           slackAvailable={list.data?.slackDmAvailable ?? false}
+          slackAlways={list.data?.prefs?.slackDm ?? false}
           onClose={() => setCreating(false)}
           onSave={async ({ note, due, timezone, slackDm }) => {
             const res = await agent.createReminder({
@@ -243,9 +247,9 @@ function originOf(r: Reminder): string {
 }
 
 /** Where says where a reminder is said, after its mark: the conversation, linked, or the inbox. */
-function Where({ reminder: r }: { reminder: Reminder }) {
+function Where({ reminder: r, slackAlways = false }: { reminder: Reminder; slackAlways?: boolean }) {
   if (!r.chatId) {
-    return <span className="min-w-0 truncate">{r.slackDm ? "Inbox and Slack" : "Inbox"}</span>;
+    return <span className="min-w-0 truncate">{r.slackDm || slackAlways ? "Inbox and Slack" : "Inbox"}</span>;
   }
   const surface = r.sourceKind === "slack" ? " (Slack)" : r.sourceKind === "linear" ? " (Linear)" : "";
   return (
@@ -275,6 +279,7 @@ function ReminderRow({
   zone,
   now,
   next,
+  slackAlways,
   busy,
   onMove,
   onCancel,
@@ -283,6 +288,7 @@ function ReminderRow({
   zone: string;
   now: number;
   next: boolean;
+  slackAlways: boolean;
   busy: boolean;
   onMove: () => void;
   onCancel: () => void;
@@ -312,7 +318,7 @@ function ReminderRow({
         <p className="m-0 text-base font-semibold break-words whitespace-pre-wrap text-fg">{r.note}</p>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <OriginMark origin={originOf(r)} />
-          <Where reminder={r} />
+          <Where reminder={r} slackAlways={slackAlways} />
           {r.mode === "followup" ? <FollowUp /> : null}
           {elsewhere ? (
             <span
@@ -420,11 +426,14 @@ type ReminderDraft = { note: string; due: Date; timezone: string; slackDm: boole
 function ReminderDialog({
   moving,
   slackAvailable,
+  slackAlways = false,
   onClose,
   onSave,
 }: {
   moving?: Reminder;
   slackAvailable: boolean;
+  /** slackAlways is the person's choice to have every reminder on Slack: this one goes there anyway. */
+  slackAlways?: boolean;
   onClose: () => void;
   onSave: (d: ReminderDraft) => Promise<void>;
 }) {
@@ -531,8 +540,8 @@ function ReminderDialog({
               <Switch
                 id={ids.slack}
                 data-testid="reminder-slack"
-                checked={slackDm && slackAvailable}
-                disabled={!slackAvailable}
+                checked={slackAvailable && (slackDm || slackAlways)}
+                disabled={!slackAvailable || slackAlways}
                 onCheckedChange={setSlackDm}
                 aria-describedby={`${ids.slack}-hint`}
               />
@@ -541,9 +550,11 @@ function ReminderDialog({
                   Also send it to me on Slack
                 </label>
                 <p id={`${ids.slack}-hint`} className="m-0 text-xs text-muted">
-                  {slackAvailable
-                    ? "A direct message from the bot, to the Slack account with your email."
-                    : "Slack is not connected, so it can only go to your inbox."}
+                  {!slackAvailable
+                    ? "Slack is not connected, so it can only go to your inbox."
+                    : slackAlways
+                      ? "Every reminder of yours goes to you on Slack; turn that off on this page."
+                      : "A direct message from the bot, to the Slack account with your email."}
                 </p>
               </div>
             </div>

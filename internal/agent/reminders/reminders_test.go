@@ -32,6 +32,15 @@ type fakeStore struct {
 	followUps map[string]int
 	spent     map[string]float64
 	limits    store.RoutineLimits
+	// prefs is how each person wants to be told; prefsErr fails reading them.
+	prefs    map[string]store.ReminderPrefs
+	prefsErr error
+}
+
+func (f *fakeStore) GetReminderPrefs(_ context.Context, login string) (store.ReminderPrefs, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.prefs[login], f.prefsErr
 }
 
 func (f *fakeStore) CountFollowUpsSince(_ context.Context, owner string, _ time.Time) (int, error) {
@@ -57,6 +66,7 @@ func newFakeStore() *fakeStore {
 		reminders: map[string]store.Reminder{}, claimed: map[string]time.Time{}, inbox: map[string]int{},
 		chats: map[string]store.Chat{}, sessions: map[string]string{}, busy: map[string]bool{},
 		followUps: map[string]int{}, spent: map[string]float64{}, limits: store.DefaultRoutineLimits,
+		prefs: map[string]store.ReminderPrefs{},
 	}
 }
 
@@ -374,6 +384,43 @@ func TestASlackMessageGoesOnceThoughTheConversationMadeItWait(t *testing.T) {
 	r.tick()
 	assert.Len(t, r.slack.sent, 1)
 	assert.Equal(t, "ana@acme.com|check #42's CI\n\nhttps://podium.example/agent/chat/chat_rmd_1", r.slack.sent[0])
+}
+
+func TestAPersonWhoWantsEveryReminderOnSlackGetsThoseSetInAChatOrLinear(t *testing.T) {
+	r := newRig(t)
+	r.store.prefs["ana@acme.com"] = store.ReminderPrefs{SlackDM: true}
+	r.inChat("rmd_chat", r.now)
+	linear := r.inChat("rmd_linear", r.now)
+	linear.SourceKind, linear.Ref = "linear", "ENG-142"
+	r.store.add(linear)
+	r.store.add(store.Reminder{ID: "rmd_inbox", OwnerLogin: "ana@acme.com", Note: "renew the domain", DueAt: r.now})
+	r.tick()
+	assert.ElementsMatch(t, []string{
+		"ana@acme.com|check #42's CI\n\nhttps://podium.example/agent/chat/chat_rmd_chat",
+		"ana@acme.com|check #42's CI\n\nhttps://podium.example/agent/chat/chat_rmd_linear",
+		"ana@acme.com|renew the domain\n\nhttps://podium.example/notifications",
+	}, r.slack.sent)
+}
+
+func TestEveryReminderOnSlackLeavesOutThoseSaidInASlackThread(t *testing.T) {
+	r := newRig(t)
+	r.store.prefs["ana@acme.com"] = store.ReminderPrefs{SlackDM: true}
+	rem := r.inChat("rmd_slack", r.now)
+	rem.SourceKind, rem.Ref = "slack", "C1/1700000000.000100"
+	r.store.add(rem)
+	r.tick()
+	require.Len(t, r.poster.said, 1, "said in its thread")
+	assert.Empty(t, r.slack.sent, "and not sent to them again")
+}
+
+func TestPreferencesThatCannotBeReadSendOnlyWhatTheReminderAsks(t *testing.T) {
+	r := newRig(t)
+	r.store.prefs["ana@acme.com"] = store.ReminderPrefs{SlackDM: true}
+	r.store.prefsErr = errors.New("database is down")
+	r.inChat("rmd_1", r.now)
+	r.tick()
+	assert.Empty(t, r.slack.sent)
+	assert.Equal(t, store.ReminderFired, r.store.get("rmd_1").Status, "the reminder itself is not held up")
 }
 
 func TestAnInboxThatCannotBeWrittenIsTriedAgain(t *testing.T) {

@@ -293,6 +293,12 @@ type Reminder struct {
 	UpdatedAt    time.Time
 }
 
+type ReminderPref struct {
+	Login     string
+	SlackDm   bool
+	UpdatedAt time.Time
+}
+
 type ReviewSurface struct {
 	SourceKey string
 	Kind      string

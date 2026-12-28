@@ -281,6 +281,9 @@ const (
 	// AgentServiceRescheduleReminderProcedure is the fully-qualified name of the AgentService's
 	// RescheduleReminder RPC.
 	AgentServiceRescheduleReminderProcedure = "/podium.agent.v1.AgentService/RescheduleReminder"
+	// AgentServiceSetReminderPrefsProcedure is the fully-qualified name of the AgentService's
+	// SetReminderPrefs RPC.
+	AgentServiceSetReminderPrefsProcedure = "/podium.agent.v1.AgentService/SetReminderPrefs"
 	// AgentServiceCreateRoutineProcedure is the fully-qualified name of the AgentService's
 	// CreateRoutine RPC.
 	AgentServiceCreateRoutineProcedure = "/podium.agent.v1.AgentService/CreateRoutine"
@@ -643,6 +646,9 @@ type AgentServiceClient interface {
 	CancelReminder(context.Context, *connect.Request[v1.CancelReminderRequest]) (*connect.Response[v1.CancelReminderResponse], error)
 	// RescheduleReminder moves one to a new time: one waiting, or one that fired, armed again.
 	RescheduleReminder(context.Context, *connect.Request[v1.RescheduleReminderRequest]) (*connect.Response[v1.RescheduleReminderResponse], error)
+	// SetReminderPrefs records how the caller wants to be told of their reminders, beyond the
+	// inbox and the conversation each was set in.
+	SetReminderPrefs(context.Context, *connect.Request[v1.SetReminderPrefsRequest]) (*connect.Response[v1.SetReminderPrefsResponse], error)
 	// CreateRoutine opens the routine and its chat.
 	CreateRoutine(context.Context, *connect.Request[v1.CreateRoutineRequest]) (*connect.Response[v1.CreateRoutineResponse], error)
 	UpdateRoutine(context.Context, *connect.Request[v1.UpdateRoutineRequest]) (*connect.Response[v1.UpdateRoutineResponse], error)
@@ -1222,6 +1228,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("RescheduleReminder")),
 			connect.WithClientOptions(opts...),
 		),
+		setReminderPrefs: connect.NewClient[v1.SetReminderPrefsRequest, v1.SetReminderPrefsResponse](
+			httpClient,
+			baseURL+AgentServiceSetReminderPrefsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SetReminderPrefs")),
+			connect.WithClientOptions(opts...),
+		),
 		createRoutine: connect.NewClient[v1.CreateRoutineRequest, v1.CreateRoutineResponse](
 			httpClient,
 			baseURL+AgentServiceCreateRoutineProcedure,
@@ -1423,6 +1435,7 @@ type agentServiceClient struct {
 	createReminder             *connect.Client[v1.CreateReminderRequest, v1.CreateReminderResponse]
 	cancelReminder             *connect.Client[v1.CancelReminderRequest, v1.CancelReminderResponse]
 	rescheduleReminder         *connect.Client[v1.RescheduleReminderRequest, v1.RescheduleReminderResponse]
+	setReminderPrefs           *connect.Client[v1.SetReminderPrefsRequest, v1.SetReminderPrefsResponse]
 	createRoutine              *connect.Client[v1.CreateRoutineRequest, v1.CreateRoutineResponse]
 	updateRoutine              *connect.Client[v1.UpdateRoutineRequest, v1.UpdateRoutineResponse]
 	deleteRoutine              *connect.Client[v1.DeleteRoutineRequest, v1.DeleteRoutineResponse]
@@ -1883,6 +1896,11 @@ func (c *agentServiceClient) RescheduleReminder(ctx context.Context, req *connec
 	return c.rescheduleReminder.CallUnary(ctx, req)
 }
 
+// SetReminderPrefs calls podium.agent.v1.AgentService.SetReminderPrefs.
+func (c *agentServiceClient) SetReminderPrefs(ctx context.Context, req *connect.Request[v1.SetReminderPrefsRequest]) (*connect.Response[v1.SetReminderPrefsResponse], error) {
+	return c.setReminderPrefs.CallUnary(ctx, req)
+}
+
 // CreateRoutine calls podium.agent.v1.AgentService.CreateRoutine.
 func (c *agentServiceClient) CreateRoutine(ctx context.Context, req *connect.Request[v1.CreateRoutineRequest]) (*connect.Response[v1.CreateRoutineResponse], error) {
 	return c.createRoutine.CallUnary(ctx, req)
@@ -2279,6 +2297,9 @@ type AgentServiceHandler interface {
 	CancelReminder(context.Context, *connect.Request[v1.CancelReminderRequest]) (*connect.Response[v1.CancelReminderResponse], error)
 	// RescheduleReminder moves one to a new time: one waiting, or one that fired, armed again.
 	RescheduleReminder(context.Context, *connect.Request[v1.RescheduleReminderRequest]) (*connect.Response[v1.RescheduleReminderResponse], error)
+	// SetReminderPrefs records how the caller wants to be told of their reminders, beyond the
+	// inbox and the conversation each was set in.
+	SetReminderPrefs(context.Context, *connect.Request[v1.SetReminderPrefsRequest]) (*connect.Response[v1.SetReminderPrefsResponse], error)
 	// CreateRoutine opens the routine and its chat.
 	CreateRoutine(context.Context, *connect.Request[v1.CreateRoutineRequest]) (*connect.Response[v1.CreateRoutineResponse], error)
 	UpdateRoutine(context.Context, *connect.Request[v1.UpdateRoutineRequest]) (*connect.Response[v1.UpdateRoutineResponse], error)
@@ -2854,6 +2875,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("RescheduleReminder")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceSetReminderPrefsHandler := connect.NewUnaryHandler(
+		AgentServiceSetReminderPrefsProcedure,
+		svc.SetReminderPrefs,
+		connect.WithSchema(agentServiceMethods.ByName("SetReminderPrefs")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceCreateRoutineHandler := connect.NewUnaryHandler(
 		AgentServiceCreateRoutineProcedure,
 		svc.CreateRoutine,
@@ -3140,6 +3167,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceCancelReminderHandler.ServeHTTP(w, r)
 		case AgentServiceRescheduleReminderProcedure:
 			agentServiceRescheduleReminderHandler.ServeHTTP(w, r)
+		case AgentServiceSetReminderPrefsProcedure:
+			agentServiceSetReminderPrefsHandler.ServeHTTP(w, r)
 		case AgentServiceCreateRoutineProcedure:
 			agentServiceCreateRoutineHandler.ServeHTTP(w, r)
 		case AgentServiceUpdateRoutineProcedure:
@@ -3535,6 +3564,10 @@ func (UnimplementedAgentServiceHandler) CancelReminder(context.Context, *connect
 
 func (UnimplementedAgentServiceHandler) RescheduleReminder(context.Context, *connect.Request[v1.RescheduleReminderRequest]) (*connect.Response[v1.RescheduleReminderResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.AgentService.RescheduleReminder is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SetReminderPrefs(context.Context, *connect.Request[v1.SetReminderPrefsRequest]) (*connect.Response[v1.SetReminderPrefsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.AgentService.SetReminderPrefs is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) CreateRoutine(context.Context, *connect.Request[v1.CreateRoutineRequest]) (*connect.Response[v1.CreateRoutineResponse], error) {

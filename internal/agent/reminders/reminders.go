@@ -1,7 +1,8 @@
 // Package reminders is the conductor's scheduler for reminders (docs/agent.md, "Reminders"):
 // something a person asked to be told once, at one moment. The leading conductor ticks; each
 // reminder that has come due is put in its owner's inbox, sent to them on Slack when they asked
-// for that, and said in the conversation it was set in once that conversation is free.
+// for that (on the reminder, or for all of theirs), and said in the conversation it was set in
+// once that conversation is free.
 package reminders
 
 import (
@@ -42,6 +43,7 @@ type Store interface {
 	FinishReminder(ctx context.Context, id, status, failure string) error
 	ReleaseReminder(ctx context.Context, id string) error
 	NotifyReminder(ctx context.Context, r store.Reminder) (bool, error)
+	GetReminderPrefs(ctx context.Context, login string) (store.ReminderPrefs, error)
 	GetChat(ctx context.Context, id string) (store.Chat, error)
 	GetSessionByKey(ctx context.Context, sourceKey string) (store.Session, error)
 	SessionBusy(ctx context.Context, sessionID string) (bool, error)
@@ -155,12 +157,13 @@ func (s *Scheduler) deliver(ctx context.Context, r store.Reminder, now time.Time
 		s.release(ctx, r)
 		return
 	}
-	if put && r.SlackDM {
+	dm := put && s.wantsDirectMessage(ctx, r, log)
+	if dm {
 		s.directMessage(ctx, r, log)
 	}
 	if !r.InConversation() {
 		s.finish(ctx, r, store.ReminderFired, "")
-		log.InfoContext(ctx, "reminded a person", "slack_dm", r.SlackDM)
+		log.InfoContext(ctx, "reminded a person", "slack_dm", dm)
 		return
 	}
 
@@ -291,6 +294,20 @@ func (s *Scheduler) finish(ctx context.Context, r store.Reminder, status, failur
 		s.logger.InfoContext(ctx, "gave up on saying a reminder in its conversation",
 			"reminder_id", r.ID, "why", failure)
 	}
+}
+
+// wantsDirectMessage is whether r goes to its owner on Slack too: asked for on it, or for all
+// of theirs. Preferences that cannot be read send none but those asked for on the reminder.
+func (s *Scheduler) wantsDirectMessage(ctx context.Context, r store.Reminder, log *slog.Logger) bool {
+	if r.SlackDM {
+		return true
+	}
+	prefs, err := s.store.GetReminderPrefs(ctx, r.OwnerLogin)
+	if err != nil {
+		log.WarnContext(ctx, "reading a person's reminder preferences failed; no Slack message", "error", err)
+		return false
+	}
+	return prefs.DirectMessage(r)
 }
 
 // directMessage sends the reminder to its owner on Slack. A failure leaves it in the inbox

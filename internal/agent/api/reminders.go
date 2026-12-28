@@ -36,8 +36,37 @@ func (s *AgentService) ListReminders(
 	for _, r := range rs {
 		out = append(out, s.reminderToProto(ctx, r, titles))
 	}
+	prefs, err := s.store.GetReminderPrefs(ctx, login)
+	if err != nil {
+		return nil, storeError(err)
+	}
 	return connect.NewResponse(&agentv1.ListRemindersResponse{
 		Reminders: out, SlackDmAvailable: s.slackDirectory() != nil, MaxPending: store.MaxPendingReminders,
+		Prefs: &agentv1.ReminderPrefs{SlackDm: prefs.SlackDM},
+	}), nil
+}
+
+// SetReminderPrefs records how the caller wants to be told of their reminders. Every reminder
+// on Slack is refused while Slack is not connected, as one reminder on Slack is; turning it
+// off never is.
+func (s *AgentService) SetReminderPrefs(
+	ctx context.Context, req *connect.Request[agentv1.SetReminderPrefsRequest],
+) (*connect.Response[agentv1.SetReminderPrefsResponse], error) {
+	login, err := requireLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	want := req.Msg.GetPrefs().GetSlackDm()
+	if want && s.slackDirectory() == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition,
+			errors.New("slack is not connected, so reminders cannot be sent there"))
+	}
+	prefs, err := s.store.SetReminderPrefs(ctx, login, store.ReminderPrefs{SlackDM: want})
+	if err != nil {
+		return nil, storeError(err)
+	}
+	return connect.NewResponse(&agentv1.SetReminderPrefsResponse{
+		Prefs: &agentv1.ReminderPrefs{SlackDm: prefs.SlackDM},
 	}), nil
 }
 
