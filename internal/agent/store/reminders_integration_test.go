@@ -310,3 +310,27 @@ func TestAPersonsReminderPrefsAreTheirsAndDefaultToNone(t *testing.T) {
 	assert.True(t, ReminderPrefs{}.DirectMessage(Reminder{SourceKind: "slack", SlackDM: true}))
 	assert.False(t, ReminderPrefs{}.DirectMessage(Reminder{SourceKind: "chat"}))
 }
+
+func TestRemindersThatAreOverAreListedMostRecentlySettledFirst(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	nextWeek, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "next week", DueAt: now.Add(7 * 24 * time.Hour)}, now)
+	require.NoError(t, err)
+	soon, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "soon", DueAt: now.Add(time.Minute)}, now)
+	require.NoError(t, err)
+
+	// The one for next week is cancelled first; the soon one fires after.
+	_, err = s.CancelReminder(ctx, "ana@acme.com", nextWeek.ID)
+	require.NoError(t, err)
+	time.Sleep(20 * time.Millisecond)
+	_, err = s.ClaimDueReminders(ctx, now.Add(2*time.Minute), time.Minute, 10)
+	require.NoError(t, err)
+	require.NoError(t, s.FinishReminder(ctx, soon.ID, ReminderFired, ""))
+
+	list, err := s.ListReminders(ctx, "ana@acme.com", ReminderFilter{IncludeDone: true})
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+	assert.Equal(t, []string{"soon", "next week"}, []string{list[0].Note, list[1].Note},
+		"what just fired comes before what was cancelled earlier, whatever each was due")
+}

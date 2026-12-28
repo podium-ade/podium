@@ -90,7 +90,7 @@ func (s *AgentService) CreateReminder(
 		Note: req.Msg.GetNote(), DueAt: due, Timezone: req.Msg.GetTimezone(), SlackDM: req.Msg.GetSlackDm(),
 	}, time.Now().UTC())
 	if err != nil {
-		return nil, storeError(err)
+		return nil, reminderError(err)
 	}
 	return connect.NewResponse(&agentv1.CreateReminderResponse{Reminder: s.reminderToProto(ctx, r, nil)}), nil
 }
@@ -105,7 +105,7 @@ func (s *AgentService) CancelReminder(
 	}
 	r, err := s.store.CancelReminder(ctx, login, req.Msg.GetId())
 	if err != nil {
-		return nil, storeError(err)
+		return nil, reminderError(err)
 	}
 	return connect.NewResponse(&agentv1.CancelReminderResponse{Reminder: s.reminderToProto(ctx, r, nil)}), nil
 }
@@ -122,7 +122,7 @@ func (s *AgentService) RescheduleReminder(
 	if tz == "" {
 		old, err := s.store.GetReminder(ctx, req.Msg.GetId())
 		if err != nil || old.OwnerLogin != login {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("no such reminder of yours"))
+			return nil, reminderError(store.ErrNotFound)
 		}
 		tz = old.Timezone
 	}
@@ -132,9 +132,23 @@ func (s *AgentService) RescheduleReminder(
 	}
 	r, err := s.store.RescheduleReminder(ctx, login, req.Msg.GetId(), due, tz, time.Now().UTC())
 	if err != nil {
-		return nil, storeError(err)
+		return nil, reminderError(err)
 	}
 	return connect.NewResponse(&agentv1.RescheduleReminderResponse{Reminder: s.reminderToProto(ctx, r, nil)}), nil
+}
+
+// reminderError is a store error as the Reminders page shows it to the person: a sentence about
+// their reminder, not the store's wording, which names them by login and says where it failed.
+func reminderError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound,
+			errors.New("that reminder is not waiting any more: it fired or was cancelled, maybe in another tab"))
+	case errors.Is(err, store.ErrInvalidReminder):
+		return connect.NewError(connect.CodeInvalidArgument,
+			errors.New(strings.TrimPrefix(err.Error(), store.ErrInvalidReminder.Error()+": ")))
+	}
+	return storeError(err)
 }
 
 // reminderToProto is r as the page shows it, with its conversation's title. titles caches the

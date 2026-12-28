@@ -288,6 +288,7 @@ select id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref,
    and ($3::text = '' or chat_id = $3::text)
  order by (status = 'pending') desc,
           case when status = 'pending' then due_at end asc,
+          updated_at desc,
           due_at desc
  limit $4::int
 `
@@ -300,7 +301,8 @@ type ListRemindersParams struct {
 }
 
 // ListReminders is a person's reminders: those still to come, soonest first, then those that
-// fired, failed or were cancelled, latest first.
+// fired, failed or were cancelled, the most recently settled first: what just fired comes before
+// a reminder for next week that was cancelled yesterday.
 func (q *Queries) ListReminders(ctx context.Context, arg ListRemindersParams) ([]Reminder, error) {
 	rows, err := q.db.Query(ctx, listReminders,
 		arg.OwnerLogin,

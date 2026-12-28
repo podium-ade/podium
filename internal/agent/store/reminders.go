@@ -122,8 +122,8 @@ func (s *Store) CreateReminder(ctx context.Context, owner string, d ReminderDraf
 		return Reminder{}, fmt.Errorf("count the reminders of %s: %w", owner, err)
 	}
 	if pending >= MaxPendingReminders {
-		return Reminder{}, fmt.Errorf("%w: %s already has %d reminders waiting, the most one person may have; cancel one first",
-			ErrInvalidReminder, owner, MaxPendingReminders)
+		return Reminder{}, fmt.Errorf("%w: %d reminders are waiting already, the most one person may have; cancel one first",
+			ErrInvalidReminder, MaxPendingReminders)
 	}
 	var chatID *string
 	if d.ChatID != "" {

@@ -9,7 +9,8 @@ returning *;
 select * from reminders where id = @id;
 
 -- ListReminders is a person's reminders: those still to come, soonest first, then those that
--- fired, failed or were cancelled, latest first.
+-- fired, failed or were cancelled, the most recently settled first: what just fired comes before
+-- a reminder for next week that was cancelled yesterday.
 -- name: ListReminders :many
 select * from reminders
  where owner_login = @owner_login
@@ -17,6 +18,7 @@ select * from reminders
    and (@chat_id::text = '' or chat_id = @chat_id::text)
  order by (status = 'pending') desc,
           case when status = 'pending' then due_at end asc,
+          updated_at desc,
           due_at desc
  limit @page_limit::int;
 
