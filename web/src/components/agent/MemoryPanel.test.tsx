@@ -554,6 +554,16 @@ describe("The memory switch", () => {
     expect(screen.getByTestId("memory-engine-state")).toHaveTextContent("Failed");
   });
 
+  it("does not promise a quick start while it retries after a failure", async () => {
+    getMemorySettings.mockResolvedValue(
+      engine({ enabled: true, engineState: "starting", engineError: 'database "podium_memory" does not exist' }),
+    );
+    mount(admin());
+    expect(await screen.findByTestId("memory-engine-state")).toHaveTextContent("Retrying");
+    expect(screen.getByTestId("memory-engine-error")).toHaveTextContent("does not exist");
+    expect(screen.queryByText(/under a minute/)).toBeNull();
+  });
+
   it("shows a member the state without letting them change it", async () => {
     getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "running" }));
     mount(member());

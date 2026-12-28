@@ -26,6 +26,8 @@ function status(s: MemorySettings): { label: string; tone: Tone; text: string } 
     case "failed":
       return { label: "Failed", tone: "err", text: "It couldn't run, and is trying again." };
     default:
+      // The error of the last attempt stays until one works.
+      if (s.engineError) return { label: "Retrying", tone: "warn", text: "It couldn't run, and is trying again." };
       return { label: "Starting", tone: "run", text: "This usually takes under a minute. Conversations work without memory until then." };
   }
 }
