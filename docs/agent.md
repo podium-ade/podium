@@ -3620,7 +3620,7 @@ it handed over, it also covers retains a task container made for itself over MCP
 
 ### Reading and forgetting, in the UI
 
-`/agent/memory` lists what is remembered, newest first, with a search box over it. Every card
+`/agent/memory` lists what is remembered, newest first, with a search box over it. Every row
 carries its provenance — the source (linked back to the Slack thread or the ticket where the
 source URL is known), the playbook, when it was learned, and the task it came out of — and a
 **Forget** button behind an inline confirm.

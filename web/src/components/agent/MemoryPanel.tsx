@@ -17,7 +17,7 @@ import { Empty } from "../Empty";
 import { Pager } from "../Pager";
 import { DEFAULT_PAGE_SIZE, usePager } from "../../lib/usePager";
 
-import { Skeleton } from "../Skeleton";
+import { TableSkeleton } from "../Skeleton";
 import { useToast } from "../Toast";
 import { Button } from "../ui/button";
 import {
@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Tooltip } from "../ui/tooltip";
 import { ConductorDown } from "./ConductorDown";
 import { MemoryModelSettings } from "./MemoryModelSettings";
@@ -204,10 +205,10 @@ export function MemoryPanel() {
       ) : null}
 
       <div className="space-y-2">
-        <div className="relative max-w-xl">
+        <div className="relative max-w-sm">
           <Search
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-faint"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint"
           />
           <Input
             type="search"
@@ -216,7 +217,7 @@ export function MemoryPanel() {
             onChange={(e) => setTyped(e.target.value)}
             placeholder="Search what the agents remember"
             aria-label="Search memories"
-            className="pl-8"
+            className="pl-9"
           />
         </div>
         <p className="text-2xs text-faint" aria-live="polite">
@@ -242,7 +243,7 @@ export function MemoryPanel() {
         </p>
       </div>
 
-      {searchPending || morePending ? <MemorySkeleton /> : null}
+      {searchPending || morePending ? <TableSkeleton cols={5} /> : null}
 
       {memoryDown ? (
         <Empty
@@ -280,25 +281,46 @@ export function MemoryPanel() {
         )
       ) : null}
 
-      <ul className="space-y-2.5">
-        {items?.map((m) => (
-          <MemoryCard
-            key={m.id}
-            memory={m}
-            onForget={manage ? () => forget.mutate(m.id) : undefined}
-            forgetting={forget.isPending && forget.variables === m.id}
-          />
-        ))}
-      </ul>
-
-      {!searching && items && items.length > 0 ? (
-        <Pager
-          pager={pager}
-          count={items.length}
-          noun={{ one: "memory", other: "memories" }}
-          total={total}
-          loading={!suspended && (list.isPlaceholderData || list.isFetching)}
-        />
+      {items && items.length > 0 ? (
+        <Table
+          stack
+          className="min-w-[48rem]"
+          footer={
+            searching ? undefined : (
+              <Pager
+                pager={pager}
+                count={items.length}
+                noun={{ one: "memory", other: "memories" }}
+                total={total}
+                loading={!suspended && (list.isPlaceholderData || list.isFetching)}
+              />
+            )
+          }
+        >
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Memory</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Source</TableHead>
+              <TableHead>Learned</TableHead>
+              {manage ? (
+                <TableHead pinned>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              ) : null}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((m) => (
+              <MemoryRow
+                key={m.id}
+                memory={m}
+                onForget={manage ? () => forget.mutate(m.id) : undefined}
+                forgetting={forget.isPending && forget.variables === m.id}
+              />
+            ))}
+          </TableBody>
+        </Table>
       ) : null}
     </div>
   );
@@ -309,24 +331,7 @@ function Dot() {
   return <span aria-hidden>·</span>;
 }
 
-function MemorySkeleton() {
-  return (
-    <ul aria-busy="true" aria-label="Loading" className="space-y-2.5">
-      {[0, 1, 2].map((i) => (
-        <li key={i} className="space-y-3 rounded-xl border border-border bg-card px-4 py-3.5">
-          <Skeleton className="h-3.5 w-4/5" />
-          <div className="flex gap-2">
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="ml-auto h-4 w-12" />
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function MemoryCard({
+function MemoryRow({
   memory,
   onForget,
   forgetting,
@@ -345,109 +350,111 @@ function MemoryCard({
   const quiet = memory.entities.length > 0 || memory.context !== "" || meta.task_id;
 
   return (
-    <li
-      data-testid="memory-row"
-      className="rounded-xl border border-border bg-card px-4 py-3 shadow-xs"
-    >
-      <div className="flex items-start gap-3">
-        <p className="min-w-0 flex-1 text-sm leading-relaxed break-words whitespace-pre-wrap text-fg">
-          {memory.text}
-        </p>
-        {onForget ? (
-        <Tooltip label="Forget this memory">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            data-testid="memory-delete"
-            aria-label="Forget this memory"
-            onClick={() => setConfirming(true)}
-            className="hover:bg-err-bg hover:text-err"
-          >
-            <Trash2 />
-          </Button>
-        </Tooltip>
+    <TableRow data-testid="memory-row">
+      <TableCell className="min-w-80">
+        <p className="leading-relaxed break-words whitespace-pre-wrap text-fg">{memory.text}</p>
+        {quiet ? (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+            {memory.entities.length > 0 ? <span>about {memory.entities.join(", ")}</span> : null}
+            {memory.entities.length > 0 && memory.context ? <Dot /> : null}
+            {memory.context ? <span>in {memory.context}</span> : null}
+            {meta.task_id ? (
+              <>
+                {memory.entities.length > 0 || memory.context ? <Dot /> : null}
+                <span>retained by</span>
+                <Link
+                  to={`/tasks/${meta.task_id}`}
+                  title={meta.task_id}
+                  className="font-mono break-all text-accent hover:underline"
+                >
+                  {meta.task_id}
+                </Link>
+              </>
+            ) : null}
+          </div>
         ) : null}
-      </div>
-
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      </TableCell>
+      <TableCell data-stack="full" className="whitespace-nowrap">
         <Badge tone={FACT_TONE[memory.factType] ?? "idle"}>{memory.factType || "fact"}</Badge>
-        {source ? (
-          meta.source_url ? (
-            <a
-              href={meta.source_url}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="inline-flex w-fit items-center rounded-md border border-line-strong bg-run-bg px-1.5 py-0.5 text-2xs text-accent hover:underline"
-            >
-              {source}
-            </a>
-          ) : (
-            <Chip>{source}</Chip>
-          )
-        ) : null}
-        {playbook ? <Chip>/{playbook}</Chip> : null}
-        {plain.map((t) => (
-          <Chip key={t}>{t}</Chip>
-        ))}
-        <span className="ml-auto shrink-0 text-2xs text-faint">
-          {memory.createdAt ? (
-            <span title={absolute(memory.createdAt)}>{relative(memory.createdAt)}</span>
-          ) : (
-            <span>learned at an unknown time</span>
-          )}
-        </span>
-      </div>
-
-      {quiet ? (
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-2xs text-faint">
-          {memory.entities.length > 0 ? <span>about {memory.entities.join(", ")}</span> : null}
-          {memory.entities.length > 0 && memory.context ? <Dot /> : null}
-          {memory.context ? <span className="min-w-0 truncate">in {memory.context}</span> : null}
-          {meta.task_id ? (
-            <>
-              <Dot />
-              <span>retained by</span>
-              <Link
-                to={`/tasks/${meta.task_id}`}
-                title={meta.task_id}
-                className="font-mono text-accent hover:underline"
-              >
-                {meta.task_id}
-              </Link>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
-      <Dialog open={confirming} onOpenChange={setConfirming}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Forget this memory?</DialogTitle>
-            <DialogDescription>
-              Forget this? Every future agent turn stops seeing it.
-            </DialogDescription>
-          </DialogHeader>
-          <p className="rounded-lg border border-border bg-raised px-3 py-2 text-xs leading-relaxed break-words text-fg">
-            {memory.text}
-          </p>
-          <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(false)}>
-              Keep
-            </Button>
+      </TableCell>
+      <TableCell data-label="Source">
+        {source || playbook || plain.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {source ? (
+              meta.source_url ? (
+                <a
+                  href={meta.source_url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="text-xs text-accent hover:underline"
+                >
+                  {source}
+                </a>
+              ) : (
+                <Chip>{source}</Chip>
+              )
+            ) : null}
+            {playbook ? <Chip>/{playbook}</Chip> : null}
+            {plain.map((t) => (
+              <Chip key={t}>{t}</Chip>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-muted">-</span>
+        )}
+      </TableCell>
+      <TableCell
+        data-label="Learned"
+        className="text-xs whitespace-nowrap text-muted"
+        title={memory.createdAt ? absolute(memory.createdAt) : undefined}
+      >
+        {memory.createdAt ? relative(memory.createdAt) : "Unknown"}
+      </TableCell>
+      {onForget ? (
+        <TableCell pinned data-stack="side" className="w-0 pr-2 text-right">
+          <Tooltip label="Forget this memory">
             <Button
               type="button"
-              variant="destructive"
-              size="sm"
-              data-testid="memory-delete-confirm"
-              disabled={forgetting}
-              onClick={onForget}
+              variant="ghost"
+              size="icon-sm"
+              data-testid="memory-delete"
+              aria-label="Forget this memory"
+              onClick={() => setConfirming(true)}
+              className="hover:bg-err-bg hover:text-err"
             >
-              {forgetting ? "Forgetting…" : "Forget"}
+              <Trash2 />
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </li>
+          </Tooltip>
+          <Dialog open={confirming} onOpenChange={setConfirming}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Forget this memory?</DialogTitle>
+                <DialogDescription>
+                  Forget this? Every future agent turn stops seeing it.
+                </DialogDescription>
+              </DialogHeader>
+              <p className="rounded-lg border border-border bg-raised px-3 py-2 text-xs leading-relaxed break-words text-fg">
+                {memory.text}
+              </p>
+              <DialogFooter>
+                <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(false)}>
+                  Keep
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  data-testid="memory-delete-confirm"
+                  disabled={forgetting}
+                  onClick={onForget}
+                >
+                  {forgetting ? "Forgetting…" : "Forget"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </TableCell>
+      ) : null}
+    </TableRow>
   );
 }
