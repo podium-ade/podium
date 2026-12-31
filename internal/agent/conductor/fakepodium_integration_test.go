@@ -29,6 +29,10 @@ import (
 // StreamTaskEvents, GetTask, ListArtifacts and the artifact download route. It exists so
 // the turn loop can be exercised without Docker — the e2e suite covers the real thing.
 type fakePodium struct {
+	podiumv1connect.UnimplementedIdentityServiceHandler
+	// deployment is the name an admin gave this deployment, set before the conductor starts.
+	deployment string
+
 	mu         sync.Mutex
 	tasks      map[string]*fakeTask
 	next       int
@@ -123,12 +127,19 @@ func newFakePodium(t *testing.T) *fakePodium {
 	mux := http.NewServeMux()
 	mux.Handle(podiumv1connect.NewSecretServiceHandler(f.vault))
 	mux.Handle(podiumv1connect.NewTaskServiceHandler(f))
+	mux.Handle(podiumv1connect.NewIdentityServiceHandler(f))
 	mux.Handle(podiumv1connect.NewArtifactServiceHandler(f))
 	mux.Handle(podiumv1connect.NewAuditServiceHandler(f.audit))
 	mux.HandleFunc("/artifacts/", f.download)
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+func (f *fakePodium) WhoAmI(
+	context.Context, *connect.Request[podiumv1.WhoAmIRequest],
+) (*connect.Response[podiumv1.WhoAmIResponse], error) {
+	return connect.NewResponse(&podiumv1.WhoAmIResponse{DeploymentName: f.deployment}), nil
 }
 
 func (f *fakePodium) URL() string { return f.srv.URL }

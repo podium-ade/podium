@@ -162,7 +162,7 @@ func (s *AgentService) SetMemoryEnabled(
 	}
 	if !v.managed {
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("this host's memory service is not one Podium starts and stops"))
+			errors.New("this host's memory service is not started and stopped from here"))
 	}
 	row := memoryEngineRow{Enabled: req.Msg.GetEnabled(), SetBy: Login(ctx), SetAt: time.Now().UTC()}
 	if err := s.store.PutSetting(ctx, memoryEngineSettingKey, row); err != nil {

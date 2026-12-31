@@ -373,7 +373,9 @@ function MemoryRow({
   // Whatever is left is a plain subject tag the retain step chose, and it is as much of the
   // provenance as the prefixed ones.
   const plain = memory.tags.filter((t) => !t.startsWith("source:") && !t.startsWith("playbook:"));
-  const quiet = memory.entities.length > 0 || memory.context !== "" || meta.task_id;
+  // Memories saved by older versions name the product here, whatever this deployment is called.
+  const context = memory.context.replace(/^podium agent, /, "");
+  const quiet = memory.entities.length > 0 || context !== "" || meta.task_id;
   // The memory engine worked this out from other memories, and only forgets those.
   const derived = memory.factType === "observation";
 
@@ -384,11 +386,11 @@ function MemoryRow({
         {quiet ? (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
             {memory.entities.length > 0 ? <span>about {memory.entities.join(", ")}</span> : null}
-            {memory.entities.length > 0 && memory.context ? <Dot /> : null}
-            {memory.context ? <span>in {memory.context}</span> : null}
+            {memory.entities.length > 0 && context ? <Dot /> : null}
+            {context ? <span>in {context}</span> : null}
             {meta.task_id ? (
               <>
-                {memory.entities.length > 0 || memory.context ? <Dot /> : null}
+                {memory.entities.length > 0 || context ? <Dot /> : null}
                 <span>retained by</span>
                 <Link
                   to={`/tasks/${meta.task_id}`}

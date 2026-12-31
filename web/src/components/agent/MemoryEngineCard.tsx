@@ -12,7 +12,7 @@ function status(s: MemorySettings): { label: string; tone: Tone; text: string } 
     return {
       label: "Not reporting",
       tone: "warn",
-      text: "The memory container isn't reporting to Podium. It may be stopped, or still starting.",
+      text: "The memory container hasn't been heard from. It may be stopped, or still starting.",
     };
   }
   if (!s.enabled) {

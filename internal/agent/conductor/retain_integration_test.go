@@ -227,6 +227,25 @@ func TestWithoutMemoryATurnCarriesNeither(t *testing.T) {
 // the retain
 // ---------------------------------------------------------------------------
 
+// The engine words its facts after the exchange, so a renamed deployment is named there too.
+func TestARetainedTurnUsesTheDeploymentsName(t *testing.T) {
+	st := newStore(t)
+	fake := newFakePodium(t)
+	fake.deployment = "Acme AI"
+	hs := newFakeHindsight(t)
+	answering(fake, "Bob owns the scheduler.")
+	src := fakesource.New(conductor.SourceSlack)
+	t.Cleanup(src.Close)
+
+	startWith(t, st, fake, src, withMemory(hs.client(t)))
+	require.NoError(t, src.Send(context.Background(), slackish("C1/1.1", "who owns the scheduler?")))
+
+	items := awaitRetains(t, hs, 1)
+	assert.Equal(t, "alice asked: who owns the scheduler?\n\nAcme AI answered: Bob owns the scheduler.",
+		items[0].Content)
+	assert.NotContains(t, strings.ToLower(items[0].Context), "podium")
+}
+
 // TestASucceededTurnIsRetained is the required round trip: one turn, one item, with the
 // template, the tags, the provenance and document_id = turn_id.
 func TestASucceededTurnIsRetained(t *testing.T) {
@@ -255,7 +274,7 @@ func TestASucceededTurnIsRetained(t *testing.T) {
 		"alice asked: who owns the scheduler?\n\n"+
 			"Podium answered: Bob owns the scheduler, and has since the 12.4 release.",
 		got.Content)
-	assert.Equal(t, "podium agent, playbook general", got.Context)
+	assert.Equal(t, "playbook general", got.Context)
 	assert.Equal(t, []string{"source:slack", "playbook:general"}, got.Tags)
 
 	// document_id = turn_id is the whole idempotency story: retaining the same turn again

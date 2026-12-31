@@ -57,8 +57,9 @@ func (r *turnRun) retain(ctx context.Context, status string) {
 		return
 	}
 
+	name := displayNameFor(c.profiles.Current().DisplayName, c.branding(ctx))
 	item := memory.Item{
-		Content:    retainContent(r.author, r.instruction, c.profiles.Current().DisplayName, answer),
+		Content:    retainContent(r.author, r.instruction, name, answer),
 		Context:    r.job.provenance(),
 		Tags:       append([]string{"source:" + r.sess.SourceKind}, r.job.memoryTags()...),
 		Metadata:   retainMetadata(r),
