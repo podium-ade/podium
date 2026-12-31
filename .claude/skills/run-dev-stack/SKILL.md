@@ -39,7 +39,7 @@ Two compose services sit behind profiles, because most work needs neither:
 | Profile | What | Add it when |
 |---|---|---|
 | `artifacts` | RustFS, an S3 object store on :9000 | you care about task logs and artifacts surviving the task |
-| `memory` | Hindsight, a ~6 GB image | you are working on agent memory; needs `PODIUM_MEMORY_LLM_API_KEY` |
+| `memory` | Hindsight, a ~6 GB image | you are working on agent memory; switched on and given a model on the Memory page |
 
 Integration tests do **not** use that compose file — they boot their own Postgres via
 testcontainers, so they never collide with your dev database.

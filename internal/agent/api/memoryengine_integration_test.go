@@ -94,9 +94,6 @@ func TestAnUpgradeDoesNotSwitchOffAMemoryInUse(t *testing.T) {
 			memoryLLMRow{Provider: ProviderAnthropic, Model: "claude-haiku-5-5"}))
 		assert.True(t, poll(t, engineService(st, &fakeMemory{}), `{"state":"off"}`))
 	})
-	t.Run("the engine has a model of its own", func(t *testing.T) {
-		assert.True(t, poll(t, engineService(newStore(t), &fakeMemory{}), `{"state":"off","own_model":true}`))
-	})
 }
 
 // A supervisor that went quiet is asked about at the engine itself: the install may have gone
@@ -104,8 +101,9 @@ func TestAnUpgradeDoesNotSwitchOffAMemoryInUse(t *testing.T) {
 func TestASilentSupervisorIsNotADeadEngine(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
+	require.NoError(t, st.PutSetting(ctx, memoryEngineSettingKey, memoryEngineRow{Enabled: true}))
 	require.NoError(t, st.PutSetting(ctx, memoryReportKey,
-		memoryEngineReport{State: engineRunning, OwnModel: true, At: time.Now().Add(-time.Minute)}))
+		memoryEngineReport{State: engineRunning, At: time.Now().Add(-time.Minute)}))
 
 	assert.Equal(t, [2]bool{true, true}, state(engineService(st, &fakeMemory{})))
 	down := engineService(st, &fakeMemory{err: errors.New("connection refused")})

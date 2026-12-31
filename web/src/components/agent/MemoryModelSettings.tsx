@@ -75,9 +75,9 @@ export function MemoryModelSettings({
           <p className="text-xs leading-relaxed text-muted">
             {!s.proxyEnabled ? (
               <>
-                This host&apos;s memory service uses the key it was started with. To choose one of
-                your saved model keys here, set <code className="font-mono">PODIUM_AGENT_MEMORY_LLM_TOKEN</code>{" "}
-                and point the memory service at the conductor.
+                Memory isn&apos;t connected on this host, so no model can be chosen. Set{" "}
+                <code className="font-mono">PODIUM_AGENT_MEMORY_LLM_TOKEN</code> to the same value for the
+                conductor and the memory service.
               </>
             ) : s.provider === "" ? (
               <>Nothing new is being remembered until a model is chosen.</>

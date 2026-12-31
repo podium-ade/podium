@@ -306,7 +306,12 @@ server v0.4.0 (e4f5g6h)
    own migrations at startup and needs the `vector` extension in `podium_memory` — see the
    recipe below if the volume predates it. A memory in use stays switched on across the upgrade
    that adds the Memory page's switch. The container needs `PODIUM_AGENT_MEMORY_LLM_TOKEN`
-   for that switch: without it Hindsight runs all the time, as it used to.
+   and does not start without it.
+
+   `PODIUM_MEMORY_LLM_PROVIDER`, `_MODEL`, `_API_KEY` and `_BASE_URL` are gone: the model and
+   its key are chosen in the web UI only. An install that used them comes up with memory
+   **off**, and what it remembered is kept. Choose a model on the Memory page, switch memory on,
+   and delete those lines from `.env`.
 4. **Then the conductor** (`agent`).
 5. **Then the workers**, one at a time. A worker upgrade is also what starts mapping
    `host.docker.internal` into a task container, which is what lets a turn reach the shared
@@ -535,14 +540,14 @@ service has no authentication until it is given one.
 The Memory page shows the engine's state and, when it failed, its own error. It is tried again by
 itself, at most a minute apart.
 
-- **Not reporting**: the `hindsight` container is stopped, or cannot reach the conductor, or
-  holds a different `PODIUM_AGENT_MEMORY_LLM_TOKEN` from it. `docker compose logs --tail 50
-  hindsight` says which.
+- **Not reporting**: the `hindsight` container is stopped, or cannot reach the conductor, or its
+  `PODIUM_AGENT_MEMORY_LLM_TOKEN` is missing or differs from the conductor's.
+  `docker compose logs --tail 50 hindsight` says which.
 - **Failed, `database "podium_memory" does not exist`**: the volume predates it; the recipe is
   above.
 - **Failed, `the engine was killed (SIGKILL)`**: usually the machine ran out of memory.
 - **No switch at all**: the memory service is one Podium does not start and stop — it runs
-  without the compose files' `memory-supervisor.py` in front of it, or without the token above.
+  without the compose files' `memory-supervisor.py` in front of it.
 
 A turn that finishes while the engine is starting or down is kept in the conductor's database
 (`memory_retains`) and handed over when it answers, for up to seven days.

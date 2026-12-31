@@ -516,11 +516,11 @@ describe("Memory model settings", () => {
     expect(within(sheet).getByTestId("memory-model-save")).toBeEnabled();
   });
 
-  it("says the host uses its own key when the conductor does not serve extraction", async () => {
+  it("says what is missing when the conductor does not serve extraction", async () => {
     getMemorySettings.mockResolvedValue({ settings: settings({ proxyEnabled: false }) });
     mount(admin());
     const card = await screen.findByTestId("memory-model");
-    expect(within(card).getByText(/uses the key it was started with/)).toBeInTheDocument();
+    expect(within(card).getByText(/isn't connected on this host/)).toBeInTheDocument();
     expect(within(card).queryByTestId("memory-model-change")).toBeNull();
   });
 });

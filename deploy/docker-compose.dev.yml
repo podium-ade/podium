@@ -15,8 +15,10 @@
 # The agents' shared memory is behind a profile because it is a 5.9 GB image and most work
 # on Podium does not need it:
 #
-#   PODIUM_MEMORY_LLM_API_KEY=… docker compose -f deploy/docker-compose.dev.yml \
-#     --profile memory up -d --wait postgres hindsight
+#   docker compose -f deploy/docker-compose.dev.yml --profile memory up -d --wait postgres hindsight
+#
+# It is switched on, and given a model, on the Memory page. For that it has to reach the conductor:
+# see PODIUM_MEMORY_CONDUCTOR_URL in .env.example.
 #
 # Integration tests do NOT use this file; they boot their own Postgres 16 via testcontainers.
 name: podium-dev
@@ -74,25 +76,21 @@ services:
       postgres:
         condition: service_healthy
     shm_size: 1g
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
+      # The conductor, which runs on the host here. It says whether memory is on, and answers fact
+      # extraction with the key and model chosen in the web UI.
+      MEMORY_CONDUCTOR_URL: ${PODIUM_MEMORY_CONDUCTOR_URL:-http://host.docker.internal:8090}
+      MEMORY_CONDUCTOR_TOKEN: ${PODIUM_AGENT_MEMORY_LLM_TOKEN:-memllmtoken}
       HINDSIGHT_API_DATABASE_URL: postgresql://podium:podium@postgres:5432/podium_memory
       # There is no authentication without these two, for REST or for MCP.
       # `:-` and not `:?` on purpose: a `:?` here makes compose refuse to interpolate the
       # WHOLE file, so `docker compose up postgres` would stop working on a deployment with
       # no memory. Left empty, the container refuses to start and says which variable is
-      # missing — "HINDSIGHT_API_TENANT_API_KEY is required when using ApiKeyTenantExtension"
-      # and "LLM API key is required" — which is fail-closed and names the fix.
+      # missing, which is fail-closed and names the fix.
       HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
       HINDSIGHT_API_TENANT_API_KEY: ${PODIUM_AGENT_MEMORY_API_KEY:-memtoken}
-      HINDSIGHT_API_LLM_PROVIDER: ${PODIUM_MEMORY_LLM_PROVIDER:-anthropic}
-      HINDSIGHT_API_LLM_MODEL: ${PODIUM_MEMORY_LLM_MODEL:-claude-opus-5}
-      HINDSIGHT_API_LLM_API_KEY: ${PODIUM_MEMORY_LLM_API_KEY:-}
-      # To choose the key on the Memory page instead, and switch memory on and off there, the
-      # conductor has to be reachable from
-      # this container: PODIUM_MEMORY_LLM_PROVIDER=openai, PODIUM_MEMORY_LLM_MODEL=podium,
-      # PODIUM_MEMORY_LLM_BASE_URL=http://<conductor>:8090/memory-llm/v1 and
-      # PODIUM_MEMORY_LLM_API_KEY=$PODIUM_AGENT_MEMORY_LLM_TOKEN.
-      HINDSIGHT_API_LLM_BASE_URL: ${PODIUM_MEMORY_LLM_BASE_URL:-}
       HINDSIGHT_API_EMBEDDINGS_PROVIDER: local
       HINDSIGHT_ENABLE_CP: "false"
       HINDSIGHT_API_WORKER_ID: hindsight

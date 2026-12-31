@@ -102,8 +102,8 @@ func (s *AgentService) SetMemorySettings(
 	}
 	if s.env.MemoryLLMToken == "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("this host's memory service uses its own key: set PODIUM_AGENT_MEMORY_LLM_TOKEN "+
-				"on the conductor and point the memory service at it to choose one here"))
+			errors.New("memory is not connected on this host: set PODIUM_AGENT_MEMORY_LLM_TOKEN, "+
+				"the same for the conductor and the memory service"))
 	}
 	provider := strings.TrimSpace(req.Msg.GetProvider())
 	if provider == "" {

@@ -57,12 +57,9 @@ type memoryEngineRow struct {
 
 // memoryEngineReport is the last thing the supervisor said.
 type memoryEngineReport struct {
-	State string `json:"state"`
-	Error string `json:"error"`
-	// OwnModel is an engine that extracts with a model key of its own, so there is no model on
-	// the Memory page to say whether it is in use.
-	OwnModel bool      `json:"own_model"`
-	At       time.Time `json:"at"`
+	State string    `json:"state"`
+	Error string    `json:"error"`
+	At    time.Time `json:"at"`
 }
 
 // memoryEngineView is the switch and the engine together.
@@ -77,8 +74,8 @@ type memoryEngineView struct {
 // memoryEngine reads the switch and what the engine is doing.
 //
 // Nobody having used the switch is on where memory is already in use, so an upgrade does not
-// turn it off: a memory model was chosen, or the engine has one of its own. It is off
-// otherwise, since an engine with no model remembers nothing.
+// turn it off: a memory model was chosen. It is off otherwise, since an engine with no model
+// remembers nothing.
 func (s *AgentService) memoryEngine(ctx context.Context) (memoryEngineView, error) {
 	report, err := s.memoryReport(ctx)
 	if err != nil {
@@ -103,7 +100,7 @@ func (s *AgentService) memoryEngine(ctx context.Context) (memoryEngineView, erro
 	if err != nil {
 		return memoryEngineView{}, err
 	}
-	v.enabled = chosen || report.OwnModel
+	v.enabled = chosen
 	return v, nil
 }
 
@@ -183,7 +180,7 @@ func (s *AgentService) recordMemoryReport(ctx context.Context, in memoryEngineRe
 		return memoryEngineView{}, err
 	}
 	in.At = time.Now().UTC()
-	if last == nil || last.State != in.State || last.Error != in.Error || last.OwnModel != in.OwnModel ||
+	if last == nil || last.State != in.State || last.Error != in.Error ||
 		in.At.Sub(last.At) >= memoryReportEvery {
 		if err := s.store.PutSetting(ctx, memoryReportKey, in); err != nil {
 			return memoryEngineView{}, storeError(err)
