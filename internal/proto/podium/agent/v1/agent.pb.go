@@ -8269,8 +8269,8 @@ type MemorySettings struct {
 	SetBy string                 `protobuf:"bytes,3,opt,name=set_by,json=setBy,proto3" json:"set_by,omitempty"`
 	SetAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=set_at,json=setAt,proto3" json:"set_at,omitempty"`
 	// proxy_enabled is false when this conductor does not serve extraction calls
-	// (PODIUM_AGENT_MEMORY_LLM_TOKEN is unset). The memory service then uses the key it was
-	// started with, and nothing chosen here has any effect.
+	// (PODIUM_AGENT_MEMORY_LLM_TOKEN is unset). Nothing new is remembered then, and no model can
+	// be chosen.
 	ProxyEnabled bool `protobuf:"varint,5,opt,name=proxy_enabled,json=proxyEnabled,proto3" json:"proxy_enabled,omitempty"`
 	// providers is every provider, and whether its saved key can be used for this.
 	Providers []*MemoryProviderOption `protobuf:"bytes,6,rep,name=providers,proto3" json:"providers,omitempty"`

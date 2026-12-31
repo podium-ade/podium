@@ -322,18 +322,7 @@ nothing new is remembered; nothing else depends on it. Extraction runs after eve
 conversation, so a smaller model is usually the right call.
 
 Hindsight calls the conductor for each extraction and the conductor forwards it with the saved
-key, which is why changing it needs no restart. **To give Hindsight a key of its own instead** —
-any of [its ~25 providers](https://hindsight.vectorize.io/developer/models), or a local
-`ollama` that keeps extraction off the network — set the provider, model and key, and an empty
-base URL so it stops calling the conductor:
-
-```sh
-printf 'PODIUM_MEMORY_LLM_BASE_URL=\nPODIUM_MEMORY_LLM_PROVIDER=ollama\nPODIUM_MEMORY_LLM_MODEL=llama3.1\n' >> .env
-docker compose up -d
-```
-
-Its [configuration reference](https://hindsight.vectorize.io/developer/configuration) is the
-authority on which variables each provider wants.
+key, which is why changing it needs no restart.
 
 Read this before you turn it on: **Hindsight has no authentication beyond
 `PODIUM_AGENT_MEMORY_API_KEY`**, and 8888 is published on this machine so a turn's container

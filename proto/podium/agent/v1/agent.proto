@@ -1497,8 +1497,8 @@ message MemorySettings {
   string set_by = 3;
   google.protobuf.Timestamp set_at = 4;
   // proxy_enabled is false when this conductor does not serve extraction calls
-  // (PODIUM_AGENT_MEMORY_LLM_TOKEN is unset). The memory service then uses the key it was
-  // started with, and nothing chosen here has any effect.
+  // (PODIUM_AGENT_MEMORY_LLM_TOKEN is unset). Nothing new is remembered then, and no model can
+  // be chosen.
   bool proxy_enabled = 5;
   // providers is every provider, and whether its saved key can be used for this.
   repeated MemoryProviderOption providers = 6;

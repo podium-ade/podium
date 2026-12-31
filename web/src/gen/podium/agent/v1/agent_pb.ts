@@ -4350,8 +4350,8 @@ export type MemorySettings = Message<"podium.agent.v1.MemorySettings"> & {
 
   /**
    * proxy_enabled is false when this conductor does not serve extraction calls
-   * (PODIUM_AGENT_MEMORY_LLM_TOKEN is unset). The memory service then uses the key it was
-   * started with, and nothing chosen here has any effect.
+   * (PODIUM_AGENT_MEMORY_LLM_TOKEN is unset). Nothing new is remembered then, and no model can
+   * be chosen.
    *
    * @generated from field: bool proxy_enabled = 5;
    */

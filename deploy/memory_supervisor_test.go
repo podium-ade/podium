@@ -27,9 +27,8 @@ type fakeConductor struct {
 }
 
 type supervisorReport struct {
-	State    string `json:"state"`
-	Error    string `json:"error"`
-	OwnModel bool   `json:"own_model"`
+	State string `json:"state"`
+	Error string `json:"error"`
 }
 
 func (f *fakeConductor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -167,19 +166,20 @@ func TestTheSupervisorRunsTheEngineOnlyWhileMemoryIsOn(t *testing.T) {
 	f := &fakeConductor{}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	s := supervise(t, "MEMORY_CONDUCTOR_URL="+srv.URL, "MEMORY_CONDUCTOR_TOKEN=llm-token")
+	s := supervise(t, "MEMORY_CONDUCTOR_URL="+srv.URL, "MEMORY_CONDUCTOR_TOKEN=llm-token",
+		"HINDSIGHT_API_LLM_PROVIDER=anthropic", "HINDSIGHT_API_LLM_API_KEY=own-key")
 
 	eventually(t, "it reports off", func() bool { return f.last().State == "off" })
 	eventually(t, "off is what the health check reads", func() bool { return s.stateFile() == "off" })
 	require.False(t, s.up(), "nothing asked for the engine yet")
-	require.False(t, f.last().OwnModel)
 
 	f.set(true, false)
 	eventually(t, "the engine to be reported running", func() bool { return f.last().State == "running" })
 	require.True(t, s.up())
 	env := s.engineEnv(t)
 	require.Equal(t, srv.URL+"/memory-llm/v1", env["HINDSIGHT_API_LLM_BASE_URL"],
-		"with no model of its own, extraction goes through the conductor")
+		"a model of its own is not supported: extraction goes through the conductor")
+	require.Equal(t, "openai", env["HINDSIGHT_API_LLM_PROVIDER"])
 	require.Equal(t, "llm-token", env["HINDSIGHT_API_LLM_API_KEY"])
 
 	// A conductor that stops answering says nothing about whether memory is on.
@@ -196,15 +196,13 @@ func TestTheSupervisorSaysWhyTheEngineWillNotStartAndRecovers(t *testing.T) {
 	f := &fakeConductor{enabled: true}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	s := supervise(t, "MEMORY_CONDUCTOR_URL="+srv.URL, "MEMORY_CONDUCTOR_TOKEN=llm-token",
-		"HINDSIGHT_API_LLM_PROVIDER=ollama")
+	s := supervise(t, "MEMORY_CONDUCTOR_URL="+srv.URL, "MEMORY_CONDUCTOR_TOKEN=llm-token")
 	require.NoError(t, os.WriteFile(s.engine+".break", nil, 0o600))
 
 	eventually(t, "the failure to be reported", func() bool { return f.last().Error != "" })
 	got := f.last()
 	require.Contains(t, got.Error, `database "podium_memory" does not exist`)
 	require.NotContains(t, got.Error, "hunter2", "the message is shown in the web UI")
-	require.True(t, got.OwnModel, "a provider was configured, so the model is not the Memory page's")
 
 	require.NoError(t, os.Remove(s.engine+".break"))
 	eventually(t, "the engine to recover", func() bool { return f.last().State == "running" })
@@ -216,22 +214,23 @@ func TestTheSupervisorTakesTheEngineWithIt(t *testing.T) {
 	f := &fakeConductor{enabled: true}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	// Configured by hand: only the extraction address names the conductor.
-	s := supervise(t, "HINDSIGHT_API_LLM_PROVIDER=openai",
-		"HINDSIGHT_API_LLM_BASE_URL="+srv.URL+"/memory-llm/v1", "HINDSIGHT_API_LLM_API_KEY=llm-token")
+	s := supervise(t, "MEMORY_CONDUCTOR_URL="+srv.URL, "MEMORY_CONDUCTOR_TOKEN=llm-token")
 	eventually(t, "the engine to run", func() bool { return f.last().State == "running" })
-	require.False(t, f.last().OwnModel)
 
 	require.NoError(t, s.cmd.Process.Signal(syscall.SIGTERM))
 	eventually(t, "the engine to go", func() bool { return !s.up() })
 	require.Equal(t, "off", f.last().State, "it says so before it goes, so no turn is offered a dead memory")
 }
 
-func TestWithoutAConductorTheEngineIsAlwaysOn(t *testing.T) {
+func TestWithoutATokenTheSupervisorSaysWhatToSet(t *testing.T) {
 	t.Parallel()
-	s := supervise(t, "MEMORY_CONDUCTOR_URL=http://agent:8090", "MEMORY_CONDUCTOR_TOKEN=",
-		"HINDSIGHT_API_LLM_PROVIDER=anthropic", "HINDSIGHT_API_LLM_API_KEY=own-key")
-	eventually(t, "the engine to run", s.up)
-	require.NotEqual(t, "off", s.stateFile())
-	require.Equal(t, "own-key", s.engineEnv(t)["HINDSIGHT_API_LLM_API_KEY"])
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	cmd := exec.Command(python, "-u", "memory-supervisor.py")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "MEMORY_CONDUCTOR_URL=http://agent:8090", "MEMORY_CONDUCTOR_TOKEN="}
+	out, err := cmd.CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(out), "PODIUM_AGENT_MEMORY_LLM_TOKEN")
 }

@@ -271,8 +271,7 @@ type Config struct {
 	// when it calls this conductor for fact extraction (the /memory-llm/ route). It is set on
 	// the memory service as its LLM API key and its base URL points here, so the provider key
 	// and model behind it are chosen in the UI rather than in the memory service's
-	// environment. Empty means the route is not served and the memory service uses its own
-	// key. It is deliberately NOT MemoryAPIKey: every turn's container holds that one, and a
+	// environment. Empty means the route is not served and nothing new is remembered. It is deliberately NOT MemoryAPIKey: every turn's container holds that one, and a
 	// turn must not be able to spend the organisation's model key through this route.
 	// SENSITIVE: never log it.
 	MemoryLLMToken string

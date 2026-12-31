@@ -3560,8 +3560,8 @@ does not answer changes nothing: a running engine keeps running.
   server does not answer. What they said is queued and handed over once the engine runs.
 - **Several conductors** share one switch and one engine state, in the conductor database.
 
-Without the token, or without the supervisor, Hindsight runs all the time and the page has no
-switch.
+The container does not start without the token. A Hindsight run without the supervisor is always on,
+and the page has no switch.
 
 ### What an agent can do with it
 
@@ -3686,8 +3686,8 @@ by tag **and** digest. Notes an operator needs:
   through the Docker bridge gateway and a service on `127.0.0.1` is not reachable from there.
   Firewall it down to the bridge and tailnet ranges — see
   [`networking.md`](networking.md#reaching-the-shared-memory-from-a-worker).
-- **No LLM key of its own, by default.** Hindsight reads its model settings only at start-up,
-  so the compose file points it at the conductor instead: provider `openai`, base URL
+- **No LLM key of its own.** Hindsight reads its model settings only at start-up, so the
+  supervisor points it at the conductor instead: provider `openai`, base URL
   `http://agent:8090/memory-llm/v1`, and `PODIUM_AGENT_MEMORY_LLM_TOKEN` as its key. The
   conductor forwards each chat completion to the provider and model an admin chose on the Memory
   page (`SetMemorySettings`), with that provider's saved **global** key — never a person's own,
@@ -3695,9 +3695,7 @@ by tag **and** digest. Notes an operator needs:
   all answer the OpenAI chat completions shape, so forwarding swaps the model and renames
   `max_tokens` for OpenAI; nothing is translated. Saving sends one short test completion first.
   The token is deliberately not `PODIUM_AGENT_MEMORY_API_KEY`: every turn holds that one, and
-  this one spends the organisation's model key. To give Hindsight its own key instead, set
-  `PODIUM_MEMORY_LLM_PROVIDER`, `_MODEL`, `_API_KEY` and an empty `PODIUM_MEMORY_LLM_BASE_URL`.
-  The switch works either way.
+  this one spends the organisation's model key.
 - **The models are baked into the image.** It comes up in seconds with no HuggingFace egress and
   needs no volume of its own — every byte of state is in `podium_memory`.
 - **Hindsight's own web UI (port 9999) is not published.** Podium's UI is the front door.
@@ -4769,8 +4767,7 @@ docker compose -f deploy/docker-compose.dev.yml up -d --wait postgres
 docker exec podium-dev-postgres createdb -U podium podium_agent      # once
 
 # Optional: the shared memory, behind the dev compose's `memory` profile.
-PODIUM_MEMORY_LLM_API_KEY=$ANTHROPIC_API_KEY \
-  docker compose -f deploy/docker-compose.dev.yml --profile memory up -d --wait hindsight
+docker compose -f deploy/docker-compose.dev.yml --profile memory up -d --wait hindsight
 
 make build agent-runtime
 # Start podium-server as in docs/quickstart.md, plus the variables that mount the proxy.
@@ -4792,6 +4789,7 @@ PODIUM_AGENT_LINEAR_API_KEY=... \
 PODIUM_AGENT_UI_URL=http://127.0.0.1:8080 \
 PODIUM_AGENT_MEMORY_URL=http://127.0.0.1:8888 \
 PODIUM_AGENT_MEMORY_API_KEY=memtoken \
+PODIUM_AGENT_MEMORY_LLM_TOKEN=memllmtoken \
 ./bin/podium-agent
 ```
 
