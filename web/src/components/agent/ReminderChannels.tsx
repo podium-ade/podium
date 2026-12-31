@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { BellRing } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import slack from "../../assets/marks/slack.svg";
+import { useBrand } from "../../lib/brand";
 import { agent, errorMessage } from "../../lib/client";
 import { showDesktop, turnOff, turnOn, useDesktopNotifications } from "../../lib/desktopNotify";
 import { remindersKey } from "../../lib/reminders";
@@ -70,15 +71,16 @@ function Channel({
  */
 function DesktopChannel() {
   const state = useDesktopNotifications();
+  const brand = useBrand();
   const id = useId();
   const [asking, setAsking] = useState(false);
   if (state === "unsupported") return null;
   const hint =
     state === "blocked"
-      ? "This browser blocks notifications from Podium. Allow them in the site settings (the icon left of the address), then come back."
+      ? `This browser blocks notifications from ${brand}. Allow them in the site settings (the icon left of the address), then come back.`
       : state === "on"
-        ? "When one comes due while Podium is in a background tab or behind another window, it pops up on this computer."
-        : "Have a reminder pop up on this computer when it comes due while you are away from Podium. Your browser asks first.";
+        ? `When one comes due while ${brand} is in a background tab or behind another window, it pops up on this computer.`
+        : `Have a reminder pop up on this computer when it comes due while you are away from ${brand}. Your browser asks first.`;
   return (
     <Channel
       id={id}
@@ -131,6 +133,7 @@ function DesktopChannel() {
  */
 function SlackChannel({ available, on }: { available: boolean; on: boolean }) {
   const id = useId();
+  const brand = useBrand();
   const qc = useQueryClient();
   const toast = useToast();
   const set = useMutation({
@@ -146,8 +149,8 @@ function SlackChannel({ available, on }: { available: boolean; on: boolean }) {
       ? "Slack is not connected, so nothing can be sent there now. Turn this off, or connect Slack again."
       : "Slack is not connected, so reminders come here, and in the conversation each was set in."
     : on
-      ? "Every reminder is sent to you on Slack too, so it reaches you with Podium closed. One set in a Slack thread is said there instead."
-      : "Send every reminder to you on Slack too, so it reaches you with Podium closed. One set in a Slack thread is said there already.";
+      ? `Every reminder is sent to you on Slack too, so it reaches you with ${brand} closed. One set in a Slack thread is said there instead.`
+      : `Send every reminder to you on Slack too, so it reaches you with ${brand} closed. One set in a Slack thread is said there already.`;
   return (
     <Channel
       id={id}

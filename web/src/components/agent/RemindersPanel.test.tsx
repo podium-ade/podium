@@ -215,6 +215,24 @@ describe("RemindersPanel", () => {
     expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("names the deployment by its own name, not Podium's, in how you are told", async () => {
+    const meta = document.createElement("meta");
+    meta.name = "podium-deployment-name";
+    meta.content = "Acme AI";
+    document.head.append(meta);
+    vi.stubGlobal("Notification", { permission: "denied", requestPermission: vi.fn() });
+    try {
+      listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: true, prefs: { slackDm: false } });
+      mount();
+      expect(await screen.findByText(/This browser blocks notifications from Acme AI\./)).toBeInTheDocument();
+      expect(screen.getByText(/so it reaches you with Acme AI closed/)).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "How you are told" })).not.toHaveTextContent("Podium");
+    } finally {
+      meta.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("cancels one that is waiting", async () => {
     listReminders.mockResolvedValue({ reminders: [reminder()], slackDmAvailable: false });
     cancelReminder.mockResolvedValue({});
