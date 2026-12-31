@@ -374,6 +374,8 @@ function MemoryRow({
   // provenance as the prefixed ones.
   const plain = memory.tags.filter((t) => !t.startsWith("source:") && !t.startsWith("playbook:"));
   const quiet = memory.entities.length > 0 || memory.context !== "" || meta.task_id;
+  // The memory engine worked this out from other memories, and only forgets those.
+  const derived = memory.factType === "observation";
 
   return (
     <TableRow data-testid="memory-row">
@@ -398,6 +400,9 @@ function MemoryRow({
               </>
             ) : null}
           </div>
+        ) : null}
+        {derived ? (
+          <p className="mt-0.5 text-xs text-muted">Worked out from other memories. Forget those and this goes too.</p>
         ) : null}
       </TableCell>
       <TableCell data-stack="full" className="whitespace-nowrap">
@@ -436,7 +441,9 @@ function MemoryRow({
       >
         {memory.createdAt ? relative(memory.createdAt) : "Unknown"}
       </TableCell>
-      {onForget ? (
+      {onForget && derived ? (
+        <TableCell pinned data-stack="side" className="w-0 pr-2" />
+      ) : onForget ? (
         <TableCell pinned data-stack="side" className="w-0 pr-2 text-right">
           <Tooltip label="Forget this memory">
             <Button

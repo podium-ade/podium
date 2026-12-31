@@ -481,6 +481,25 @@ func TestForgettingAMemoryThatIsNotThereIsNotFound(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
+// Hindsight 0.9.2's own words for the two requests it refuses that a person can act on.
+func TestRefusalsAPersonCanActOnAreTold(t *testing.T) {
+	f, c := newFake(t)
+	f.status = http.StatusBadRequest
+
+	f.body = `{"detail":"Query too long: 625 tokens exceeds maximum of 500. Please shorten your query."}`
+	_, err := c.Recall(context.Background(), strings.Repeat("a", 5000), 10)
+	require.ErrorIs(t, err, ErrQueryTooLong)
+
+	f.body = `{"detail":"Memory 'x' is a observation; only world/experience facts can be curated. ` +
+		`Observations are derived and regenerate from their sources."}`
+	require.ErrorIs(t, c.Forget(context.Background(), "x"), ErrDerived)
+
+	f.body = `{"detail":"Invalid memory id"}`
+	err = c.Forget(context.Background(), "x")
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrDerived, "any other 400 stays what it was")
+}
+
 // A retain whose extraction fails is a 500 with a detail string. It must be an error the
 // conductor can count, and it must not look like anything else.
 func TestAFailedExtractionIsAPlainError(t *testing.T) {

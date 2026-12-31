@@ -3656,7 +3656,8 @@ no future turn sees it and neither does this UI — but the record of it having 
 destroyed. It is reversible through the memory engine's own API, which Podium does not surface.
 
 Only `world` and `experience` facts are curatable this way. An `observation` is derived by
-consolidation and disappears when the facts under it do.
+consolidation and disappears when the facts under it do, so its row says that and has no
+**Forget** button.
 
 ### Why the Memory tab exists
 

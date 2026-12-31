@@ -246,6 +246,20 @@ describe("MemoryPanel", () => {
     await waitFor(() => expect(screen.queryByTestId("memory-row")).toBeNull());
   });
 
+  it("does not offer to forget what the engine worked out from other memories", async () => {
+    listMemories.mockResolvedValue({
+      items: [memory, { ...memory, id: "obs", text: "Bob runs scheduling.", factType: "observation" }],
+      nextCursor: "",
+      total: 2,
+    });
+    mount();
+    const [fact, derived] = await screen.findAllByTestId("memory-row");
+    expect(within(fact).getByTestId("memory-delete")).toBeInTheDocument();
+    expect(within(fact).queryByText(/Worked out from other memories/)).toBeNull();
+    expect(within(derived).queryByTestId("memory-delete")).toBeNull();
+    expect(within(derived).getByText(/Worked out from other memories/)).toBeInTheDocument();
+  });
+
   it("keeps the memory when the confirm is declined", async () => {
     mount();
     await userEvent.click(await screen.findByTestId("memory-delete"));

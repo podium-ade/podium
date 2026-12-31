@@ -248,6 +248,22 @@ func TestDeleteMemoryRefusesAnEmptyID(t *testing.T) {
 	assert.Empty(t, mem.forgotten())
 }
 
+// Neither is an outage, and neither shows the memory service's address or wording.
+func TestARefusedMemoryRequestSaysWhatToDo(t *testing.T) {
+	s := memoryService(t, &fakeMemory{err: fmt.Errorf("%w (POST /v1/x): 625 tokens", memory.ErrQueryTooLong)})
+	_, err := s.SearchMemories(context.Background(),
+		connect.NewRequest(&agentv1.SearchMemoriesRequest{Query: "long"}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	assert.ErrorContains(t, err, "too long")
+	assert.NotContains(t, err.Error(), "/v1/")
+
+	s = memoryService(t, &fakeMemory{err: fmt.Errorf("%w (PATCH /v1/x)", memory.ErrDerived)})
+	_, err = s.DeleteMemory(context.Background(), connect.NewRequest(&agentv1.DeleteMemoryRequest{Id: "x"}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	assert.ErrorContains(t, err, "worked out from others")
+	assert.NotContains(t, err.Error(), "/v1/")
+}
+
 func TestDeletingAMemoryThatIsGoneIsNotFound(t *testing.T) {
 	s := memoryService(t, &fakeMemory{err: memory.ErrNotFound})
 

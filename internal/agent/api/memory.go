@@ -101,6 +101,12 @@ func (s *AgentService) memoryError(ctx context.Context, what string, err error) 
 	switch {
 	case errors.Is(err, memory.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, fmt.Errorf("%s: %w", what, err))
+	case errors.Is(err, memory.ErrQueryTooLong):
+		return connect.NewError(connect.CodeInvalidArgument,
+			errors.New("that search is too long; try a few words instead"))
+	case errors.Is(err, memory.ErrDerived):
+		return connect.NewError(connect.CodeInvalidArgument,
+			errors.New("this memory was worked out from others; forget those and it goes too"))
 	case errors.Is(err, memory.ErrUnreachable):
 		// The page matches this exact message, as it does podium-server's "podium-agent is not
 		// reachable"; the address and the dial error are for the log, not the screen.
