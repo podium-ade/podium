@@ -235,7 +235,7 @@ limit @page_limit::int;
 
 -- PersonSpendSince is what a person's routines and reminders' follow-ups spent since a moment:
 -- their turns and the tasks those turns delegated, as RoutineSpendSince counts them. Both are
--- work started with nobody present, and share one daily cap (0060).
+-- work started with nobody present, and share one daily cap (0061).
 -- name: PersonSpendSince :one
 select (coalesce((select sum(t.cost_usd) from turns t
                     join routine_runs r on r.id = t.routine_run_id

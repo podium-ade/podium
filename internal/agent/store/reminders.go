@@ -1,6 +1,6 @@
 package store
 
-// Reminders (0060): something a person asked to be told once, at one moment. The scheduler
+// Reminders (0061): something a person asked to be told once, at one moment. The scheduler
 // that delivers them is internal/agent/reminders; this file stores what it decides.
 
 import (

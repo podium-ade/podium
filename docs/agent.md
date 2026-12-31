@@ -4750,7 +4750,7 @@ page has two more, each a switch at the top of the page:
   says so, and where to allow them; one with no Notification API, or one that takes them only
   from a service worker (Android Chrome), shows no switch, or silently none. The choice is kept
   in the browser (`localStorage`), as the permission is.
-- **Slack direct messages** are the person's, kept by the conductor (`reminder_prefs`, `0061`),
+- **Slack direct messages** are the person's, kept by the conductor (`reminder_prefs`, `0062`),
   so they hold in every browser and with none open: every reminder of theirs is sent to them on
   Slack too, as one set on the page with **Also send it to me on Slack** is. One set in a Slack
   thread is said there already and is not sent again. It is refused while Slack is not
@@ -4823,7 +4823,7 @@ only the leader runs it. A follow-up needs the web chat and a host runtime, as a
 Slack message needs Slack connected when the reminder fires; without it the reminder is in the
 inbox alone. The RPCs are `ListReminders`, `CreateReminder`, `CancelReminder`,
 `RescheduleReminder` and `SetReminderPrefs`, each answering for the caller's own reminders.
-Tables: `reminders`, and `notifications.reminder_id` (`0060`); `reminder_prefs` (`0061`).
+Tables: `reminders`, and `notifications.reminder_id` (`0061`); `reminder_prefs` (`0062`).
 
 ---
 

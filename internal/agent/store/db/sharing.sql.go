@@ -210,7 +210,7 @@ type ListNotificationsRow struct {
 // for a Linear ticket's conversation, the ticket's identifier and title.
 // A notification for a chat they can no longer open is left out rather than deleted: access
 // can come back, and the row is harmless. A reminder set on the Reminders page has no chat
-// (0060), and is always its owner's.
+// (0061), and is always its owner's.
 func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listNotifications, arg.Login, arg.UnreadOnly, arg.PageLimit)
 	if err != nil {

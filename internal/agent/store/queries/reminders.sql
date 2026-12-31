@@ -1,4 +1,4 @@
--- Reminders (0060): something a person asked to be told once, at one moment.
+-- Reminders (0061): something a person asked to be told once, at one moment.
 
 -- name: CreateReminder :one
 insert into reminders (id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm)
@@ -82,7 +82,7 @@ update reminders set turn_id = @turn_id::text where id = @id;
 select count(*)::int from reminders
  where owner_login = @owner_login and mode = 'followup' and status = 'fired' and fired_at >= @since::timestamptz;
 
--- GetReminderPrefs is how a person wants to be told of their reminders (0061). No row is the
+-- GetReminderPrefs is how a person wants to be told of their reminders (0062). No row is the
 -- default.
 -- name: GetReminderPrefs :one
 select * from reminder_prefs where login = @login;

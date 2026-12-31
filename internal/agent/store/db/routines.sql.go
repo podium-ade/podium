@@ -1170,7 +1170,7 @@ type PersonSpendSinceParams struct {
 
 // PersonSpendSince is what a person's routines and reminders' follow-ups spent since a moment:
 // their turns and the tasks those turns delegated, as RoutineSpendSince counts them. Both are
-// work started with nobody present, and share one daily cap (0060).
+// work started with nobody present, and share one daily cap (0061).
 func (q *Queries) PersonSpendSince(ctx context.Context, arg PersonSpendSinceParams) (float64, error) {
 	row := q.db.QueryRow(ctx, personSpendSince, arg.OwnerLogin, arg.Since)
 	var column_1 float64

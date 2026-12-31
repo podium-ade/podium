@@ -157,7 +157,7 @@ type CreateReminderParams struct {
 	SlackDm    bool
 }
 
-// Reminders (0060): something a person asked to be told once, at one moment.
+// Reminders (0061): something a person asked to be told once, at one moment.
 func (q *Queries) CreateReminder(ctx context.Context, arg CreateReminderParams) (Reminder, error) {
 	row := q.db.QueryRow(ctx, createReminder,
 		arg.ID,
@@ -257,7 +257,7 @@ const getReminderPrefs = `-- name: GetReminderPrefs :one
 select login, slack_dm, updated_at from reminder_prefs where login = $1
 `
 
-// GetReminderPrefs is how a person wants to be told of their reminders (0061). No row is the
+// GetReminderPrefs is how a person wants to be told of their reminders (0062). No row is the
 // default.
 func (q *Queries) GetReminderPrefs(ctx context.Context, login string) (ReminderPref, error) {
 	row := q.db.QueryRow(ctx, getReminderPrefs, login)

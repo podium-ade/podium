@@ -114,7 +114,7 @@ update notifications set read_at = now()
 -- for a Linear ticket's conversation, the ticket's identifier and title.
 -- A notification for a chat they can no longer open is left out rather than deleted: access
 -- can come back, and the row is harmless. A reminder set on the Reminders page has no chat
--- (0060), and is always its owner's.
+-- (0061), and is always its owner's.
 -- name: ListNotifications :many
 select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n.actor,
        n.created_at, n.read_at, n.detail,
