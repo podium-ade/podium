@@ -46,6 +46,11 @@ func (c *Conductor) MintTurnTokenAtForTest(sessionID, turnID, ref string, src So
 	return c.mintTurnToken(turnGrant{turnID: turnID, sessionID: sessionID, ref: ref, src: src})
 }
 
+// MintPersonTurnTokenForTest issues the token of a turn login started, answering ref on src.
+func (c *Conductor) MintPersonTurnTokenForTest(sessionID, turnID, ref string, src Source, login string) (string, error) {
+	return c.mintTurnToken(turnGrant{turnID: turnID, sessionID: sessionID, ref: ref, src: src, login: login})
+}
+
 // FollowingForTest reports whether this conductor is following delegation id.
 func (c *Conductor) FollowingForTest(id string) bool {
 	c.mu.Lock()
@@ -229,3 +234,6 @@ func (c *Conductor) SystemRoutineForTest(ctx context.Context, token string) (sto
 // HandOverRetainsForTest is one pass over the turns queued for the shared memory, which leaves
 // one that is refused due at once.
 func (c *Conductor) HandOverRetainsForTest(ctx context.Context) { c.handOverRetains(ctx, 0) }
+
+// TurnLeaseForTest is the lease key under which a conductor runs a host turn.
+func TurnLeaseForTest(turnID string) string { return turnLease(turnID) }

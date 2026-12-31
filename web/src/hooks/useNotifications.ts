@@ -1,9 +1,11 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import { agent } from "../lib/client";
 import { useViewer } from "../lib/identity";
 import { readChatSeen, writeChatSeen } from "../lib/chatSeen";
 import { useToast } from "../components/Toast";
+import { away, showDesktop, useDesktopNotifications } from "../lib/desktopNotify";
 import {
   alertsFromChats,
   alertsFromInbox,
@@ -12,6 +14,7 @@ import {
   mergeNotifications,
   notificationServerSnapshot,
   notificationSnapshot,
+  onScreen,
   readNotifications,
   sameNotifications,
   subscribeNotifications,
@@ -53,13 +56,17 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // The conductor's inbox: shares, mentions, paused routines and questions asked in a Linear
   // ticket's conversation. Polled more often than the rest, because "Dana shared a chat with
   // you" and a question are what somebody is waiting on.
+  const desktop = useDesktopNotifications();
   const inbox = useQuery({
     queryKey: ["agent", "notifications"],
     queryFn: () => agent.listNotifications({ unreadOnly: true, limit: 50 }),
     enabled: viewer?.agentEnabled === true,
     refetchInterval: 15_000,
+    // A reminder that pops up on the desktop has to be heard of while Podium is in the background.
+    refetchIntervalInBackground: desktop === "on",
   });
   const toast = useToast();
+  const navigate = useNavigate();
   const toasted = useRef<Set<bigint> | null>(null);
 
   // A new share or mention is toasted once, the moment it first appears. The first read is
@@ -80,13 +87,21 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         if (toasted.current?.has(n.id)) return;
         toasted.current?.add(n.id);
         // A question about the chat on screen is in front of them already.
-        if (n.chatId === open) return;
+        if (onScreen(n, open)) return;
         const draft = drafts.find((d) => d.key === `inbox:${n.id}`);
-        if (draft) toast(draft.title, "ok");
+        if (!draft) return;
+        toast(draft.title, "ok");
+        // A reminder is the one thing here that comes at a time somebody chose, often while
+        // they are away from Podium: it goes to the desktop too, when they are not looking.
+        if (n.kind === "reminder" && away()) {
+          showDesktop({ tag: draft.key, title: draft.title, body: draft.body || "A reminder of yours came due." }, () =>
+            navigate(draft.href || "/notifications"),
+          );
+        }
       });
     }
     // A question is not closed by being looked at: only an answer, from anywhere, closes it.
-    const seen = rows.filter((n) => n.chatId === open && n.kind !== "question").map((n) => n.id);
+    const seen = rows.filter((n) => onScreen(n, open) && n.kind !== "question").map((n) => n.id);
     if (seen.length === 0 || marking.current) return;
     marking.current = true;
     void agent
@@ -98,7 +113,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         marking.current = false;
       });
-  }, [inbox.data, refetchInbox, toast]);
+  }, [inbox.data, refetchInbox, toast, navigate]);
 
   useEffect(() => {
     if (!viewer?.agentEnabled || !settings.data) return;

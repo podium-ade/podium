@@ -244,15 +244,16 @@ type MemoryRetain struct {
 }
 
 type Notification struct {
-	ID        int64
-	Login     string
-	Kind      string
-	ChatID    string
-	Seq       int64
-	Actor     string
-	CreatedAt time.Time
-	ReadAt    *time.Time
-	Detail    string
+	ID         int64
+	Login      string
+	Kind       string
+	ChatID     *string
+	Seq        int64
+	Actor      string
+	CreatedAt  time.Time
+	ReadAt     *time.Time
+	Detail     string
+	ReminderID *string
 }
 
 type Personality struct {
@@ -270,6 +271,32 @@ type Personality struct {
 type Relayed struct {
 	TaskID string
 	Seq    int64
+}
+
+type Reminder struct {
+	ID           string
+	OwnerLogin   string
+	Note         string
+	Mode         string
+	DueAt        time.Time
+	Timezone     string
+	ChatID       *string
+	SourceKind   string
+	Ref          string
+	SlackDm      bool
+	Status       string
+	Failure      string
+	ClaimedUntil *time.Time
+	FiredAt      *time.Time
+	TurnID       *string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type ReminderPref struct {
+	Login     string
+	SlackDm   bool
+	UpdatedAt time.Time
 }
 
 type ReviewSurface struct {

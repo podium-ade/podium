@@ -27,7 +27,7 @@ export const AREA_GROUPS: AreaGroup[] = [
     areas: [
       { area: "chat", label: "Chat", hint: "Talk to an assistant, and read the conversations they are in. Edit starts and continues them." },
       { area: "tasks", label: "Tasks", hint: "Tasks and what they produced. Edit submits, cancels and retries them." },
-      { area: "routines", label: "Routines", hint: "Their own scheduled jobs. Edit creates and changes them." },
+      { area: "routines", label: "Routines", hint: "Their own scheduled jobs and reminders. Edit creates and changes them." },
       { area: "issues", label: "Issues", hint: "Linear issues they're involved in, one conversation each." },
     ],
   },

@@ -15,6 +15,8 @@ export const NAV_ICON_PATHS = {
   assistants:
     "M8 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20v-3a5 5 0 0 1 10 0v3H3Zm10-7a5 5 0 0 1 8 4v3h-5",
   routines: "m17 2 3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3m13-3v2a4 4 0 0 1-4 4H4",
+  // An alarm clock: a face, its hands, and the two bells.
+  reminders: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-11v3.5l2.5 1.5M5 3 2 6m17-3 3 3",
   tasks: "M8 4h12v16H4V8l4-4Zm0 0v4H4m5 5 2 2 4-4m-6 7h7",
   nodes: "M12 4v5M6 15l6-6 6 6M3 15h6v5H3v-5Zm12 0h6v5h-6v-5ZM9 3h6v6H9V3Z",
   playbooks: "M5 4h13a2 2 0 0 1 2 2v14H7a3 3 0 0 1-3-3V6a2 2 0 0 1 1-2Zm2 0v16m3-11h7m-7 4h5",

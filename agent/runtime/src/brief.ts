@@ -335,7 +335,7 @@ const briefSchema = z.strictObject({
       url: z.string().min(1),
       token_env: z.string().min(1),
       // Empty only for a turn that has a token for something else: routine_finish in a
-      // routine's chat, create_routine in a person's web chat.
+      // routine's chat, create_routine in a person's web chat, the reminder tools.
       playbooks: z.array(delegablePlaybookSchema),
       // What this conversation already has in flight. Absent when nothing is, which is
       // the common case; present, it is what stops a second task being started for a job
@@ -345,6 +345,8 @@ const briefSchema = z.strictObject({
       previews: z.array(livePreviewSchema).optional(),
       // The turn may set up a routine for the person it answers (create_routine).
       routines: z.boolean().optional(),
+      // The turn may set reminders for the person it answers (create_reminder and the rest).
+      reminders: z.boolean().optional(),
     })
     .optional(),
   // Where this turn is running. Absent means a task container, which is what every brief
@@ -387,10 +389,11 @@ const briefSchema = z.strictObject({
   slack_threads: z.array(slackThreadSchema).optional(),
   // How many more threads the message links that were not read for it. A count only.
   slack_threads_withheld: z.number().int().positive().optional(),
-}).refine((b) => !b.delegation || b.delegation.playbooks.length > 0 || b.routine !== undefined || b.delegation.routines === true, {
-  // An empty menu is not a menu. A routine's turn and a turn that may create a routine are the
-  // exceptions: they carry the block for the token their tools need, whether or not they may
-  // delegate anything.
+}).refine((b) => !b.delegation || b.delegation.playbooks.length > 0 || b.routine !== undefined ||
+  b.delegation.routines === true || b.delegation.reminders === true, {
+  // An empty menu is not a menu. A routine's turn and a turn that may create a routine or set a
+  // reminder are the exceptions: they carry the block for the token their tools need, whether
+  // or not they may delegate anything.
   message: "delegation needs at least one playbook",
   path: ["delegation", "playbooks"],
 });

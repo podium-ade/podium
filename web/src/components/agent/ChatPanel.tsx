@@ -69,6 +69,7 @@ import { LinearIssuePanel } from "./LinearIssuePanel";
 import { QuietRuns, RoutineCard } from "./RoutineCard";
 import { ChatPeople, ChatSurfaces } from "./chat/ChatPeople";
 import { TicketState, TicketTitle } from "./chat/Ticket";
+import { ChatReminders } from "./chat/ChatReminders";
 import { ShareButton } from "./chat/ShareDialog";
 import { ViewingEntry, WatchButton } from "./chat/ViewingEntry";
 import { ConductorDown } from "./ConductorDown";
@@ -1854,6 +1855,7 @@ function Conversation({
                   Desktop
                 </Button>
               ) : null}
+              {!stream.gone ? <ChatReminders chatId={chatId} /> : null}
               {watch && !stream.gone ? (
                 <WatchButton watched={watch.watched} busy={watch.busy} onWatch={watch.onWatch} />
               ) : null}

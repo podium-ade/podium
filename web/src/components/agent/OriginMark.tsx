@@ -1,4 +1,4 @@
-import { Building2, Repeat, Users } from "lucide-react";
+import { Building2, Inbox, Repeat, Users } from "lucide-react";
 import linear from "../../assets/marks/linear.svg";
 import slack from "../../assets/marks/slack.svg";
 
@@ -39,6 +39,8 @@ function Glyph({ origin }: { origin: string }) {
       return <Users className="size-[13px]" strokeWidth={2} />;
     case "routine":
       return <Repeat className="size-[13px]" strokeWidth={2} />;
+    case "inbox":
+      return <Inbox className="size-[13px]" strokeWidth={2} />;
     default:
       return <Building2 className="size-[13px]" strokeWidth={2} />;
   }
