@@ -47,6 +47,30 @@ func TestInlinePostgresInitMatchesTheFile(t *testing.T) {
 	}
 }
 
+// The memory container's supervisor is inline for the same reason, and drifts the same way.
+// Compose reads `$` in a config as interpolation, so the script may not contain one.
+func TestInlineMemorySupervisorMatchesTheFile(t *testing.T) {
+	onDisk, err := os.ReadFile("memory-supervisor.py")
+	require.NoError(t, err)
+	require.NotContains(t, string(onDisk), "$", "compose would interpolate it")
+
+	for _, name := range []string{"docker-compose.yml", "docker-compose.tailnet.yml", "docker-compose.host.yml"} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := os.ReadFile(name)
+			require.NoError(t, err)
+			var file struct {
+				Configs map[string]struct {
+					Content string `yaml:"content"`
+				} `yaml:"configs"`
+			}
+			require.NoError(t, yaml.Unmarshal(raw, &file))
+			require.Equal(t, string(onDisk), file.Configs["memory-supervisor"].Content,
+				"the inline memory-supervisor config in %s and memory-supervisor.py have drifted; "+
+					"copy the file into the compose file", name)
+		})
+	}
+}
+
 // Every base image is pinned by digest, in all three files. A tag is a moving target and a
 // base image is the part of a supply chain nobody looks at — and this is the check that
 // actually catches it: docker-compose.dev.yml had quietly drifted off two of them.
@@ -139,11 +163,11 @@ func TestHostComposeSharesTheHostNetwork(t *testing.T) {
 		} `yaml:"services"`
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &file))
-	for _, name := range []string{"server", "agent", "node", "cli"} {
+	for _, name := range []string{"server", "agent", "node", "cli", "hindsight"} {
 		require.Equal(t, "host", file.Services[name].NetworkMode,
-			"%s must use the host network so it sees this machine's routes", name)
+			"%s must use the host network: it sees this machine's routes, or dials what listens on its loopback", name)
 	}
-	for _, name := range []string{"postgres", "objectstore", "hindsight", "init"} {
+	for _, name := range []string{"postgres", "objectstore", "init"} {
 		require.Empty(t, file.Services[name].NetworkMode,
 			"%s stays on the compose network; the host-networked server reaches it on loopback", name)
 	}

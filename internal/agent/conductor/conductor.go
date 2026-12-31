@@ -97,6 +97,9 @@ type Options struct {
 	// while leaving the briefs alone, which is what a test that only cares about the brief
 	// wants; in production the two are set together.
 	MemoryClient memory.Client
+	// MemoryState is whether memory is switched on and whether it can be used right now. Nil
+	// means both, always.
+	MemoryState func(ctx context.Context) (enabled, usable bool)
 	// XAIBaseURL is where a Grok turn's container sends the agent SDK's requests. Empty
 	// means config.DefaultXAIBaseURL, so a hand-built Conductor still produces a usable
 	// brief.
@@ -239,6 +242,8 @@ type Conductor struct {
 	memory          *BriefMemory
 	// memorySandboxMCPURL is Options.MemorySandboxMCPURL.
 	memorySandboxMCPURL string
+	// memoryState is Options.MemoryState.
+	memoryState func(ctx context.Context) (enabled, usable bool)
 	// memories is the shared-memory client. See retain.go.
 	memories memory.Client
 	// pending is the delegation announcements not said yet, oldest first. Guarded by mu;
@@ -455,6 +460,7 @@ func New(opts Options) (*Conductor, error) {
 		memory:              opts.Memory,
 		memorySandboxMCPURL: opts.MemorySandboxMCPURL,
 		memories:            opts.MemoryClient,
+		memoryState:         opts.MemoryState,
 		xaiBaseURL:          cmp.Or(opts.XAIBaseURL, config.DefaultXAIBaseURL),
 		openaiBaseURL:       cmp.Or(opts.OpenAIBaseURL, config.DefaultOpenAIBaseURL),
 		openaiCodexBaseURL:  cmp.Or(opts.OpenAICodexBaseURL, config.DefaultOpenAICodexBaseURL),
@@ -522,6 +528,11 @@ func (c *Conductor) Run(ctx context.Context) error {
 	go func() {
 		defer c.wg.Done()
 		c.watchExtractions(ctx)
+	}()
+	c.wg.Add(1)
+	go func() {
+		defer c.wg.Done()
+		c.sweepRetains(ctx)
 	}()
 	c.wg.Add(1)
 	go func() {
@@ -1664,7 +1675,7 @@ func (c *Conductor) brief(
 		},
 		Transcript:  entries,
 		Instruction: ev.Text,
-		Memory:      c.memoryFor(c.placedRunsOn(ctx, j)),
+		Memory:      c.offeredMemory(ctx, c.placedRunsOn(ctx, j)),
 	}
 	b.Provider = c.providerFor(choice.Agent, choice.CredentialOwner)
 	// Where this turn redeems its capability. The capability itself is a secret and is

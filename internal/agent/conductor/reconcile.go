@@ -61,6 +61,9 @@ func (c *Conductor) watchExtractions(ctx context.Context) {
 
 // checkExtractions is one pass. Separated so a test can run it without a clock.
 func (c *Conductor) checkExtractions(ctx context.Context) {
+	if _, usable := c.memoryIs(ctx); !usable {
+		return
+	}
 	checkCtx, cancel := context.WithTimeout(ctx, extractionCheckTimeout)
 	defer cancel()
 

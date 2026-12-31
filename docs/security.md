@@ -469,6 +469,12 @@ SAML is not implemented.
   graph, and the row is kept in an archive. No future turn sees it — which is what the operator
   asked for — but the text is still in `podium_memory`, and it is reversible through the memory
   engine's own API. If a memory must be *destroyed*, that is a database operation, not a UI one.
+- **The Memory page starts and stops Hindsight without the Docker socket.** The memory container
+  asks the conductor whether to run it. `PODIUM_AGENT_MEMORY_LLM_TOKEN` is what it asks with, so
+  whoever holds that token can also misreport the engine's state; it starts nothing.
+- **A turn waiting for the memory engine is in the conductor's database.** `memory_retains` holds
+  the question and the answer until the engine takes them, for up to seven days. An answer with a
+  redaction marker is not queued.
 - **By default the memory service holds no LLM key.** It calls the conductor's `/memory-llm/`
   route with `PODIUM_AGENT_MEMORY_LLM_TOKEN`, and the conductor spends the global model key an
   admin chose on the Memory page. That token can spend the key, so it is not the memory API key

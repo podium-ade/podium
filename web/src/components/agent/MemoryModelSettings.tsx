@@ -9,6 +9,7 @@ import { INHERIT, modelLabel, type AgentChoice } from "../../lib/agents";
 import { Badge } from "../Badge";
 import { AgentPicker } from "./AgentPicker";
 import { BackendMark } from "./BackendMark";
+import { MEMORY_SETTINGS_KEY, readMemorySettings } from "./memorySettings";
 import { useToast } from "../Toast";
 import { Button } from "../ui/button";
 import {
@@ -20,8 +21,6 @@ import {
   SheetTitle,
 } from "../ui/sheet";
 import { Tooltip } from "../ui/tooltip";
-
-const SETTINGS_KEY = ["agent", "memory-settings"] as const;
 
 /**
  * MemoryModelSettings is which saved model key the memory service extracts facts with.
@@ -39,8 +38,8 @@ export function MemoryModelSettings({
   down?: boolean;
 }) {
   const settings = useQuery({
-    queryKey: SETTINGS_KEY,
-    queryFn: async () => (await agent.getMemorySettings({})).settings,
+    queryKey: MEMORY_SETTINGS_KEY,
+    queryFn: readMemorySettings,
   });
   const agents = useQuery({
     queryKey: ["agent", "agents"],
@@ -136,6 +135,7 @@ function MemoryModelPicker({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   // Focusing the search box on a touch screen opens the keyboard over the list.
   const canHover = typeof window !== "undefined" && window.matchMedia?.("(hover: hover)").matches !== false;
   const mark = backends.find((b) => b.provider === settings.provider)?.id;
@@ -145,6 +145,7 @@ function MemoryModelPicker({
     <Sheet open={open} onOpenChange={(next) => (next || !saving) && setOpen(next)}>
       <Tooltip label="Memory model">
         <Button
+          ref={trigger}
           type="button"
           variant="outline"
           size="sm"
@@ -167,6 +168,11 @@ function MemoryModelPicker({
           if (canHover) return;
           e.preventDefault();
           sheet.current?.focus();
+        }}
+        // The button is not a SheetTrigger, so the sheet does not know to go back to it.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          trigger.current?.focus();
         }}
       >
         <SheetHeader>
@@ -234,7 +240,7 @@ function MemoryModelChoice({
   const save = useMutation({
     mutationFn: () => agent.setMemorySettings({ provider, model: choice.model }),
     onSuccess: (res) => {
-      qc.setQueryData(SETTINGS_KEY, res.settings);
+      qc.setQueryData(MEMORY_SETTINGS_KEY, res.settings);
       toast("Memory model saved", "ok");
       onDone();
     },

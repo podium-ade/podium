@@ -32,7 +32,9 @@ import { Input } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Tooltip } from "../ui/tooltip";
 import { ConductorDown } from "./ConductorDown";
+import { MemoryEngineCard } from "./MemoryEngineCard";
 import { MemoryModelSettings } from "./MemoryModelSettings";
+import { MEMORY_SETTINGS_KEY, readMemorySettings } from "./memorySettings";
 import { useViewer } from "../../lib/identity";
 import { can } from "../../lib/rbac";
 
@@ -79,8 +81,28 @@ async function readMemoryScreen(): Promise<MemoryScreen> {
  * the provenance chips and the forget button are the point of the screen.
  */
 export function MemoryPanel() {
-  const viewer = useViewer();
-  const manage = can(viewer, "memory", "edit");
+  const manage = can(useViewer(), "memory", "edit");
+  // An error here is an install with no memory service, or no conductor: the panel below says
+  // which. It polls because the engine starts, stops and fails on its own time.
+  const settings = useQuery({
+    queryKey: MEMORY_SETTINGS_KEY,
+    queryFn: readMemorySettings,
+    refetchInterval: (q) => (q.state.data?.managed ? 2000 : false),
+  });
+  if (settings.isPending) return <TableSkeleton cols={5} />;
+  const s = settings.data;
+  if (!s?.managed) return <MemoryList manage={manage} />;
+  return (
+    <div className="space-y-5">
+      <MemoryEngineCard settings={s} manage={manage} />
+      {/* Outside the list, so a choice half made survives the engine starting under it. */}
+      <MemoryModelSettings manage={manage} />
+      {s.enabled && s.engineState === "running" ? <MemoryList manage={manage} withModel={false} /> : null}
+    </div>
+  );
+}
+
+function MemoryList({ manage, withModel = true }: { manage: boolean; withModel?: boolean }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [typed, setTyped] = useState("");
@@ -96,6 +118,10 @@ export function MemoryPanel() {
   const screen = useSuspenseQuery({
     queryKey: ["agent", "memories", "screen"],
     queryFn: readMemoryScreen,
+    // "Nothing remembered yet" is what somebody who just switched memory on is watching, and the
+    // first conversation ends that. A list with something in it stays still while it is read.
+    refetchInterval: ({ state: { data } }) =>
+      data?.kind === "ready" && data.page.items.length === 0 ? 5000 : false,
   });
 
   useEffect(() => {
@@ -194,7 +220,7 @@ export function MemoryPanel() {
 
   return (
     <div className="space-y-5">
-      <MemoryModelSettings manage={manage} down={memoryDown} />
+      {withModel ? <MemoryModelSettings manage={manage} down={memoryDown} /> : null}
 
       {isAgentUnreachable(searching ? search.error : failure) ? (
         <ConductorDown

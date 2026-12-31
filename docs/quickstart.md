@@ -103,9 +103,8 @@ rather than staying up. It generated the master key, and the server waited for i
 before starting. `--wait` matters — a bare port probe
 races the server's first connection.
 
-Hindsight is the exception, and `--wait` will say so: it exits without an LLM key of its own
-and keeps restarting until you give it one. Everything else is up and working meanwhile — see
-[the agent layer](#the-agent-layer).
+The shared memory's container is up but idle: Hindsight starts when you switch memory on in the
+web UI — see [the agent layer](#the-agent-layer).
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/readyz    # 200
@@ -312,8 +311,10 @@ Two things the conductor does not have out of the box, both credentials:
 **A model key.** A turn needs an Anthropic key, set on the UI's Agent screen rather than in
 `.env` — that way it lands in the encrypted secret store instead of in `docker inspect`.
 
-**Shared memory.** Hindsight came up in step 2 too. It needs a model to extract facts with,
-and it reuses one of the keys you just saved: open **Memory**, press **Choose a model**, pick
+**Shared memory.** Off until you switch it on: open **Memory** and use the **Shared memory**
+switch. Hindsight starts in well under a minute and takes about 1 GB of memory; switching it off
+stops it and keeps what was remembered. It needs a model to extract facts with, and it reuses
+one of the keys you just saved: press **Choose a model**, pick
 one from Anthropic, OpenAI, xAI or Google, and save. A provider with no key saved for everyone
 is listed as "no credential" and can't be saved. Saving sends one short test message first, so
 a model id the provider does not know is refused there and then. Until a model is chosen
@@ -340,7 +341,7 @@ can reach it. Set a real key. A worker on another machine needs
 `PODIUM_AGENT_MEMORY_TASK_URL` pointed at this host, not at `host.docker.internal`. See
 [`agent.md`](agent.md) and [`security.md`](security.md).
 
-> **The shared memory path is not covered.** Bringing Hindsight up needs a paid LLM key, so
+> **The shared memory path is not covered.** Extraction needs a paid LLM key, so
 > nothing here exercises it. Everything above it is.
 
 ## Workers on other machines
@@ -431,7 +432,8 @@ PODIUM_TAILNET=tail0a1b2c
 TS_AUTHKEY=tskey-auth-REPLACE-ME
 PODIUM_NODE_TS_AUTHKEY=tskey-auth-REPLACE-ME
 
-# --- credentials. This file fails closed on all four: `up` names any you leave out.
+# --- credentials. `up` names any of the first three you leave out. Without the two memory
+# --- values the containers start and memory can't be switched on.
 PODIUM_PG_PASSWORD=REPLACE-ME
 PODIUM_S3_SECRET_KEY=REPLACE-ME
 PODIUM_AGENT_TOKEN=REPLACE-ME
@@ -448,10 +450,10 @@ PODIUM_AGENT_MEMORY_TASK_URL=http://100.101.102.103:8888
 EOF
 ```
 
-Generate the four credentials in place rather than inventing them:
+Generate the five credentials in place rather than inventing them:
 
 ```sh
-for v in PODIUM_PG_PASSWORD PODIUM_S3_SECRET_KEY PODIUM_AGENT_TOKEN PODIUM_AGENT_MEMORY_API_KEY; do
+for v in PODIUM_PG_PASSWORD PODIUM_S3_SECRET_KEY PODIUM_AGENT_TOKEN PODIUM_AGENT_MEMORY_API_KEY PODIUM_AGENT_MEMORY_LLM_TOKEN; do
   sudo sed -i "s|^$v=REPLACE-ME$|$v=$(openssl rand -hex 32)|" /srv/podium/.env
 done
 ```
@@ -541,7 +543,7 @@ containers run on** — it drives its own Docker daemon as root-equivalent. Read
 | `https://podium.<suffix>.ts.net/readyz` | `503` while Postgres or the object store is unreachable. This is the liveness signal, because the image is distroless and has no compose healthcheck |
 | `/metrics` on the server | queue depth, task outcomes, and `podium_agent_memory_extraction_failed`, which is non-zero when the memory key is wrong — the failure that otherwise reports success |
 | `127.0.0.1:9091/readyz` on each worker | the node's own, and what `install-node.sh` polls |
-| `docker compose ps` | `hindsight` restarting means its LLM key is missing or rejected |
+| `docker compose ps` | `hindsight` unhealthy means memory is switched on and Hindsight will not run; the Memory page says why |
 
 ### 8. Back up, in this order of consequence
 

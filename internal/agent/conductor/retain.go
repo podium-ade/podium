@@ -2,6 +2,7 @@ package conductor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -47,6 +48,10 @@ func (r *turnRun) retain(ctx context.Context, status string) {
 	if c.memories == nil {
 		return
 	}
+	enabled, usable := c.memoryIs(ctx)
+	if !enabled {
+		return
+	}
 	answer := strings.TrimSpace(r.answer())
 	if !retainable(r.src.Kind(), status, answer) {
 		return
@@ -69,6 +74,10 @@ func (r *turnRun) retain(ctx context.Context, status string) {
 		retainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), retainTimeout)
 		defer cancel()
 
+		if !usable {
+			c.queueRetain(retainCtx, item, errMemoryNotReady)
+			return
+		}
 		err := c.memories.Retain(retainCtx, item)
 		switch {
 		case err == nil:
@@ -92,10 +101,118 @@ func (r *turnRun) retain(ctx context.Context, status string) {
 			c.metrics.MemoryRetains.WithLabelValues(retainError).Inc()
 			// Never posted to the conversation. A human asked a question and got an
 			// answer; the bot's filing system is not their problem.
-			c.logger.WarnContext(retainCtx, "retaining the turn in shared memory failed",
-				"turn_id", r.turn.ID, "task_id", r.turn.TaskID, "error", err)
+			c.queueRetain(context.WithoutCancel(ctx), item, err)
 		}
 	}()
+}
+
+// The queue of turns the shared memory could not take. See 0060_memory_retains.sql.
+const (
+	// retainSweepEvery is how often the queue is looked at: a memory just switched on catches up
+	// within this.
+	retainSweepEvery = 15 * time.Second
+	// retainRetryAfter is the wait before an item that failed is tried again.
+	retainRetryAfter = time.Minute
+	// retainMaxAge is when an item is given up on: memory switched off for good, or one the
+	// engine always refuses.
+	retainMaxAge = 7 * 24 * time.Hour
+)
+
+var errMemoryNotReady = errors.New("the memory engine is not running yet")
+
+// memoryIs is Options.MemoryState, or on and usable when there is none.
+func (c *Conductor) memoryIs(ctx context.Context) (enabled, usable bool) {
+	if c.memoryState == nil {
+		return true, true
+	}
+	return c.memoryState(ctx)
+}
+
+// queueRetain keeps item for later, because of why.
+func (c *Conductor) queueRetain(ctx context.Context, item memory.Item, why error) {
+	// Retain refuses these too, but an item that waits is written to the database first.
+	if strings.Contains(item.Content, memory.RedactionMarker) {
+		c.metrics.MemoryRetains.WithLabelValues(retainRedacted).Inc()
+		return
+	}
+	raw, err := json.Marshal(item)
+	if err == nil {
+		err = c.store.QueueMemoryRetain(ctx, item.DocumentID, raw)
+	}
+	if err != nil {
+		c.logger.ErrorContext(ctx, "a turn will not be remembered: the shared memory did not take it and "+
+			"it could not be kept for later", "turn_id", item.DocumentID, "why", why, "error", err)
+		return
+	}
+	c.logger.InfoContext(ctx, "the shared memory did not take the turn; keeping it for later",
+		"turn_id", item.DocumentID, "why", why)
+}
+
+// sweepRetains hands over what is queued, for as long as ctx lives.
+func (c *Conductor) sweepRetains(ctx context.Context) {
+	if c.memories == nil || c.store == nil {
+		return
+	}
+	ticker := time.NewTicker(retainSweepEvery)
+	defer ticker.Stop()
+	for {
+		c.handOverRetains(ctx, retainRetryAfter)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// handOverRetains is one pass: everything due, until the queue is empty or the memory stops
+// taking it. Separated so a test can run it without a clock.
+func (c *Conductor) handOverRetains(ctx context.Context, retryAfter time.Duration) {
+	if n, err := c.store.ExpireMemoryRetains(ctx, retainMaxAge); err != nil {
+		c.logger.WarnContext(ctx, "clearing old turns from the shared memory's queue failed", "error", err)
+	} else if n > 0 {
+		c.logger.WarnContext(ctx, "turns waited too long for the shared memory and will not be remembered", "turns", n)
+	}
+	for ctx.Err() == nil {
+		if _, usable := c.memoryIs(ctx); !usable {
+			return
+		}
+		row, err := c.store.ClaimMemoryRetain(ctx, retryAfter)
+		if errors.Is(err, store.ErrNotFound) {
+			return
+		}
+		if err != nil {
+			c.logger.WarnContext(ctx, "reading the shared memory's queue failed", "error", err)
+			return
+		}
+		if !c.handOverRetain(ctx, row) {
+			return
+		}
+	}
+}
+
+// handOverRetain reports whether the memory is still taking items.
+func (c *Conductor) handOverRetain(ctx context.Context, row store.QueuedRetain) bool {
+	var item memory.Item
+	if err := json.Unmarshal(row.Item, &item); err != nil {
+		c.logger.ErrorContext(ctx, "a queued turn does not parse; dropping it", "turn_id", row.TurnID, "error", err)
+	} else {
+		retainCtx, cancel := context.WithTimeout(ctx, retainTimeout)
+		err := c.memories.Retain(retainCtx, item)
+		cancel()
+		if err != nil {
+			c.logger.WarnContext(ctx, "the shared memory did not take a queued turn; trying again later",
+				"turn_id", row.TurnID, "error", err)
+			return false
+		}
+		c.metrics.MemoryRetains.WithLabelValues(retainAccepted).Inc()
+		c.logger.InfoContext(ctx, "handed a queued turn to shared memory for extraction", "turn_id", row.TurnID)
+	}
+	if err := c.store.DeleteMemoryRetain(ctx, row.TurnID); err != nil {
+		c.logger.WarnContext(ctx, "a turn was handed over but is still queued; it will be handed over again",
+			"turn_id", row.TurnID, "error", err)
+	}
+	return true
 }
 
 // retainable is the whole of what is worth remembering.

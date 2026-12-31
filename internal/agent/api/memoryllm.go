@@ -147,11 +147,19 @@ func (s *AgentService) memorySettings(ctx context.Context) (*agentv1.MemorySetti
 	if err != nil {
 		return nil, err
 	}
+	engine, err := s.memoryEngine(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := &agentv1.MemorySettings{
 		Provider:     row.Provider,
 		Model:        row.Model,
 		SetBy:        row.SetBy,
 		ProxyEnabled: s.env.MemoryLLMToken != "",
+		Managed:      engine.managed,
+		Enabled:      engine.enabled,
+		EngineState:  engine.state,
+		EngineError:  engine.err,
 	}
 	if !row.SetAt.IsZero() {
 		out.SetAt = timestamppb.New(row.SetAt)

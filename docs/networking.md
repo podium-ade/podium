@@ -326,12 +326,12 @@ because there are two vantage points, and they are almost never the same string:
 | `PODIUM_AGENT_MEMORY_TASK_URL` | goes into every turn's brief | `http://host.docker.internal:8888` |
 
 `PODIUM_MEMORY_BIND` and `PODIUM_MEMORY_PORT` decide where the compose files publish it, and
-the two files deliberately disagree:
+the files deliberately disagree:
 
 | | `PODIUM_MEMORY_BIND` default | `PODIUM_AGENT_MEMORY_API_KEY` default |
 |---|---|---|
 | `docker-compose.yml` | `127.0.0.1` | `podium` |
-| `docker-compose.tailnet.yml` | `0.0.0.0` | none — Hindsight refuses to start |
+| `docker-compose.tailnet.yml`, `docker-compose.host.yml` | `0.0.0.0` | none — Hindsight refuses to start |
 
 That is one trade made twice. The single-machine file ships a default API key so that
 `docker compose up` needs no configuration, and closes the port to compensate: a default

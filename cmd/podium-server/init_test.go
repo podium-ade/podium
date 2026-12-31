@@ -42,22 +42,31 @@ var requiredByCompose = map[string][]string{
 	},
 }
 
+// requiredForMemory is what the shared memory cannot be switched on without, in every
+// deployment. Compose starts with them empty, so nothing but this says they are missing.
+var requiredForMemory = []string{"PODIUM_AGENT_MEMORY_API_KEY", "PODIUM_AGENT_MEMORY_LLM_TOKEN"}
+
 func TestInitMintsEveryValueComposeRefusesToStartWithout(t *testing.T) {
 	for transport, required := range requiredByCompose {
 		t.Run(transport, func(t *testing.T) {
 			env := parseEnv(t, renderEnv(initSecrets{
-				Transport:     transport,
-				Tailnet:       "tail0a1b2c",
-				PGPassword:    "pg",
-				LocalToken:    "dev",
-				S3SecretKey:   "s3",
-				AgentToken:    "agent",
-				AgentAPIToken: "agent-api",
+				Transport:      transport,
+				Tailnet:        "tail0a1b2c",
+				PGPassword:     "pg",
+				LocalToken:     "dev",
+				S3SecretKey:    "s3",
+				AgentToken:     "agent",
+				AgentAPIToken:  "agent-api",
+				MemoryAPIKey:   "memory",
+				MemoryLLMToken: "memory-llm",
 			}))
 			for _, name := range required {
 				require.NotEmpty(t, env[name],
 					"%s is required by docker-compose with :? — `podium-server init` must mint it, "+
 						"or the `docker compose up` that init tells you to run next fails", name)
+			}
+			for _, name := range requiredForMemory {
+				require.NotEmpty(t, env[name], "without %s memory cannot be switched on in the web UI", name)
 			}
 		})
 	}
@@ -124,6 +133,11 @@ func TestInitCommandWritesUsableCredentials(t *testing.T) {
 	for _, name := range requiredByCompose[hostNetworkTransport] {
 		require.NotEmpty(t, env[name], "%s was written with no value", name)
 	}
+	for _, name := range requiredForMemory {
+		require.NotEmpty(t, env[name], "%s was written with no value", name)
+	}
+	require.NotEqual(t, env["PODIUM_AGENT_MEMORY_API_KEY"], env["PODIUM_AGENT_MEMORY_LLM_TOKEN"],
+		"the conductor refuses to start when these two are equal")
 	// Distinct values, not one secret reused: they guard different things.
 	require.NotEqual(t, env["PODIUM_LOCAL_TOKEN"], env["PODIUM_AGENT_TOKEN"])
 	require.NotEqual(t, env["PODIUM_LOCAL_TOKEN"], env["PODIUM_AGENT_API_TOKEN"])
