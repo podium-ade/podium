@@ -578,6 +578,27 @@ describe("The memory switch", () => {
     expect(screen.queryByText(/under a minute/)).toBeNull();
   });
 
+  it("does not name the product when the container is silent", async () => {
+    getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "silent" }));
+    mount({ ...admin(), deploymentName: "Acme AI" });
+    const card = await screen.findByTestId("memory-engine");
+    expect(card).toHaveTextContent("Not reporting");
+    expect(card).not.toHaveTextContent(/podium/i);
+  });
+
+  it("leaves the product's name out of where an older memory came from", async () => {
+    getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "running" }));
+    listMemories.mockResolvedValue({
+      items: [{ ...memory, text: "Bob owns the scheduler." }],
+      nextCursor: "",
+      total: 1,
+    });
+    mount({ ...admin(), deploymentName: "Acme AI" });
+    const row = await screen.findByTestId("memory-row");
+    expect(row).toHaveTextContent("in playbook general");
+    expect(row).not.toHaveTextContent(/podium/i);
+  });
+
   it("shows a member the state without letting them change it", async () => {
     getMemorySettings.mockResolvedValue(engine({ enabled: true, engineState: "running" }));
     mount(member());

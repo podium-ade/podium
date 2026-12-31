@@ -113,12 +113,13 @@ func (j job) choose(p *profiles.Profile, o profiles.Override) profiles.Choice {
 }
 
 // provenance is what a retained memory says produced it. The assistant is named as itself
-// rather than as a playbook, because there is no playbook of that name to go and read.
+// rather than as a playbook, because there is no playbook of that name to go and read. The
+// product is not named: the Memory page shows this, and a deployment can be renamed later.
 func (j job) provenance() string {
 	if j.onHost {
-		return "podium agent, the assistant"
+		return "the assistant"
 	}
-	return "podium agent, playbook " + j.name
+	return "playbook " + j.name
 }
 
 // memoryTags is how a memory is found again. A task's carries the playbook that produced it;

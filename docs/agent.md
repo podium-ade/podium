@@ -3584,7 +3584,7 @@ One item per **successful** turn that actually answered:
 
 ```
 content:      "<author> asked: <instruction>\n\n<display_name> answered: <final text>"
-context:      "podium agent, playbook <playbook>"
+context:      "playbook <playbook>"
 tags:         ["source:<kind>", "playbook:<name>"]
 metadata:     {session_id, turn_id, task_id, source_ref, source_url}
 document_id:  <turn_id>
