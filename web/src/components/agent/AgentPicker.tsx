@@ -42,6 +42,8 @@ export type AgentPickerProps = {
   autoFocusSearch?: boolean;
   /** Offer "Use another model id…". The chat composer does not: it picks from the catalogue. */
   allowCustom?: boolean;
+  /** Leave out the missing-credential warning, for a screen that says it in its own words. */
+  hideUnready?: boolean;
 };
 
 /**
@@ -71,6 +73,7 @@ export function AgentPicker({
   hideEffort,
   autoFocusSearch = embedded,
   allowCustom = true,
+  hideUnready,
 }: AgentPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -247,7 +250,7 @@ export function AgentPicker({
         />
       ) : null}
 
-      {backend && !backend.ready ? (
+      {backend && !backend.ready && !hideUnready ? (
         <Alert variant="warn" data-testid="agent-picker-unready">
           No {providerName(backend.provider)} credential is stored, so a turn on{" "}
           {backend.displayName} will fail. Set one in Settings. This choice is saved either

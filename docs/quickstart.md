@@ -313,11 +313,12 @@ Two things the conductor does not have out of the box, both credentials:
 `.env` — that way it lands in the encrypted secret store instead of in `docker inspect`.
 
 **Shared memory.** Hindsight came up in step 2 too. It needs a model to extract facts with,
-and it reuses one of the keys you just saved: open **Memory**, choose a key (Anthropic,
-OpenAI, xAI or Google) and a model under **Memory model**, and save. Saving sends one short
-test message first, so a model id the provider does not know is refused there and then. Until
-a model is chosen nothing new is remembered; nothing else depends on it. Extraction runs after
-every conversation, so a smaller model is usually the right call.
+and it reuses one of the keys you just saved: open **Memory**, press **Choose a model**, pick
+one from Anthropic, OpenAI, xAI or Google, and save. A provider with no key saved for everyone
+is listed as "no credential" and can't be saved. Saving sends one short test message first, so
+a model id the provider does not know is refused there and then. Until a model is chosen
+nothing new is remembered; nothing else depends on it. Extraction runs after every
+conversation, so a smaller model is usually the right call.
 
 Hindsight calls the conductor for each extraction and the conductor forwards it with the saved
 key, which is why changing it needs no restart. **To give Hindsight a key of its own instead** —
