@@ -29,7 +29,7 @@ import { useAgents } from "../../hooks/useAgents";
 import { useChatStream } from "../../hooks/useChatStream";
 import { INHERIT, type AgentChoice } from "../../lib/agents";
 import { agent, connectCode, errorMessage, isAgentUnreachable } from "../../lib/client";
-import { relative, toDate } from "../../lib/format";
+import { relative } from "../../lib/format";
 import { useViewer } from "../../lib/identity";
 import { assistantName, useBrand } from "../../lib/brand";
 import { IdentityKind } from "../../gen/podium/v1/identity_pb";
@@ -74,6 +74,7 @@ import { ShareButton } from "./chat/ShareDialog";
 import { ViewingEntry, WatchButton } from "./chat/ViewingEntry";
 import { ConductorDown } from "./ConductorDown";
 import { fromFirstTurn, toThread } from "../../lib/chatThread";
+import { chatPath, groupByOrigin, shortWhen, when } from "../../lib/chatList";
 
 const railRow =
   "flex min-h-11 min-w-0 items-center rounded-md border border-transparent px-3 text-sm font-semibold transition-colors duration-150 hover:border-border hover:bg-panel";
@@ -101,11 +102,6 @@ function parseChatPath(splat: string): { personalityId: string; chatId: string; 
   if (parts[0] !== "a") return { personalityId: "", chatId: parts[0] ?? "", redirect: false };
   if (!parts[1]) return { personalityId: "", chatId: "", redirect: true };
   return { personalityId: parts[1], chatId: parts[2] ?? "", redirect: false };
-}
-
-function chatPath(personalityId: string, chatId = ""): string {
-  if (personalityId === "") return chatId === "" ? "/agent/chat" : `/agent/chat/${chatId}`;
-  return chatId === "" ? `/agent/chat/a/${personalityId}` : `/agent/chat/a/${personalityId}/${chatId}`;
 }
 
 type VoiceRow = { id: string; label: string; gone?: boolean };
@@ -494,78 +490,6 @@ export function ChatPanel() {
       </Dialog>
     </div>
   );
-}
-
-/** when is the instant a chat was last touched, for ordering the rail by recency. */
-function when(c: Chat): number {
-  return toDate(c.lastMessageAt ?? c.createdAt)?.getTime() ?? 0;
-}
-
-/** shortWhen is how long ago, in the fewest characters a row can spare: now, 5m, 3h, 2d, Nov 2. */
-function shortWhen(ms: number, now = Date.now()): string {
-  const ago = now - ms;
-  if (ago < 60_000) return "now";
-  if (ago < 3_600_000) return `${Math.floor(ago / 60_000)}m`;
-  if (ago < 86_400_000) return `${Math.floor(ago / 3_600_000)}h`;
-  if (ago < 7 * 86_400_000) return `${Math.floor(ago / 86_400_000)}d`;
-  const d = new Date(ms);
-  return d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: "2-digit" }),
-  });
-}
-
-function originKey(origin: string | undefined): string {
-  if (!origin || origin === "web") return "web";
-  return origin;
-}
-
-function originLabel(key: string): string {
-  if (key === "web") return "Web";
-  if (key === "routine") return "Routines";
-  if (key === "shared") return "Shared with me";
-  if (key === "workspace") return "Workspace";
-  if (key === "slack") return "Slack";
-  if (key === "github") return "GitHub";
-  if (key === "linear") return "Linear";
-  return key.slice(0, 1).toUpperCase() + key.slice(1);
-}
-
-const ORIGIN_ORDER = ["web", "routine", "shared", "slack", "github", "linear", "workspace"];
-
-/** Web chats and Slack threads are separate lists. Anything else keeps its own heading. */
-function groupByOrigin(chats: Chat[]): { key: string; label: string; chats: Chat[] }[] {
-  const by = new Map<string, Chat[]>();
-  for (const c of chats) {
-    // A web chat somebody else owns and the viewer takes part in — a chat with somebody
-    // else's personal assistant among them — is its own list, labelled with that assistant.
-    //
-    // Phase 5: a chat somebody shared with the viewer (by name, or that they opened from a
-    // link) is "Shared with me" wherever it lives, and a members-shared chat they have not
-    // opened is "Workspace". A Slack thread or PR they spoke in stays under its surface.
-    // A routine's chat is its own list: it is never shared, so it is always the viewer's own.
-    const key = c.routineId
-      ? "routine"
-      : c.accessReason === "workspace"
-        ? "workspace"
-        : c.accessReason === "shared" || (c.sharedWithMe && originKey(c.origin) === "web")
-          ? "shared"
-          : originKey(c.origin);
-    const list = by.get(key);
-    if (list) list.push(c);
-    else by.set(key, [c]);
-  }
-  return [...by.keys()]
-    .sort((a, b) => {
-      const ia = ORIGIN_ORDER.indexOf(a);
-      const ib = ORIGIN_ORDER.indexOf(b);
-      if (ia === -1 && ib === -1) return a.localeCompare(b);
-      if (ia === -1) return 1;
-      if (ib === -1) return -1;
-      return ia - ib;
-    })
-    .map((key) => ({ key, label: originLabel(key), chats: by.get(key) ?? [] }));
 }
 
 /** RAIL_PAGE is how many chats one origin lists before "Show more", and how many more each
