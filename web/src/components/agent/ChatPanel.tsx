@@ -2178,7 +2178,9 @@ function ComposerPlaceholder() {
   return (
     <div aria-hidden>
       <div className="mx-auto w-full max-w-3xl px-4 pb-3 sm:px-5">
-        <Skeleton className="h-[98px] rounded-3xl opacity-60" />
+        {/* The composer's name: the box Home sends from lands here when the chat has not yet
+            said whether this viewer may write (see ChatComposer). */}
+        <Skeleton className="h-[98px] rounded-3xl opacity-60" style={{ viewTransitionName: "chat-composer" }} />
         <p className="mt-1.5 px-2 text-2xs">&nbsp;</p>
       </div>
     </div>

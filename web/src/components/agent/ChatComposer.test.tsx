@@ -134,6 +134,37 @@ describe("ChatComposer", () => {
     expect(screen.getByTestId("chat-composer")).toHaveValue("");
   });
 
+  it("takes a draft from outside, puts the caret after it, and sends nothing", async () => {
+    const onSend = vi.fn();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const box = (draft?: { text: string; n: number }) => (
+      <QueryClientProvider client={qc}>
+        <ChatComposer
+          hero
+          disabled={false}
+          agents={catalogue()}
+          assistant={assistant}
+          choice={INHERIT}
+          onChoiceChange={vi.fn()}
+          onSend={onSend}
+          draft={draft}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(box());
+    const input = screen.getByTestId<HTMLTextAreaElement>("chat-composer");
+    await userEvent.type(input, "something else");
+    rerender(box({ text: "Remind me tomorrow at 9 to ", n: 1 }));
+    expect(input).toHaveValue("Remind me tomorrow at 9 to ");
+    expect(input).toHaveFocus();
+    expect(input.selectionStart).toBe("Remind me tomorrow at 9 to ".length);
+    // The person finishes the sentence; the same draft arriving again does not wipe it.
+    await userEvent.type(input, "call the courier");
+    rerender(box({ text: "Remind me tomorrow at 9 to ", n: 1 }));
+    expect(input).toHaveValue("Remind me tomorrow at 9 to call the courier");
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it("does not send on Shift+Enter, and makes a newline instead", async () => {
     const { onSend } = mount();
     const box = screen.getByTestId("chat-composer");

@@ -34,7 +34,14 @@ export type AppNotification = {
   /** dismissId is the conductor's inbox row a reminder is. Dismiss marks it read, which
    * resolves it in every browser; a reminder with no conversation has nothing else to open. */
   dismissId?: string;
+  /** kind is what the row is about, for the mark Home draws beside it. Rows stored before it
+   * existed have none. */
+  kind?: NotificationKind;
 };
+
+/** NotificationKind is what a notification is about: a model credential, a reply in a chat, or
+ * one of the conductor's inbox kinds. */
+export type NotificationKind = "model" | "reply" | "question" | "reminder" | "routine" | "mention" | "share";
 
 /** NotificationReply is where an inline answer goes, and the server row it closes. */
 export type NotificationReply = {
@@ -70,6 +77,7 @@ export function alertsFromProviders(
           "The provider stopped accepting the stored key — it expired or was revoked. Turns that use it are stopped before they start until a working key is saved.",
         href: "/agent/settings/models",
         action: "Replace key",
+        kind: "model",
       });
       continue;
     }
@@ -85,6 +93,7 @@ export function alertsFromProviders(
         "The subscription token expired and could not be renewed. Chats that use this model fail until you sign in again.",
       href: "/agent/settings/models",
       action: "Sign in again",
+      kind: "model",
     });
   }
   return drafts;
@@ -120,6 +129,7 @@ export function alertsFromChats(chats: readonly Chat[], seen: ChatSeen, openChat
       body: chat.preview,
       href: `/agent/chat/${chat.id}`,
       action: "Open",
+      kind: "reply",
     });
   }
   return drafts;
@@ -152,6 +162,7 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
         href: `/agent/chat/${n.chatId}`,
         action: "Open conversation",
         reply: { chatId: n.chatId, notificationId: n.id.toString() },
+        kind: "question",
       });
       continue;
     }
@@ -166,6 +177,7 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
         href: n.chatId ? `/agent/chat/${n.chatId}` : "",
         action: n.chatId ? "Open conversation" : "",
         dismissId: n.id.toString(),
+        kind: "reminder",
       });
       continue;
     }
@@ -179,6 +191,7 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
         body: [n.detail || "Open the routine to see why.", n.actor ? `By ${n.actor}.` : ""].filter(Boolean).join(" "),
         href: `/agent/chat/${n.chatId}`,
         action: "Open routine",
+        kind: "routine",
       });
       continue;
     }
@@ -189,6 +202,7 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
       body: n.kind === "mention" ? "Open the chat to see the message." : "It is in your chats under Shared with me.",
       href: `/agent/chat/${n.chatId}`,
       action: "Open",
+      kind: n.kind === "mention" ? "mention" : "share",
     });
   }
   return drafts;
@@ -235,6 +249,7 @@ export function mergeNotifications(
       else delete open.reply;
       if (alert.dismissId) open.dismissId = alert.dismissId;
       else delete open.dismissId;
+      if (alert.kind) open.kind = alert.kind;
       continue;
     }
     next.push({ ...alert, id: `${alert.key}:${now}`, createdAt: now });

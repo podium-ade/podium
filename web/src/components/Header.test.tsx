@@ -71,7 +71,7 @@ describe("Header", () => {
       .getAllByRole("button", { expanded: true })
       .map((button) => button.textContent);
     expect(toggles).toEqual(["Work", "Agents", "Access", "Compute", "Organization"]);
-    expect(groupLinks("Work")).toEqual(["Chat", "Issues", "Routines", "Reminders", "Tasks"]);
+    expect(groupLinks("Work")).toEqual(["Home", "Chat", "Issues", "Routines", "Reminders", "Tasks"]);
     // Sessions is hidden for now, though its page still answers at its address.
     expect(screen.queryByRole("link", { name: "Sessions" })).toBeNull();
     expect(groupLinks("Agents")).toEqual(["Assistants", "Playbooks", "Skills", "Memory", "MCP servers"]);
