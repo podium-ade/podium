@@ -142,9 +142,39 @@ describe("AllChats", () => {
       "Refund policy wording",
     ]);
     // Every chat, whoever answers in it: not the rail's one-assistant read.
-    expect(listChats).toHaveBeenCalledWith({});
-    expect(listChats).toHaveBeenCalledWith({ section: "workspace" });
+    expect(listChats).toHaveBeenCalledWith({ page: { limit: 500, cursor: "" } });
+    expect(listChats).toHaveBeenCalledWith({ section: "workspace", page: { limit: 500, cursor: "" } });
     expect(screen.getByRole("table", { name: "Your chats, newest first" })).toBeInTheDocument();
+  });
+
+  it("reads the list to its end, so a chat past the first page is listed and can be searched", async () => {
+    const older = chat("chat_old", 90, { title: "Kelowna courier dispute" });
+    listChats.mockImplementation((req: { section?: string; page?: { cursor?: string } }) => {
+      if (req.section === "workspace") return Promise.resolve({ chats: [], nextCursor: "" });
+      return Promise.resolve(
+        req.page?.cursor === "chat_x" ? { chats: [older], nextCursor: "" } : { chats: OWN, nextCursor: "chat_x" },
+      );
+    });
+    mount();
+    await screen.findAllByTestId("chats-row");
+    expect(listChats).toHaveBeenCalledWith({ page: { limit: 500, cursor: "chat_x" } });
+    expect(titles()).toContain("Kelowna courier dispute");
+    expect(screen.queryByTestId("chats-partial")).not.toBeInTheDocument();
+  });
+
+  it("says so when the list is longer than it reads", async () => {
+    let page = 0;
+    listChats.mockImplementation((req: { section?: string }) =>
+      Promise.resolve(
+        req.section === "workspace"
+          ? { chats: [], nextCursor: "" }
+          : { chats: [chat(`chat_p${page++}`, page, { title: `Page ${page}` })], nextCursor: "more" },
+      ),
+    );
+    mount();
+    expect(await screen.findByTestId("chats-partial")).toHaveTextContent("Only the newest 10,000 chats are listed here.");
+    // Twenty pages, then it stops asking.
+    expect(listChats.mock.calls.filter(([req]) => !(req as { section?: string }).section)).toHaveLength(20);
   });
 
   it("says where each chat is from, who answers in it, and what is happening in it", async () => {

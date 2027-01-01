@@ -24,6 +24,7 @@ import {
   type ChatFilters,
   type Whose,
 } from "../../lib/chatList";
+import { CHAT_PAGE, CHAT_PAGES, everyChat } from "../../lib/chatQueries";
 import { agent, errorMessage, isAgentUnreachable } from "../../lib/client";
 import { absolute, relative } from "../../lib/format";
 import { useViewer } from "../../lib/identity";
@@ -105,15 +106,16 @@ export function AllChats() {
 
   const chats = useQuery({
     queryKey: ["agent", "chats", "all"],
-    queryFn: () => agent.listChats({}),
+    // To its end, not its first page: what is searched here is every chat, not the newest fifty.
+    queryFn: () => everyChat(),
     enabled: allowed,
     // A turn started in another tab, or by somebody else, changes what is running and unread.
     refetchInterval: 10_000,
   });
   // Shared with every member and not opened yet: the workspace's, in no list of the viewer's.
   const workspace = useQuery({
-    queryKey: ["agent", "chats", "workspace"],
-    queryFn: () => agent.listChats({ section: "workspace" }),
+    queryKey: ["agent", "chats", "all", "workspace"],
+    queryFn: () => everyChat("workspace"),
     enabled: allowed,
     refetchInterval: 30_000,
   });
@@ -520,6 +522,12 @@ export function AllChats() {
               </TableBody>
             </Table>
           )}
+          {chats.data?.partial || workspace.data?.partial ? (
+            <p data-testid="chats-partial" className="border-t border-border px-4 py-3 text-sm text-muted">
+              Only the newest {(CHAT_PAGE * CHAT_PAGES).toLocaleString()} chats are listed here. An older one still
+              opens from its link.
+            </p>
+          ) : null}
         </section>
       )}
     </PageFrame>
