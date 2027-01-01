@@ -524,7 +524,7 @@ function ChatRow({
           className={cn(
             "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md pr-2 pl-3 text-left text-sm md:min-h-9",
             // A phone has no hover, so the actions button is always there and the row keeps clear of it.
-            menu && "max-md:pr-11",
+            menu && "max-md:pr-12",
           )}
         >
           <span
@@ -605,7 +605,7 @@ function ChatRow({
               type="button"
               data-testid="chat-actions"
               aria-label={`Actions for ${title}`}
-              className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-panel hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-panel data-[state=open]:opacity-100 max-md:size-9 max-md:opacity-100"
+              className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-panel hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-panel data-[state=open]:opacity-100 max-md:size-11 max-md:opacity-100"
             >
               <Ellipsis className="size-4" />
             </button>
