@@ -22,14 +22,18 @@ export type StartedChat = {
  * sent to it. A chat whose message was refused still exists, so the caller is told where it is
  * and that nothing was sent, and the refusal is toasted.
  *
+ * `answering` says whose chat it is: a personal assistant's id, or empty for the house
+ * assistant. It is asked when the message is sent.
+ *
  * `onOpened` is the caller's navigation. It is the caller's because Home moves its box to the
  * conversation on the way (lib/viewTransition), and that is not this hook's business.
  */
-export function useStartChat(personalityId: string, onOpened: (chat: StartedChat) => void) {
+export function useStartChat(answering: () => Promise<string>, onOpened: (chat: StartedChat) => void) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
     mutationFn: async (v: { text: string; choice: AgentChoice }): Promise<StartedChat> => {
+      const personalityId = await answering();
       const res = await agent.createChat(personalityId === "" ? { title: "" } : { title: "", personalityId });
       const id = res.chat?.id ?? "";
       if (id === "") throw new ConnectError("the conductor did not open a chat", Code.Internal);

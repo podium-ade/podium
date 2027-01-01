@@ -191,7 +191,9 @@ export function comingUp(
       at: at.getTime(),
       clock: clockText(at, tz),
       title: r.name,
-      where: runsText(r),
+      // The schedule is in the routine's own timezone and the clock is in the viewer's: where
+      // the two differ, the row says so, or "10:00" sits beside "at 08:00" with no reason.
+      where: r.timezone && r.timezone !== tz ? `${runsText(r)} · ${r.timezone}` : runsText(r),
       href: routinePath(r),
       followUp: false,
       soon: soon(r.nextRunAt, nowMs),

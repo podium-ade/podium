@@ -7,6 +7,7 @@ import {
   Bot,
   Check,
   ChevronRight,
+  CircleAlert,
   CircleHelp,
   CirclePause,
   KeyRound,
@@ -262,7 +263,9 @@ export function ComingUp({ order, onRemind }: { order: number; onRemind: () => v
     new Date(now),
     zone,
   );
-  const loading = reminders.isPending && routines.isPending;
+  // Empty is only said once both lists are in; a list that could not be read is said to be so.
+  const loading = days.length === 0 && (reminders.isPending || routines.isPending);
+  const unread = [reminders.isLoadingError ? "reminders" : "", routines.isLoadingError ? "routines" : ""].filter(Boolean);
   return (
     <HomeCard
       title="Coming up"
@@ -281,6 +284,8 @@ export function ComingUp({ order, onRemind }: { order: number; onRemind: () => v
     >
       {loading ? (
         <Rows loading>{null}</Rows>
+      ) : days.length === 0 && unread.length > 0 ? (
+        <Quiet icon={CircleAlert}>Your {unread.join(" and ")} could not be loaded.</Quiet>
       ) : days.length === 0 ? (
         <Quiet icon={AlarmClock}>
           Nothing is scheduled. Ask to be reminded of something and it shows up here.
@@ -307,6 +312,11 @@ export function ComingUp({ order, onRemind }: { order: number; onRemind: () => v
             >
               {more} more after these
             </Link>
+          ) : null}
+          {unread.length > 0 ? (
+            <p className="border-t border-hairline px-5 py-3 text-xs text-muted">
+              Your {unread.join(" and ")} could not be loaded.
+            </p>
           ) : null}
         </div>
       )}
@@ -398,6 +408,8 @@ export function RoutineOutcomes({ order }: { order: number }) {
     >
       {routines.isPending ? (
         <Rows loading>{null}</Rows>
+      ) : routines.isLoadingError ? (
+        <Quiet icon={CircleAlert}>Your routines could not be loaded.</Quiet>
       ) : shown.length === 0 ? (
         <Quiet icon={Check}>
           {total === 0

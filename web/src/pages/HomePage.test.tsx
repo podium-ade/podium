@@ -106,11 +106,12 @@ const owner: Viewer = {
 
 function Where() {
   const loc = useLocation();
-  const state = loc.state as { pendingText?: string } | null;
+  const state = loc.state as { pendingText?: string; unsentText?: string } | null;
   return (
     <p data-testid="where">
       {loc.pathname}
       {loc.search} {state?.pendingText ?? ""}
+      {state?.unsentText ? `unsent: ${state.unsentText}` : ""}
     </p>
   );
 }
@@ -214,6 +215,45 @@ describe("HomePage", () => {
     expect(await screen.findByText(/the conductor is restarting/)).toBeInTheDocument();
     await waitFor(() => expect(container.querySelector("[data-home]")).not.toHaveClass("home-leaving"));
     expect(screen.getByTestId("chat-composer")).toBeEnabled();
+    // With what was typed, or a hiccup costs somebody their message.
+    expect(screen.getByTestId("chat-composer")).toHaveValue("hello");
+  });
+
+  it("does not pull back somebody who left while the chat was being opened", async () => {
+    let opened: (v: unknown) => void = () => {};
+    api.createChat.mockReturnValue(new Promise((resolve) => (opened = resolve)));
+    api.sendChatMessage.mockResolvedValue({});
+    mount({ ...owner, roles: ["member"], permissions: { chat: "edit" } });
+    await userEvent.type(screen.getByTestId("chat-composer"), "hello{Enter}");
+    await userEvent.click(screen.getByRole("link", { name: "See what each role allows" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/org/settings/roles");
+    opened({ chat: { id: "chat_new" } });
+    await waitFor(() => expect(api.sendChatMessage).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.getByTestId("where")).toHaveTextContent("/org/settings/roles");
+  });
+
+  it("waits for the list of assistants before it asks the one in the address", async () => {
+    let listed: (v: unknown) => void = () => {};
+    api.listPersonalities.mockReturnValue(new Promise((resolve) => (listed = resolve)));
+    api.createChat.mockResolvedValue({ chat: { id: "chat_s" } });
+    api.sendChatMessage.mockResolvedValue({});
+    mount(owner, "/?assistant=p_scout");
+    await userEvent.type(screen.getByTestId("chat-composer"), "hi{Enter}");
+    expect(api.createChat).not.toHaveBeenCalled();
+    listed({ personalities: [create(PersonalitySchema, { id: "p_scout", name: "scout", displayName: "Scout" })] });
+    expect(await screen.findByTestId("where")).toHaveTextContent("/agent/chat/a/p_scout/chat_s");
+    expect(api.createChat).toHaveBeenCalledWith({ title: "", personalityId: "p_scout" });
+  });
+
+  it("says a list could not be loaded instead of that it is empty", async () => {
+    api.listReminders.mockRejectedValue(new Error("unavailable"));
+    api.listRoutines.mockRejectedValue(new Error("unavailable"));
+    mount();
+    expect(await screen.findByText("Your reminders and routines could not be loaded.")).toBeInTheDocument();
+    expect(screen.getByText("Your routines could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing is scheduled/)).toBeNull();
+    expect(screen.queryByText(/No routines yet/)).toBeNull();
   });
 
   it("still opens the chat when its first message was refused, and does not pretend it was sent", async () => {
@@ -223,7 +263,8 @@ describe("HomePage", () => {
     await userEvent.type(screen.getByTestId("chat-composer"), "hello{Enter}");
     const where = await screen.findByTestId("where");
     expect(where).toHaveTextContent("/agent/chat/chat_new");
-    expect(where).not.toHaveTextContent("hello");
+    // The chat gives it back to the box it opens with.
+    expect(where).toHaveTextContent("unsent: hello");
     expect(screen.getByText(/no model credential/)).toBeInTheDocument();
   });
 

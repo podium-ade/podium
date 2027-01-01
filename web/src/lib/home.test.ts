@@ -226,6 +226,13 @@ describe("comingUp", () => {
     expect(days[1]?.items[0]).toMatchObject({ where: "Inbox", href: "/agent/reminders" });
   });
 
+  it("names a routine's timezone where it is not the viewer's", () => {
+    const where = (timezone: string) =>
+      comingUp([], [routine({ timezone, nextRunAt: at("2026-11-24T17:00:00Z") })], NOW, "UTC").days[0]?.items[0]?.where;
+    expect(where("America/Vancouver")).toMatch(/ · America\/Vancouver$/);
+    expect(where("UTC")).not.toMatch(/UTC/);
+  });
+
   it("keeps a late reminder under today and marks a follow-up", () => {
     const { days } = comingUp([reminder({ mode: "followup", dueAt: at("2026-11-23T10:00:00Z") })], [], NOW, "UTC");
     expect(days).toHaveLength(1);

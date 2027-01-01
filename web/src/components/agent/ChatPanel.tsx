@@ -1590,6 +1590,7 @@ function Conversation({
   const toast = useToast();
   const viewer = useViewer();
   const location = useLocation();
+  const navigate = useNavigate();
   // k= is a share link's token (phase 5). It is only needed for the first open — that writes
   // the viewer a row of their own — and harmless after.
   const [search] = useSearchParams();
@@ -1709,7 +1710,15 @@ function Conversation({
   // gap between the RPC returning and the stream catching up. A question sent from the
   // arrival arrives as navigation state: the chat was created and the message stored
   // before this conversation mounted.
-  const seeded = (location.state as { pendingText?: string } | null)?.pendingText;
+  const arrived = location.state as { pendingText?: string; unsentText?: string } | null;
+  const seeded = arrived?.pendingText;
+  // A first message the server refused comes back to the box, once: it is taken out of the
+  // history entry, so a reload does not bring it back after it was sent or deleted.
+  const [unsent] = useState(() => (arrived?.unsentText ? { text: arrived.unsentText, n: 1 } : undefined));
+  const here = location.pathname + location.search;
+  useEffect(() => {
+    if (arrived?.unsentText) void navigate(here, { replace: true, state: null });
+  }, [arrived?.unsentText, navigate, here]);
   // `after` is the newest seq in hand when it was sent: the question is on the stream once a
   // question with a higher seq is. A count of questions would not do — a page of older
   // history landing meanwhile adds questions that are not this one.
@@ -1977,6 +1986,7 @@ function Conversation({
               onChoiceChange={setChoice}
               onSend={submit}
               botName={botName}
+              draft={unsent}
             />
             {origin === "linear" ? (
               // The assistant reaches Linear only through the person's own MCP server. Under the

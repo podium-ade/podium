@@ -87,6 +87,14 @@ export function HomePage() {
   const asked = params.get("assistant") ?? "";
   const voice = personalities.find((p) => p.id === asked);
   const personalityId = voice?.id ?? "";
+  // A message sent before the list is read waits for it: until then nobody knows whether the
+  // assistant asked for is there, and it must not open a chat with another one.
+  const answering = async () => {
+    if (asked === "" || !voices.isPending) return personalityId;
+    const { data, error } = await voices.refetch({ cancelRefetch: false });
+    if (error) throw error;
+    return data?.personalities.some((p) => p.id === asked) ? asked : "";
+  };
   const houseName = assistantName(playbooks.data?.assistant?.displayName, brand);
   const botName = voice ? voice.displayName || voice.name : houseName;
   const answeredBy = inheritedAssistant(playbooks.data?.assistant, voice);
@@ -95,11 +103,12 @@ export function HomePage() {
   const choice = picked ?? INHERIT;
   const [draft, setDraft] = useState<{ text: string; n: number } | undefined>(undefined);
   const typing = useRef<number | undefined>(undefined);
+  const stopWriting = () => window.cancelAnimationFrame(typing.current ?? 0);
   useEffect(() => () => window.cancelAnimationFrame(typing.current ?? 0), []);
 
   /** write puts a starter's words in the box a few letters a frame, the way they would be typed. */
   const write = (text: string) => {
-    window.cancelAnimationFrame(typing.current ?? 0);
+    stopWriting();
     const still =
       typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (still) {
@@ -116,6 +125,14 @@ export function HomePage() {
   };
 
   const leftAt = useRef(0);
+  // Somebody who went to another page while the chat was being opened stays there.
+  const onHome = useRef(true);
+  useEffect(() => {
+    onHome.current = true;
+    return () => {
+      onHome.current = false;
+    };
+  }, []);
   const open = async (chat: StartedChat) => {
     // The conversation's own list, read before it is on screen: with its row in hand the chat
     // knows at once that this viewer may write, and draws the box this one lands on.
@@ -127,13 +144,14 @@ export function HomePage() {
       .catch(() => undefined);
     const wait = Math.max(0, LEAVE_MS - (elapsed() - leftAt.current));
     window.setTimeout(() => {
+      if (!onHome.current) return;
       morph(
-        () => void navigate(chat.path, chat.sent ? { state: { pendingText: chat.text } } : undefined),
+        () => void navigate(chat.path, { state: chat.sent ? { pendingText: chat.text } : { unsentText: chat.text } }),
         () => document.querySelector("[data-home]") === null,
       );
     }, wait);
   };
-  const start = useStartChat(personalityId, (chat) => void open(chat));
+  const start = useStartChat(answering, (chat) => void open(chat));
   // Home is leaving from the moment a message is sent until the conversation replaces it. A
   // chat that could not be opened brings it back.
   const leaving = start.isPending || start.isSuccess;
@@ -205,9 +223,12 @@ export function HomePage() {
               choice={choice}
               onChoiceChange={setPicked}
               onSend={(text, c) => {
+                stopWriting();
                 leftAt.current = elapsed();
-                start.mutate({ text, choice: c });
+                // The box empties as it sends. A chat that could not be opened gives the message back.
+                start.mutate({ text, choice: c }, { onError: () => setDraft((d) => ({ text, n: (d?.n ?? 0) + 1 })) });
               }}
+              onType={stopWriting}
               botName={botName}
               draft={draft}
             />

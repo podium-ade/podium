@@ -131,6 +131,8 @@ export interface ChatComposerProps {
    * what is there and puts the caret after it. Nothing is sent.
    */
   draft?: { text: string; n: number };
+  /** onType hears that the person typed, so whoever is writing a draft in stops. */
+  onType?: () => void;
   /** hero is the box on Home: taller, and as wide as the column it is given, with no gutter. */
   hero?: boolean;
 }
@@ -164,9 +166,10 @@ export function ChatComposer({
   onSend,
   focusOnMount = false,
   draft,
+  onType,
   hero = false,
 }: ChatComposerProps) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft?.text ?? "");
   // A draft from outside is taken once per `n`, during render, so the box never paints the
   // text it had before beside the starter that replaced it.
   const [draftSeen, setDraftSeen] = useState(draft?.n);
@@ -409,6 +412,7 @@ export function ChatComposer({
                     : `Message ${botName || brand}`
               }
               onChange={(e) => {
+                onType?.();
                 setText(e.target.value);
                 setCaret(e.target.selectionStart ?? e.target.value.length);
                 setMentionClosed(false);
