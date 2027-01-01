@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
@@ -655,6 +655,33 @@ describe("Header", () => {
     expect(screen.getByTestId("chat-all")).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     expect(screen.getByTestId("chat-row")).toHaveFocus();
+  });
+
+  it("keeps the keyboard on the button that swaps the panels back", async () => {
+    mount({ ...human, roles: [RoleOwner] });
+    await userEvent.click(screen.getByTestId("nav-setup"));
+    expect(screen.getByRole("button", { name: "Back to work" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Back to work" }));
+    expect(screen.getByTestId("nav-setup")).toHaveFocus();
+  });
+
+  it("opens one thing on a double click in the search results", async () => {
+    mount({ ...human, roles: [RoleOwner] });
+    await userEvent.type(screen.getByRole("searchbox"), "issues");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("link", { name: "Issues" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/agent/issues");
+    // The search is cleared and the list has moved: the second click lands on another page.
+    fireEvent.click(screen.getByRole("link", { name: "Tasks" }), { detail: 2 });
+    expect(screen.getByTestId("where")).toHaveTextContent("/agent/issues");
+  });
+
+  it("finds chats in the phone's drawer when the wide sidebar was left collapsed", async () => {
+    localStorage.setItem("podium-relay-sidebar-collapsed", "true");
+    api.listChats.mockResolvedValue({ chats: [create(ChatSchema, { id: "c1", title: "Late parcels" })], nextCursor: "" });
+    mount(human);
+    await userEvent.type(screen.getByRole("searchbox", { hidden: true }), "parcels");
+    expect(await screen.findByText("Late parcels")).toBeInTheDocument();
   });
 
   it("starts the Setup panel's arrow keys at Back to work", async () => {

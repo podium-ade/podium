@@ -1,9 +1,12 @@
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
+  type AnimationEvent,
   type KeyboardEvent as KeyboardEvent_,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
@@ -269,6 +272,28 @@ export function Header() {
   };
   const inputRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const setupRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  // The button that swaps the panels goes with the one it was on: the keyboard moves to the one
+  // that swaps them back.
+  const swapPanel = (next: Panel) => {
+    flushSync(() => setPanel(next));
+    (next === "setup" ? backRef : setupRef).current?.focus();
+  };
+  // A slide that has played is over, or clearing a search or opening the drawer would replay it.
+  const slid = (e: AnimationEvent<HTMLElement>) => {
+    if (e.target === e.currentTarget) setMoved(false);
+  };
+  // Opening a search result clears the search, and the list moves under the pointer. The second
+  // click of a double click is then on something else, and must not open it.
+  const fromSearch = useRef(false);
+  const onListClick = (e: MouseEvent<HTMLElement>) => {
+    if (e.detail <= 1) fromSearch.current = q !== "" && (e.target as Element).closest("a") !== null;
+    else if (fromSearch.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
 
   // A navigation closes the drawer and opens the group that holds the new page. Adjusting
   // during render keeps both in the same pass as the route change, so neither lingers.
@@ -297,6 +322,10 @@ export function Header() {
   const setup = groups.filter((g) => g.id !== WORK);
   // Somebody with no work page at all (no chat, no tasks) has only Setup to look at.
   const onSetup = setup.length > 0 && (panel === "setup" || !work);
+  // Another panel, or another search, is read from its top, not from where the last one was left.
+  useLayoutEffect(() => {
+    if (navRef.current) navRef.current.scrollTop = 0;
+  }, [onSetup, q]);
   const alerts = useNotificationList();
   // Reminders that have come due and were not dismissed: the number beside Reminders.
   const due = alerts.filter((n) => n.kind === "reminder" && n.resolvedAt == null).length;
@@ -487,6 +516,8 @@ export function Header() {
           id="app-nav-list"
           aria-label="Primary"
           onKeyDown={onListKey}
+          onClickCapture={onListClick}
+          onDoubleClickCapture={onListClick}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3"
         >
           {q ? (
@@ -508,17 +539,21 @@ export function Header() {
               </button>
             </div>
               ) : null}
-              {collapsed ? null : <SidebarChats query={query.trim()} onNavigate={navigated} />}
+              {/* The phone's drawer is never collapsed, whatever the wide sidebar was left as. */}
+              <div className={cn(collapsed && "md:hidden")}>
+                <SidebarChats query={query.trim()} onNavigate={navigated} />
+              </div>
             </>
           ) : onSetup ? (
-            <div key="setup" data-nav-panel="setup" className={cn("flex flex-col", moved && "nav-panel-in-right")}>
+            <div key="setup" data-nav-panel="setup" onAnimationEnd={slid} className={cn("flex flex-col", moved && "nav-panel-in-right")}>
               {work ? (
                 <button
+                  ref={backRef}
                   type="button"
                   data-nav-item=""
                   aria-label="Back to work"
                   title="Back to work"
-                  onClick={() => setPanel("work")}
+                  onClick={() => swapPanel("work")}
                   className={cn(
                     "mb-2 flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-semibold text-fg",
                     "hover:border-border hover:bg-raised",
@@ -532,7 +567,7 @@ export function Header() {
               {setup.map(folder)}
             </div>
           ) : (
-            <div key="work" data-nav-panel="work" className={cn("flex flex-col", moved && "nav-panel-in-left")}>
+            <div key="work" data-nav-panel="work" onAnimationEnd={slid} className={cn("flex flex-col", moved && "nav-panel-in-left")}>
               {work ? (
                 <div role="group" aria-label={work.label} className="flex flex-col gap-0.5">
                   {work.pages.map(item)}
@@ -564,11 +599,12 @@ export function Header() {
         {setup.length > 0 && work && !onSetup && !q ? (
           <div className="border-t border-border px-2 pt-2 md:pb-0 max-md:pb-2">
             <button
+              ref={setupRef}
               type="button"
               data-testid="nav-setup"
               aria-label="Setup"
               title="Setup: assistants, access, compute and the organization"
-              onClick={() => setPanel("setup")}
+              onClick={() => swapPanel("setup")}
               className={cn(
                 "group/setup flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
                 "hover:border-border hover:bg-raised hover:text-fg",

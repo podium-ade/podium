@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
@@ -556,6 +556,60 @@ describe("SidebarChats", () => {
       const fresh = await screen.findByText("Just started");
       expect(fresh.closest("li")).toHaveAttribute("data-arrived");
       expect(screen.getByText("August numbers").closest("li")).not.toHaveAttribute("data-arrived");
+    });
+
+    it("plays a new chat's entrance once", async () => {
+      lists(august);
+      deleteChat.mockResolvedValue({});
+      mount();
+      await openActions();
+      await userEvent.click(await screen.findByTestId("chat-delete"));
+      lists(row("c_fresh", 0, { title: "Just started" }));
+      await userEvent.click(screen.getByTestId("chat-delete-confirm"));
+      const fresh = (await screen.findByText("Just started")).closest("li");
+      expect(fresh).toHaveAttribute("data-arrived");
+      fireEvent.animationEnd(fresh as HTMLElement);
+      expect(fresh).not.toHaveAttribute("data-arrived");
+    });
+
+    it("gives the keyboard back to the row after Escape, a declined delete and a rename", async () => {
+      lists(august);
+      const user = userEvent.setup();
+      mount();
+      await screen.findByText("August numbers");
+      const actions = () => screen.getByRole("button", { name: "Actions for August numbers" });
+      actions().focus();
+      await user.keyboard("{Enter}");
+      await screen.findByTestId("chat-delete");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(actions()).toHaveFocus());
+
+      await user.click(actions());
+      await user.click(await screen.findByTestId("chat-delete"));
+      await user.click(await screen.findByRole("button", { name: "Keep" }));
+      await waitFor(() => expect(actions()).toHaveFocus());
+
+      await user.click(actions());
+      await user.click(await screen.findByTestId("chat-rename"));
+      expect(await screen.findByTestId("chat-title-input")).toHaveFocus();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(actions()).toHaveFocus());
+    });
+
+    it("keeps the typed title and the keyboard when the server refuses it", async () => {
+      lists(august);
+      renameChat.mockRejectedValue(new ConnectError("no", Code.Unavailable));
+      const user = userEvent.setup();
+      mount();
+      await openActions();
+      await user.click(await screen.findByTestId("chat-rename"));
+      const box = await screen.findByTestId("chat-title-input");
+      await user.clear(box);
+      await user.type(box, "Q3 forecast{Enter}");
+      await waitFor(() => expect(box).not.toHaveAttribute("readonly"));
+      expect(renameChat).toHaveBeenCalledTimes(1);
+      expect(box).toHaveValue("Q3 forecast");
+      expect(box).toHaveFocus();
     });
 
     it("keeps the chat when the confirm is declined", async () => {

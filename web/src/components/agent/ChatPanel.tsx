@@ -174,6 +174,8 @@ export function ChatPanel() {
       const el = document.activeElement;
       if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return;
       if (el instanceof HTMLElement && el.isContentEditable) return;
+      // In an open menu or dialog the letter is that one's, not the page's.
+      if (el?.closest('[role="menu"], [role="dialog"]')) return;
       e.preventDefault();
       navigate(home);
     };

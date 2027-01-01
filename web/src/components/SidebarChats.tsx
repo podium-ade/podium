@@ -1,5 +1,5 @@
 import { myChats } from "../lib/chatQueries";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Ellipsis, EyeOff, LogOut, MessagesSquare, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -90,19 +90,32 @@ export function SidebarChats({
   });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["agent", "chats"] });
+  const allRef = useRef<HTMLAnchorElement>(null);
   const gone = (chat: Chat) => {
-    if (active === chat.id) void navigate("/");
+    if (active === chat.id) {
+      void navigate("/");
+      return;
+    }
+    // The row goes, and the keyboard was on it: it moves to the head of the list, not to the top
+    // of the page.
+    const at = document.activeElement;
+    if (!at || at === document.body || at.closest("[data-chat]")?.getAttribute("data-chat") === chat.id) {
+      allRef.current?.focus();
+    }
   };
   const rename = useMutation({
     mutationFn: (v: { id: string; title: string }) => agent.renameChat({ chatId: v.id, title: v.title }),
     onSuccess: refresh,
     onError: (err) => toast(errorMessage(err)),
   });
+  // The chat outlives the open flag, so the dialog keeps its title while it fades out.
   const [pendingDelete, setPendingDelete] = useState<Chat | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const deleteFrom = useRef<HTMLElement | null>(null);
   const remove = useMutation({
     mutationFn: (chat: Chat) => agent.deleteChat({ chatId: chat.id }),
     onSuccess: async (_res, chat) => {
-      setPendingDelete(null);
+      setDeleteOpen(false);
       toast(`${chat.title} deleted.`, "ok");
       await refresh();
       gone(chat);
@@ -148,6 +161,10 @@ export function SidebarChats({
   const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
   if (known === null && chats.data) setKnown(new Set(chats.data.chats.map((c) => c.id)));
 
+  // The entrance is played once: a row moved by a newer one, renamed, or hidden with the phone's
+  // drawer would otherwise start it again.
+  const settled = (id: string) => setKnown((v) => (v === null || v.has(id) ? v : new Set(v).add(id)));
+
   if (!allowed) return null;
 
   const list = chats.data?.chats ?? [];
@@ -183,6 +200,7 @@ export function SidebarChats({
       </div>
 
       <Link
+        ref={allRef}
         to={all}
         data-nav-item=""
         data-testid="chat-all"
@@ -235,7 +253,12 @@ export function SidebarChats({
             deleting={remove.isPending && remove.variables?.id === c.id}
             onNavigate={onNavigate}
             onRename={(title) => rename.mutateAsync({ id: c.id, title }).then(() => undefined)}
-            onDelete={() => setPendingDelete(c)}
+            onArrived={() => settled(c.id)}
+            onDelete={(from) => {
+              deleteFrom.current = from;
+              setPendingDelete(c);
+              setDeleteOpen(true);
+            }}
             onLeave={() => leave.mutate(c)}
             onHide={() => hide.mutate(c)}
             onUnwatch={() => unwatch.mutate(c)}
@@ -244,14 +267,20 @@ export function SidebarChats({
       </ul>
 
       <Dialog
-        open={pendingDelete !== null}
+        open={deleteOpen}
         onOpenChange={(open) => {
-          if (!open) setPendingDelete(null);
+          if (!open) setDeleteOpen(false);
         }}
       >
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(e) => {
+            // The menu item that opened it is gone: back to the row's actions button.
+            e.preventDefault();
+            deleteFrom.current?.focus();
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle className="[overflow-wrap:anywhere]">
               {deleteStopsTask
                 ? `Stop the task and delete ${pendingDelete.title}?`
                 : `Delete ${pendingDelete?.title}?`}
@@ -267,7 +296,7 @@ export function SidebarChats({
             </Alert>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={() => setPendingDelete(null)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>
               Keep
             </Button>
             <Button
@@ -309,6 +338,7 @@ function ChatRow({
   viewerLogin,
   deleting,
   onNavigate,
+  onArrived,
   onRename,
   onDelete,
   onLeave,
@@ -322,8 +352,11 @@ function ChatRow({
   viewerLogin: string;
   deleting: boolean;
   onNavigate: () => void;
+  /** onArrived says the entrance has played. */
+  onArrived: () => void;
   onRename: (title: string) => Promise<void>;
-  onDelete: () => void;
+  /** onDelete asks to delete it; `from` is what the keyboard goes back to if the answer is no. */
+  onDelete: (from: HTMLElement | null) => void;
   onLeave: () => void;
   onHide: () => void;
   onUnwatch: () => void;
@@ -332,6 +365,17 @@ function ChatRow({
   const [draft, setDraft] = useState(chat.title);
   const [saving, setSaving] = useState(false);
   const ignoreBlur = useRef(false);
+  const inFlight = useRef(false);
+  const actionsRef = useRef<HTMLButtonElement>(null);
+  // Renaming swaps the row for an input. `renaming` keeps the closing menu from taking the focus
+  // from it; `refocus` gives it back to the row when the keyboard ends the rename.
+  const renaming = useRef(false);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    actionsRef.current?.focus();
+  }, [editing]);
   // The server says the viewer's role and the menu follows it: the owner renames and deletes,
   // an editor renames and leaves, a viewer leaves. An older server says no role, and then
   // somebody else's web chat is read-only. A mirrored thread has no login, so its rename and
@@ -362,11 +406,13 @@ function ChatRow({
     setEditing(false);
   };
   const submit = async () => {
+    if (inFlight.current) return;
     const next = draft.trim();
     if (next === "" || next === chat.title) {
       cancel();
       return;
     }
+    inFlight.current = true;
     setSaving(true);
     try {
       await onRename(next);
@@ -375,6 +421,7 @@ function ChatRow({
     } catch {
       // The mutation already toasted.
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   };
@@ -385,6 +432,7 @@ function ChatRow({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            refocus.current = true;
             void submit();
           }}
         >
@@ -393,16 +441,20 @@ function ChatRow({
             aria-label="Chat title"
             value={draft}
             maxLength={MAX_CHAT_TITLE}
-            disabled={saving}
+            // Not disabled: that would drop the keyboard, and a refused title is still there to fix.
+            readOnly={saving}
+            aria-busy={saving}
             autoFocus
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => {
+              refocus.current = false;
               if (!ignoreBlur.current) void submit();
             }}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 e.preventDefault();
+                refocus.current = true;
                 cancel();
               }
             }}
@@ -447,7 +499,11 @@ function ChatRow({
 
   return (
     <li
+      data-chat={chat.id}
       data-arrived={arrived ? "" : undefined}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) onArrived();
+      }}
       className={cn(
         "group relative flex items-center rounded-md border transition-colors duration-150",
         arrived && "chat-row-in",
@@ -545,6 +601,7 @@ function ChatRow({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
+              ref={actionsRef}
               type="button"
               data-testid="chat-actions"
               aria-label={`Actions for ${title}`}
@@ -555,9 +612,23 @@ function ChatRow({
           </DropdownMenuTrigger>
           {/* Rename swaps the row for an input; handing focus back to the trigger would blur
               it the moment it appears. */}
-          <DropdownMenuContent align="start" className="min-w-36" onCloseAutoFocus={(e) => e.preventDefault()}>
+          <DropdownMenuContent
+            align="start"
+            className="min-w-36"
+            onCloseAutoFocus={(e) => {
+              if (renaming.current) e.preventDefault();
+              renaming.current = false;
+            }}
+          >
             {mayRename ? (
-              <DropdownMenuItem data-testid="chat-rename" aria-label={`Rename ${title}`} onSelect={start}>
+              <DropdownMenuItem
+                data-testid="chat-rename"
+                aria-label={`Rename ${title}`}
+                onSelect={() => {
+                  renaming.current = true;
+                  start();
+                }}
+              >
                 <Pencil />
                 Rename
               </DropdownMenuItem>
@@ -586,7 +657,7 @@ function ChatRow({
                 data-testid="chat-delete"
                 aria-label={`Delete ${title}`}
                 disabled={deleting}
-                onSelect={onDelete}
+                onSelect={() => onDelete(actionsRef.current)}
               >
                 <Trash2 />
                 Delete
