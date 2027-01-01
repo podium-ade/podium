@@ -147,6 +147,10 @@ describe("the All chats filters", () => {
     expect(matchesSearch({ title: "Q3 numbers", preview: "" }, "NUMB")).toBe(true);
     expect(matchesSearch({ title: "Q3", preview: "ask @[Priya Nair](mention:priya@fernhill.test) first" }, "@priya nair")).toBe(true);
     expect(matchesSearch({ title: "Q3", preview: "nothing" }, "refund")).toBe(false);
+    // A ticket's row shows its identifier and the issue's title, whatever the chat was first called.
+    const ticket = chat("t", 1, { title: "Old name", linearIssue: { identifier: "ENG-42", title: "Checkout is slow" } });
+    expect(matchesSearch(ticket, "eng-42")).toBe(true);
+    expect(matchesSearch(ticket, "checkout")).toBe(true);
   });
 
   it("counts what each whose choice would list with the other filters as they are", () => {

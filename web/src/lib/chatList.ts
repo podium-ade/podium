@@ -177,13 +177,17 @@ export function filtered(f: ChatFilters): boolean {
   return f.q.trim() !== "" || f.whose !== "yours" || f.source !== "" || f.assistant !== "";
 }
 
-type Searchable = Pick<Chat, "title" | "preview">;
+type Searchable = Pick<Chat, "title" | "preview"> & Partial<Pick<Chat, "linearIssue">>;
 
-/** matchesSearch looks in a chat's title and its last message, as the list shows them. */
+/**
+ * matchesSearch looks in a chat's title and its last message, as the list shows them: a ticket's
+ * row is titled with its identifier and the issue's own title.
+ */
 export function matchesSearch(c: Searchable, q: string): boolean {
   const needle = q.trim().toLowerCase();
   if (needle === "") return true;
-  return c.title.toLowerCase().includes(needle) || plainMentions(c.preview).toLowerCase().includes(needle);
+  const ticket = c.linearIssue ? `${c.linearIssue.identifier} · ${c.linearIssue.title}` : "";
+  return [c.title, ticket, plainMentions(c.preview)].some((text) => text.toLowerCase().includes(needle));
 }
 
 type Filterable = Searchable &

@@ -302,6 +302,24 @@ describe("AllChats", () => {
     expect(strip.getByRole("radio", { name: "Slack, 0 chats" })).toBeInTheDocument();
   });
 
+  it("keeps the caret where the search is edited", async () => {
+    mount("/agent/chats?q=friday");
+    await screen.findAllByTestId("chats-source-all");
+    const box = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search chats" });
+    await userEvent.type(box, "black ", { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    expect(box).toHaveValue("black friday");
+    expect(box.selectionStart).toBe(6);
+    expect(screen.getByTestId("where")).toHaveTextContent("/agent/chats?q=black+friday");
+  });
+
+  it("keeps the source when the list already chosen is chosen again", async () => {
+    mount("/agent/chats?from=slack");
+    await screen.findAllByTestId("chats-row");
+    await userEvent.click(screen.getByTestId("chats-whose"));
+    await userEvent.click(screen.getByTestId("chats-whose-yours"));
+    expect(screen.getByTestId("where")).toHaveTextContent("/agent/chats?from=slack");
+  });
+
   it("restores every filter from the address", async () => {
     mount("/agent/chats?q=tax&from=web&assistant=house");
     await screen.findAllByTestId("chats-row");
@@ -347,6 +365,17 @@ describe("AllChats", () => {
     expect(await screen.findByText("Nothing is shared with you.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Show your chats" }));
     expect(titles()).toHaveLength(6);
+  });
+
+  it("says the workspace's list could not be read, not that it is empty", async () => {
+    listChats.mockImplementation((req: { section?: string }) =>
+      req.section === "workspace"
+        ? Promise.reject(new ConnectError("boom", Code.Internal))
+        : Promise.resolve({ chats: OWN }),
+    );
+    mount("/agent/chats?whose=workspace");
+    expect(await screen.findByText("Could not read the workspace's chats")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in the workspace to open.")).not.toBeInTheDocument();
   });
 
   it("waits out a conductor that is restarting", async () => {

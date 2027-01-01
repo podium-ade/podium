@@ -1,6 +1,6 @@
-import { useMemo, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import { Building2, ChevronDown, MessagesSquare, Plus, Search, UserRound, Users, type LucideIcon } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { Chat } from "../../gen/podium/agent/v1/agent_pb";
 import { assistantName, useBrand } from "../../lib/brand";
@@ -88,7 +88,19 @@ export function AllChats() {
   const brand = useBrand();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const filters = useMemo(() => filtersFrom(params), [params]);
+  const saved = useMemo(() => filtersFrom(params), [params]);
+  // The router commits an address as a transition, later than the key that caused it, so a box
+  // drawn from the address drops letters and moves the caret. The box keeps its own text, and
+  // takes the address's whenever that changed by anything but typing (the only replace here).
+  const [q, setQ] = useState(saved.q);
+  const arrivedBy = useNavigationType();
+  const { key: entry } = useLocation();
+  const [readEntry, setReadEntry] = useState(entry);
+  if (entry !== readEntry) {
+    setReadEntry(entry);
+    if (arrivedBy !== "REPLACE") setQ(saved.q);
+  }
+  const filters = useMemo(() => ({ ...saved, q }), [saved, q]);
   const allowed = viewer === undefined || can(viewer, "chat", "view");
 
   const chats = useQuery({
@@ -153,8 +165,15 @@ export function AllChats() {
 
   // Typing replaces the entry, so the back button leaves the page instead of unwinding a word
   // a letter at a time; a choice from a menu is its own entry.
-  const set = (patch: Partial<ChatFilters>, replace = false) =>
-    setParams(filterParams({ ...filters, ...patch }), { replace });
+  const type = (text: string) => {
+    setQ(text);
+    setParams(filterParams({ ...filters, q: text }), { replace: true });
+  };
+  // Choosing what is already chosen is not an entry, or the back button would seem to do nothing.
+  const choose = (patch: Partial<ChatFilters>) => {
+    const next = filterParams({ ...filters, ...patch });
+    if (next.toString() !== filterParams(filters).toString()) setParams(next);
+  };
 
   if (!allowed) {
     return (
@@ -174,6 +193,8 @@ export function AllChats() {
   const onRowClick = (e: MouseEvent<HTMLTableRowElement>, c: Chat) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if ((e.target as HTMLElement).closest("a, button")) return;
+    // Selecting a row's text ends in a click too.
+    if (window.getSelection()?.toString()) return;
     void navigate(open(c));
   };
 
@@ -232,7 +253,7 @@ export function AllChats() {
                   placeholder="Search chats"
                   autoComplete="off"
                   value={filters.q}
-                  onChange={(e) => set({ q: e.target.value }, true)}
+                  onChange={(e) => type(e.target.value)}
                   className="pl-9 text-sm sm:min-h-9 sm:py-1"
                 />
               </label>
@@ -256,7 +277,9 @@ export function AllChats() {
                     value={filters.whose}
                     // The sources a list offers are its own, so a source chosen in one does not
                     // carry over to empty the next.
-                    onValueChange={(v) => set({ whose: v as Whose, source: "" })}
+                    onValueChange={(v) => {
+                      if (v !== filters.whose) choose({ whose: v as Whose, source: "" });
+                    }}
                   >
                     {WHOSE.map((w) => {
                       const Icon = WHOSE_ICON[w];
@@ -296,7 +319,7 @@ export function AllChats() {
                 <DropdownMenuContent align="start" className="w-60" aria-label="Assistant">
                   <DropdownMenuRadioGroup
                     value={filters.assistant || ALL}
-                    onValueChange={(v) => set({ assistant: v === ALL ? "" : v })}
+                    onValueChange={(v) => choose({ assistant: v === ALL ? "" : v })}
                   >
                     <DropdownMenuRadioItem value={ALL} data-testid="chats-assistant-all" className="min-h-9 text-sm">
                       All assistants
@@ -326,13 +349,13 @@ export function AllChats() {
                 const on = s.key === filters.source;
                 return (
                   <button
-                    key={s.key || "all"}
+                    key={s.key}
                     type="button"
                     role="radio"
                     aria-checked={on}
                     aria-label={`${s.label}, ${s.count} ${s.count === 1 ? "chat" : "chats"}`}
                     data-testid={`chats-source-${s.key || "all"}`}
-                    onClick={() => set({ source: s.key })}
+                    onClick={() => choose({ source: s.key })}
                     className={cn(
                       "flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-semibold sm:min-h-9",
                       "transition-[background-color,border-color,color] duration-150 ease-out",
@@ -350,7 +373,20 @@ export function AllChats() {
             </div>
           </div>
 
-          {rows.length === 0 ? (
+          {filters.whose === "workspace" && workspace.isPending ? (
+            <TableSkeleton rows={4} cols={5} />
+          ) : filters.whose === "workspace" && workspace.isError && !workspace.data ? (
+            <Empty
+              icon={MessagesSquare}
+              title="Could not read the workspace's chats"
+              hint={errorMessage(workspace.error)}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void workspace.refetch()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : rows.length === 0 ? (
             narrowed && !(onlyWhose && whose[filters.whose] === 0) ? (
               <Empty
                 icon={Search}
