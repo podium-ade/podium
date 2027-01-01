@@ -7,11 +7,13 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, LogOut, MessagesSquare, SlidersHorizontal, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
+import { can } from "../lib/rbac";
 import { IdentityKind } from "../gen/podium/v1/identity_pb";
 import { useViewer, viewerLabel, type Viewer } from "../lib/identity";
+import { useNotificationList } from "../hooks/useNotifications";
 import { HOUSE_NAME, useBrand } from "../lib/brand";
 import { Avatar } from "./Avatar";
 import { PodiumMark } from "./PodiumMark";
@@ -25,6 +27,7 @@ import {
 } from "../lib/navigation";
 import { CollapseIcon, NavIcon, SearchIcon } from "./NavIcon";
 import { useShell } from "./shell";
+import { SidebarChats } from "./SidebarChats";
 import { ThemeToggle } from "./ThemeToggle";
 import {
   DropdownMenu,
@@ -35,6 +38,16 @@ import {
 } from "./ui/dropdown-menu";
 
 const GROUPS_KEY = "podium-relay-nav-groups";
+
+const WORK = "work";
+type Panel = "work" | "setup";
+
+/** panelOf is the panel a page sits on, or undefined for one that is on neither. */
+function panelOf(pathname: string): Panel | undefined {
+  const group = groupOf(pathname);
+  if (!group) return undefined;
+  return group === WORK ? "work" : "setup";
+}
 
 function readGroups(): Record<string, boolean> {
   try {
@@ -73,11 +86,16 @@ function Item({
   query,
   onNavigate,
   collapsed,
+  count = 0,
+  countLabel = "",
 }: {
   page: NavPage;
   query: string;
   onNavigate: () => void;
   collapsed: boolean;
+  /** count is what is waiting on the viewer behind this page; zero draws nothing. */
+  count?: number;
+  countLabel?: string;
 }) {
   const { pathname } = useLocation();
   const isActive = pageActive(page, pathname);
@@ -86,20 +104,33 @@ function Item({
       to={page.to}
       data-nav-item=""
       aria-current={isActive ? "page" : undefined}
-      aria-label={page.label}
+      aria-label={count > 0 ? `${page.label}, ${count} ${countLabel}` : page.label}
       title={page.label}
       onClick={onNavigate}
       className={cn(
-        "flex min-h-11 items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
+        "relative flex min-h-11 items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
         "hover:border-border hover:bg-raised hover:text-fg",
         collapsed && "md:justify-center md:px-0",
         isActive && "border-line-strong bg-raised font-[720] text-fg hover:border-line-strong hover:bg-raised hover:text-fg",
       )}
     >
       <NavIcon name={page.icon} />
-      <span className={cn("truncate", collapsed && "md:hidden")}>
+      <span className={cn("min-w-0 flex-1 truncate", collapsed && "md:hidden")}>
         <Highlight text={page.label} query={query} />
       </span>
+      {count > 0 ? (
+        <span
+          data-testid={`nav-count-${page.id}`}
+          aria-hidden
+          className={cn(
+            "min-w-5 rounded-sm bg-accent px-1.5 text-center text-2xs leading-4 font-semibold text-accent-ink tabular-nums",
+            // A collapsed sidebar has no room for a number beside the icon: it rides its corner.
+            collapsed && "md:absolute md:top-1 md:right-0.5 md:min-w-4 md:px-1",
+          )}
+        >
+          {count > 99 ? "99+" : count}
+        </span>
+      ) : null}
     </Link>
   );
 }
@@ -227,6 +258,15 @@ export function Header() {
     setSearchFolded(new Set());
   };
   const [groupsOpen, setGroupsOpen] = useState(readGroups);
+  // The sidebar is two panels. Work is what the viewer came to do, with their chats under it;
+  // Setup is everything that is configured once. It opens on the one the page belongs to.
+  const [panel, setPanelValue] = useState<Panel>(() => panelOf(pathname) ?? "work");
+  // The panels slide only once one has replaced the other: the first paint is not an entrance.
+  const [moved, setMoved] = useState(false);
+  const setPanel = (next: Panel) => {
+    setPanelValue(next);
+    setMoved(true);
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLElement>(null);
 
@@ -236,6 +276,10 @@ export function Header() {
   if (seenPath !== pathname) {
     setSeenPath(pathname);
     if (seenPath !== null && navOpen) setNavOpen(false);
+    // A page says which panel it is on. One in neither (notifications, the account) leaves
+    // the sidebar as it was.
+    const next = panelOf(pathname);
+    if (next && next !== panel) setPanel(next);
     const group = groupOf(pathname);
     if (group && groupsOpen[group] === false) {
       const next = { ...groupsOpen, [group]: true };
@@ -249,6 +293,13 @@ export function Header() {
     .map((g) => ({ ...g, pages: g.pages.filter((p) => pageMatches(p, q)) }))
     .filter((g) => g.pages.length > 0);
   const firstHit = groups[0]?.pages[0];
+  const work = groups.find((g) => g.id === WORK);
+  const setup = groups.filter((g) => g.id !== WORK);
+  // Somebody with no work page at all (no chat, no tasks) has only Setup to look at.
+  const onSetup = setup.length > 0 && (panel === "setup" || !work);
+  const alerts = useNotificationList();
+  // Reminders that have come due and were not dismissed: the number beside Reminders.
+  const due = alerts.filter((n) => n.kind === "reminder" && n.resolvedAt == null).length;
 
   const toggleGroup = (id: string) => {
     if (q) {
@@ -309,9 +360,12 @@ export function Header() {
         event.preventDefault();
         first.focus();
       }
-    } else if (event.key === "Enter" && q && firstHit) {
+    } else if (event.key === "Enter" && q) {
+      // The first page that matches, and with none the chats: a search nobody filed as a page.
       event.preventDefault();
-      void navigate(firstHit.to);
+      if (firstHit) void navigate(firstHit.to);
+      else if (chatty) void navigate(`/agent/chats?q=${encodeURIComponent(query.trim())}`);
+      else return;
       navigated();
     }
   };
@@ -336,6 +390,29 @@ export function Header() {
     items[Math.min(items.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))]?.focus();
   };
 
+  const chatty = who?.agentEnabled === true && can(who, "chat", "view");
+  const item = (page: NavPage) => (
+    <Item
+      key={page.id}
+      page={page}
+      query={q}
+      onNavigate={navigated}
+      collapsed={collapsed}
+      count={page.id === "reminders" ? due : 0}
+      countLabel="due"
+    />
+  );
+  const folder = (group: NavGroup) => (
+    <Folder
+      key={group.id}
+      group={group}
+      open={q ? !searchFolded.has(group.id) : groupsOpen[group.id] !== false}
+      onToggle={() => toggleGroup(group.id)}
+      collapsed={collapsed}
+    >
+      {group.pages.map(item)}
+    </Folder>
+  );
   const collapseLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   return (
     <>
@@ -364,7 +441,7 @@ export function Header() {
             <div className={cn("relative", collapsed && "md:hidden")}>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
               <label className="sr-only" htmlFor="nav-search">
-                Search pages
+                {chatty ? "Search chats and pages" : "Search pages"}
               </label>
               <input
                 ref={inputRef}
@@ -412,20 +489,11 @@ export function Header() {
           onKeyDown={onListKey}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3"
         >
-          {groups.map((group) => (
-            <Folder
-              key={group.id}
-              group={group}
-              open={q ? !searchFolded.has(group.id) : groupsOpen[group.id] !== false}
-              onToggle={() => toggleGroup(group.id)}
-              collapsed={collapsed}
-            >
-              {group.pages.map((page) => (
-                <Item key={page.id} page={page} query={q} onNavigate={navigated} collapsed={collapsed} />
-              ))}
-            </Folder>
-          ))}
-          {q && groups.length === 0 ? (
+          {q ? (
+            // A search looks through both panels at once, and through the chats.
+            <>
+              {groups.map(folder)}
+              {groups.length === 0 ? (
             <div role="status" className="mx-3 my-2 grid justify-items-start gap-2 text-sm text-soft">
               <p className="[overflow-wrap:anywhere]">No pages match “{query.trim()}”.</p>
               <button
@@ -439,10 +507,93 @@ export function Header() {
                 Clear search
               </button>
             </div>
-          ) : null}
+              ) : null}
+              {collapsed ? null : <SidebarChats query={query.trim()} onNavigate={navigated} />}
+            </>
+          ) : onSetup ? (
+            <div key="setup" data-nav-panel="setup" className={cn("flex flex-col", moved && "nav-panel-in-right")}>
+              {work ? (
+                <button
+                  type="button"
+                  data-nav-item=""
+                  aria-label="Back to work"
+                  title="Back to work"
+                  onClick={() => setPanel("work")}
+                  className={cn(
+                    "mb-2 flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-semibold text-fg",
+                    "hover:border-border hover:bg-raised",
+                    collapsed && "md:justify-center md:px-0",
+                  )}
+                >
+                  <ArrowLeft aria-hidden className="size-[18px] shrink-0 stroke-[1.8]" />
+                  <span className={cn(collapsed && "md:hidden")}>Back to work</span>
+                </button>
+              ) : null}
+              {setup.map(folder)}
+            </div>
+          ) : (
+            <div key="work" data-nav-panel="work" className={cn("flex flex-col", moved && "nav-panel-in-left")}>
+              {work ? (
+                <div role="group" aria-label={work.label} className="flex flex-col gap-0.5">
+                  {work.pages.map(item)}
+                </div>
+              ) : null}
+              {collapsed && chatty ? (
+                <Link
+                  to="/agent/chats"
+                  data-nav-item=""
+                  aria-label="All chats"
+                  title="All chats"
+                  aria-current={pathname === "/agent/chats" ? "page" : undefined}
+                  className={cn(
+                    "mt-2 hidden min-h-11 place-items-center rounded-md border border-transparent border-t-border pt-2 text-soft md:grid",
+                    "hover:bg-raised hover:text-fg",
+                    pathname === "/agent/chats" && "bg-raised text-fg",
+                  )}
+                >
+                  <MessagesSquare aria-hidden className="size-[18px] stroke-[1.8]" />
+                </Link>
+              ) : null}
+              <div className={cn(collapsed && "md:hidden")}>
+                <SidebarChats query="" onNavigate={navigated} />
+              </div>
+            </div>
+          )}
         </nav>
 
-        <div className="hidden border-t border-border p-2 md:block">
+        {setup.length > 0 && work && !onSetup && !q ? (
+          <div className="border-t border-border px-2 pt-2 md:pb-0 max-md:pb-2">
+            <button
+              type="button"
+              data-testid="nav-setup"
+              aria-label="Setup"
+              title="Setup: assistants, access, compute and the organization"
+              onClick={() => setPanel("setup")}
+              className={cn(
+                "group/setup flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
+                "hover:border-border hover:bg-raised hover:text-fg",
+                collapsed && "md:justify-center md:px-0",
+              )}
+            >
+              <SlidersHorizontal aria-hidden className="size-[18px] shrink-0 stroke-[1.8]" />
+              <span className={cn("min-w-0 flex-1", collapsed && "md:hidden")}>Setup</span>
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  "size-4 shrink-0 stroke-[1.8] text-muted transition-transform duration-150 group-hover/setup:translate-x-0.5 motion-reduce:transition-none",
+                  collapsed && "md:hidden",
+                )}
+              />
+            </button>
+          </div>
+        ) : null}
+
+        <div
+          className={cn(
+            "hidden p-2 md:block",
+            setup.length > 0 && work && !onSetup && !q ? "pt-0.5" : "border-t border-border",
+          )}
+        >
           <button
             type="button"
             aria-pressed={collapsed}

@@ -1,3 +1,4 @@
+import { myChats } from "../lib/chatQueries";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -134,13 +135,11 @@ export function HomePage() {
     };
   }, []);
   const open = async (chat: StartedChat) => {
-    // The conversation's own list, read before it is on screen: with its row in hand the chat
-    // knows at once that this viewer may write, and draws the box this one lands on.
+    // The viewer's chats, read before the conversation is on screen: with its row in hand the
+    // chat knows at once that this viewer may write, and draws the box this one lands on. It
+    // is the list the sidebar shows, so the new chat is in it as the box arrives.
     await qc
-      .fetchQuery({
-        queryKey: ["agent", "chats", personalityId],
-        queryFn: () => agent.listChats({ filterPersonality: true, personalityId }),
-      })
+      .fetchQuery(myChats)
       .catch(() => undefined);
     const wait = Math.max(0, LEAVE_MS - (elapsed() - leftAt.current));
     window.setTimeout(() => {

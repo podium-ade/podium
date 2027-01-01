@@ -5,18 +5,24 @@ import { ChatCountSchema, ChatSchema, type Chat } from "../gen/podium/agent/v1/a
 import {
   HOUSE,
   NO_FILTERS,
+  SIDEBAR_CHATS,
   busy,
   chatPath,
   filterParams,
   filtered,
   filtersFrom,
   groupByOrigin,
+  homePath,
   matchesSearch,
   newestFirst,
+  openChatAt,
   originKey,
   originLabel,
   sectionKey,
+  shortName,
   shortWhen,
+  sidebarChats,
+  sidebarMark,
   sourceCounts,
   sourceName,
   sourceOf,
@@ -181,5 +187,108 @@ describe("the All chats filters", () => {
     expect(unreadLabel(create(ChatSchema, {}))).toBe("");
     expect(unreadLabel(create(ChatSchema, { unreadCount: 3n }))).toBe("3");
     expect(unreadLabel(create(ChatSchema, { unreadCount: 240n }))).toBe("99+");
+  });
+});
+
+describe("the app sidebar's chats", () => {
+  it("reads the open chat out of the address, under an assistant or not", () => {
+    expect(openChatAt("/agent/chat/chat_01abc")).toBe("chat_01abc");
+    expect(openChatAt("/agent/chat/a/pers_scout/chat_01abc")).toBe("chat_01abc");
+    expect(openChatAt("/agent/chat/chat_01abc/")).toBe("chat_01abc");
+    // No chat is open on the bare address, on an assistant's, or on any other page.
+    expect(openChatAt("/agent/chat")).toBe("");
+    expect(openChatAt("/agent/chat/")).toBe("");
+    expect(openChatAt("/agent/chat/a/pers_scout")).toBe("");
+    expect(openChatAt("/agent/chats")).toBe("");
+    expect(openChatAt("/agent/chatter/chat_01abc")).toBe("");
+    expect(openChatAt("/")).toBe("");
+    expect(openChatAt("/tasks/chat_01abc")).toBe("");
+  });
+
+  it("lists the viewer's chats newest first, wherever each started", () => {
+    const { shown, more } = sidebarChats(CHATS, "");
+    // Web chats, a shared one, a pull request, Slack threads, a routine's and an assistant's: one list.
+    expect(shown.map((c) => c.id)).toEqual(["web-new", "shared", "pr", "slack", "routine", "linked", "scout", "web-old"]);
+    expect(more).toBe(0);
+  });
+
+  it("leaves a chat the workspace shares, and the viewer never opened, to All chats", () => {
+    const { shown, more } = sidebarChats(CHATS, "");
+    expect(shown.map((c) => c.id)).not.toContain("ws");
+    // It is not counted as one more of theirs, either.
+    expect(more).toBe(0);
+    expect(sidebarChats([chat("ws", 1, { accessReason: "workspace" })], "")).toEqual({ shown: [], more: 0 });
+  });
+
+  it("stops at its limit and says how many more there are", () => {
+    const many = Array.from({ length: SIDEBAR_CHATS + 5 }, (_, i) => chat(`c${i}`, i));
+    const { shown, more } = sidebarChats(many, "");
+    expect(shown).toHaveLength(SIDEBAR_CHATS);
+    expect(shown[0].id).toBe("c0");
+    expect(shown.at(-1)?.id).toBe(`c${SIDEBAR_CHATS - 1}`);
+    expect(more).toBe(5);
+
+    const three = sidebarChats(many, "", 3);
+    expect(three.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2"]);
+    expect(three.more).toBe(SIDEBAR_CHATS + 2);
+  });
+
+  it("always shows the open chat, after the newest, and does not count it twice", () => {
+    const many = Array.from({ length: 6 }, (_, i) => chat(`c${i}`, i));
+    const old = sidebarChats(many, "c5", 3);
+    expect(old.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2", "c5"]);
+    expect(old.more).toBe(2);
+    // One already in the head of the list is not repeated.
+    const recent = sidebarChats(many, "c1", 3);
+    expect(recent.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2"]);
+    expect(recent.more).toBe(3);
+    // An open chat that is not the viewer's has no row: the list does not invent one.
+    const foreign = sidebarChats([...many, chat("ws", 0, { accessReason: "workspace" })], "ws", 3);
+    expect(foreign.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2"]);
+    expect(sidebarChats(many, "nope", 3).shown).toHaveLength(3);
+  });
+
+  it("does not reorder the list it was given", () => {
+    const given = [chat("old", 50), chat("new", 1)];
+    sidebarChats(given, "");
+    expect(given.map((c) => c.id)).toEqual(["old", "new"]);
+  });
+
+  it("marks a row with where its chat lives, and a web chat with nothing", () => {
+    expect(sidebarMark({ routineId: "", origin: "" })).toBe("");
+    expect(sidebarMark({ routineId: "", origin: "web" })).toBe("");
+    expect(sidebarMark({ routineId: "", origin: "slack" })).toBe("slack");
+    expect(sidebarMark({ routineId: "", origin: "github" })).toBe("github");
+    expect(sidebarMark({ routineId: "", origin: "linear" })).toBe("linear");
+    // A routine's chat is the routine's, whatever surface it was started from.
+    expect(sidebarMark({ routineId: "rt_1", origin: "" })).toBe("routine");
+    expect(sidebarMark({ routineId: "rt_1", origin: "slack" })).toBe("routine");
+  });
+
+  it("starts a conversation on Home, with the assistant picked in the address", () => {
+    expect(homePath()).toBe("/");
+    expect(homePath("")).toBe("/");
+    expect(homePath("pers_scout")).toBe("/?assistant=pers_scout");
+    // An id is data: nothing in it can add a parameter or leave the query.
+    expect(homePath("a b&x=1#frag")).toBe("/?assistant=a%20b%26x%3D1%23frag");
+    expect(new URLSearchParams(homePath("a b&x=1#frag").slice(2)).get("assistant")).toBe("a b&x=1#frag");
+  });
+
+  it("names an assistant by who it is, without the job title after it", () => {
+    expect(shortName("Ledger — Finance reviewer")).toBe("Ledger");
+    expect(shortName("Ledger – Finance reviewer")).toBe("Ledger");
+    expect(shortName("Ledger - Finance reviewer")).toBe("Ledger");
+    expect(shortName("Fern: customer support")).toBe("Fern");
+    expect(shortName("Fern (support)")).toBe("Fern");
+    expect(shortName("Scout, research")).toBe("Scout");
+    // Only the first break counts, and what is kept is trimmed.
+    expect(shortName("  Night Owl  — late shift, on call")).toBe("Night Owl");
+    // A hyphen inside a name is part of the name: only one set apart by spaces divides it.
+    expect(shortName("Jean-Luc")).toBe("Jean-Luc");
+    expect(shortName("Night Owl")).toBe("Night Owl");
+    expect(shortName("")).toBe("");
+    // A name that is nothing but what follows it is left whole rather than emptied.
+    expect(shortName("(support)")).toBe("(support)");
+    expect(shortName(": ops")).toBe(": ops");
   });
 });

@@ -192,7 +192,7 @@ describe("HomePage", () => {
       expect.objectContaining({ chatId: "chat_new", text: "Why is checkout failing?" }),
     );
     // The conversation's list is read on the way, so the chat opens knowing who may write.
-    expect(api.listChats).toHaveBeenCalledWith({ filterPersonality: true, personalityId: "" });
+    expect(api.listChats).toHaveBeenCalledWith({ page: { limit: 200, cursor: "" } });
   });
 
   it("leaves before it goes: everything but the box is on its way out while the chat opens", async () => {

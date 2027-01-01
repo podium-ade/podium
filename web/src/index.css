@@ -380,6 +380,60 @@ html:not([data-theme="dark"]) .chat-code span {
  * message is sent they leave together before the box moves: the box must not be seen to pass
  * over the rest of the page. The box is not among them; it is what travels.
  */
+/* The sidebar's two panels trade places: Setup comes in from the right, work from the left. */
+@keyframes nav-panel-right {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes nav-panel-left {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+.nav-panel-in-right {
+  animation: nav-panel-right 220ms var(--ease-out-quint) both;
+}
+
+.nav-panel-in-left {
+  animation: nav-panel-left 220ms var(--ease-out-quint) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-panel-in-right,
+  .nav-panel-in-left {
+    animation: none;
+  }
+}
+
+/* A chat that joins the sidebar's list after it was read: it drops into place, lit for a moment. */
+@keyframes chat-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    background-color: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  }
+  60% {
+    opacity: 1;
+    transform: none;
+    background-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  }
+}
+
+.chat-row-in {
+  animation: chat-row-in 900ms var(--ease-out-quint) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-row-in {
+    animation: none;
+  }
+}
+
 @keyframes home-rise {
   from {
     opacity: 0;

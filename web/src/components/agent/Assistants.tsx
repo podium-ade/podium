@@ -52,6 +52,7 @@ import { AssistantRowActions, DeleteAssistantDialog } from "./AssistantRowAction
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { assistantName, useBrand } from "../../lib/brand";
+import { homePath } from "../../lib/chatList";
 
 const PERSONAL_SECTIONS = ["identity", "instructions", "model"] as const;
 
@@ -248,7 +249,7 @@ function AssistantList({ voices }: { voices: UseQueryResult<{ personalities: Per
             {podium || !profile.isError ? (
               <AssistantRow
                 href={`${LIST}/podium`}
-                chatHref="/agent/chat"
+                chatHref={homePath()}
                 onOpen={openRow}
                 tile={<AssistantTile kind="podium" />}
                 name={assistantName(podium?.displayName, brand)}
@@ -264,7 +265,7 @@ function AssistantList({ voices }: { voices: UseQueryResult<{ personalities: Per
               <AssistantRow
                 key={p.id}
                 href={`${LIST}/${p.id}`}
-                chatHref={`/agent/chat/a/${p.id}`}
+                chatHref={homePath(p.id)}
                 personalId={p.id}
                 onOpen={openRow}
                 tile={<AssistantTile kind="personal" name={p.displayName || p.name} seed={p.id} />}
@@ -526,7 +527,7 @@ function PersonalityForm({ id, saved, section }: { id: string; saved: Personalit
         id ? (
           <>
             <Button variant="outline" size="sm" asChild>
-              <Link to={`/agent/chat/a/${id}`} aria-label="Talk to it">
+              <Link to={homePath(id)} aria-label="Talk to it">
                 <MessageSquarePlus />
                 <span className="hidden sm:inline">Talk to it</span>
               </Link>

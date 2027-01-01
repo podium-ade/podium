@@ -1,41 +1,30 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { myChats } from "../../lib/chatQueries";
 import {
-  ChevronDown,
-  EyeOff,
-  Ellipsis,
-  LogOut,
-  Monitor,
-  Pencil,
-  Plus,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
-  Users,
-} from "lucide-react";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { Monitor, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { markChatSeen } from "../../lib/chatSeen";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import {
-  type Assistant,
-  type Chat,
-  type ChatMessage,
-  type Personality,
-  type Routine,
-} from "../../gen/podium/agent/v1/agent_pb";
-import { isSystem, routinesKey } from "../../lib/routines";
+import { type Assistant, type Chat, type ChatMessage } from "../../gen/podium/agent/v1/agent_pb";
 import { useAgents } from "../../hooks/useAgents";
 import { useChatStream } from "../../hooks/useChatStream";
 import { INHERIT, type AgentChoice } from "../../lib/agents";
 import { agent, connectCode, errorMessage, isAgentUnreachable } from "../../lib/client";
-import { relative } from "../../lib/format";
 import { useViewer } from "../../lib/identity";
 import { assistantName, useBrand } from "../../lib/brand";
 import { IdentityKind } from "../../gen/podium/v1/identity_pb";
-import { mentionsPodium, plainMentions } from "../../lib/mentions";
-import { comparePersonalities, inheritedAssistant } from "../../lib/personality";
-import { canWrite, roleOf, sharedByLabel, unread } from "../../lib/sharing";
+import { mentionsPodium } from "../../lib/mentions";
+import { inheritedAssistant } from "../../lib/personality";
+import { canWrite, roleOf } from "../../lib/sharing";
 import { cn } from "../../lib/utils";
 import { Empty } from "../Empty";
 import { desktopCandidate, useDesktopTask } from "../../lib/desktop";
@@ -44,53 +33,21 @@ import { Skeleton } from "../Skeleton";
 import { useToast } from "../Toast";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
 import { Input } from "../ui/input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "../ui/select";
-import { Tooltip } from "../ui/tooltip";
 import { ChatComposer, type QueuedItem } from "./ChatComposer";
 import { LinearMcpHint } from "./LinearMcpHint";
-import { OriginMark } from "./OriginMark";
 import { ChatPullRequests } from "./ChatPullRequests";
 import { LinearIssuePanel } from "./LinearIssuePanel";
 import { QuietRuns, RoutineCard } from "./RoutineCard";
 import { ChatPeople, ChatSurfaces } from "./chat/ChatPeople";
-import { TicketState, TicketTitle } from "./chat/Ticket";
 import { ChatReminders } from "./chat/ChatReminders";
 import { ShareButton } from "./chat/ShareDialog";
-import { ViewingEntry, WatchButton } from "./chat/ViewingEntry";
+import { WatchButton } from "./chat/ViewingEntry";
 import { ConductorDown } from "./ConductorDown";
 import { fromFirstTurn, toThread } from "../../lib/chatThread";
-import { chatPath, groupByOrigin, shortWhen, when } from "../../lib/chatList";
+import { homePath } from "../../lib/chatList";
+import { useShell } from "../shell";
 
-const railRow =
-  "flex min-h-11 min-w-0 items-center rounded-md border border-transparent px-3 text-sm font-semibold transition-colors duration-150 hover:border-border hover:bg-panel";
-
-
-/** PODIUM_VOICE stands for Podium's own voice (id "") in the phone's assistant select. */
-const PODIUM_VOICE = "__podium__";
-
-function RailHeading({ title, action, className }: { title: string; action?: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex min-w-0 items-center justify-between gap-2 px-4 pt-4 pb-3", className)}>
-      <h2 className="min-w-0 truncate text-xs font-bold tracking-[0.08em] text-muted uppercase">{title}</h2>
-      {action}
-    </div>
-  );
-}
 
 /**
  * The first segment of /agent/chat is a chat id. `a` is the one reserved prefix, because
@@ -103,8 +60,6 @@ function parseChatPath(splat: string): { personalityId: string; chatId: string; 
   if (!parts[1]) return { personalityId: "", chatId: "", redirect: true };
   return { personalityId: parts[1], chatId: parts[2] ?? "", redirect: false };
 }
-
-type VoiceRow = { id: string; label: string; gone?: boolean };
 
 // The thread, its markdown and its highlighter are most of this screen's weight and none of
 // any other's, so they load with the first conversation opened.
@@ -137,30 +92,36 @@ export function ChatPanel() {
   const personalityId = route.personalityId;
   const qc = useQueryClient();
   const toast = useToast();
+  const { viewing: shown, setViewing } = useShell();
+  // A conversation starts on Home, with this address's assistant picked there.
+  const home = homePath(personalityId);
 
+  // Every chat of the viewer's: the list the app sidebar draws (components/SidebarChats), read
+  // here for what its row already says about the open one, before the stream does.
   const chats = useQuery({
-    queryKey: ["agent", "chats", personalityId],
-    queryFn: () => agent.listChats({ filterPersonality: true, personalityId }),
+    ...myChats,
+    enabled: active !== "",
     // A turn started in another tab, or by somebody else's browser on the same login,
     // changes turn_running and the preview. Nothing else here would notice.
     refetchInterval: 10_000,
   });
-  // Chats shared with every member and not opened yet (phase 5). They are the workspace's,
-  // not an assistant's, so they are listed with Podium's chats only.
+  // Chats shared with every member and not opened yet (phase 5).
   const workspace = useQuery({
     queryKey: ["agent", "chats", "workspace"],
     queryFn: () => agent.listChats({ section: "workspace" }),
-    enabled: personalityId === "",
+    enabled: active !== "",
     refetchInterval: 30_000,
   });
   const voices = useQuery({
     queryKey: ["agent", "personalities"],
     queryFn: () => agent.listPersonalities({}),
+    enabled: active !== "",
     staleTime: 30_000,
   });
   const playbooks = useQuery({
     queryKey: ["agent", "playbooks"],
     queryFn: () => agent.listPlaybooks({}),
+    enabled: active !== "",
     staleTime: 5 * 60_000,
   });
 
@@ -171,54 +132,6 @@ export function ChatPanel() {
     markChatSeen(chat.id, Number(chat.lastMessageAt.seconds) * 1000 + Math.floor(chat.lastMessageAt.nanos / 1e6));
   }, [active, chats.data]);
 
-  const personalities = voices.data?.personalities ?? [];
-  // A failed or still-loading list is not "gone". Only a successful list that lacks the id is.
-  const assistantGone =
-    personalityId !== "" && voices.isSuccess && !personalities.some((p) => p.id === personalityId);
-  const blank = chatPath(personalityId);
-  const brand = useBrand();
-  const voiceRows = voiceRowsFor(
-    personalities,
-    personalityId,
-    assistantGone,
-    chats.data?.chats ?? [],
-    assistantName(playbooks.data?.assistant?.displayName, brand),
-  );
-
-  // The first question creates the chat. The Chats +, and N, only return to this
-  // arrival. Pressing them here does not insert an empty row. A deleted assistant
-  // has nothing new to open.
-  const openBlank = () => {
-    if (assistantGone) return;
-    if (active !== "") navigate(blank);
-  };
-  const ask = useMutation({
-    mutationFn: async (v: { text: string; choice: AgentChoice }) => {
-      const res = await agent.createChat(personalityId === "" ? { title: "" } : { title: "", personalityId });
-      const id = res.chat?.id ?? "";
-      if (id === "") throw new ConnectError("the conductor did not open a chat", Code.Internal);
-      try {
-        await agent.sendChatMessage({
-          chatId: id,
-          text: v.text,
-          agent: v.choice.agent,
-          model: v.choice.model,
-          effort: v.choice.effort,
-        });
-      } catch (err) {
-        await qc.invalidateQueries({ queryKey: ["agent", "chats"] });
-        navigate(chatPath(personalityId, id));
-        throw err;
-      }
-      return { id, text: v.text };
-    },
-    onSuccess: async ({ id, text }) => {
-      await qc.invalidateQueries({ queryKey: ["agent", "chats"] });
-      navigate(chatPath(personalityId, id), { state: { pendingText: text } });
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
   const rename = useMutation({
     mutationFn: (v: { id: string; title: string }) =>
       agent.renameChat({ chatId: v.id, title: v.title }),
@@ -228,45 +141,7 @@ export function ChatPanel() {
     onError: (err) => toast(errorMessage(err)),
   });
 
-  const viewerLogin = useViewer()?.login ?? "";
-  const [pendingDelete, setPendingDelete] = useState<Chat | null>(null);
-  const remove = useMutation({
-    mutationFn: (chat: Chat) => agent.deleteChat({ chatId: chat.id }),
-    onSuccess: async (_res, chat) => {
-      setPendingDelete(null);
-      toast(`${chat.title} deleted.`, "ok");
-      await qc.invalidateQueries({ queryKey: ["agent", "chats"] });
-      if (active === chat.id) navigate(blank);
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
-  // Leaving takes the viewer out of somebody else's chat (phase 5). Speaking in it again,
-  // from any surface, brings them back, so there is nothing to confirm.
-  const leave = useMutation({
-    mutationFn: (chat: Chat) => agent.leaveChat({ chatId: chat.id }),
-    onSuccess: async (_res, chat) => {
-      toast(`You left ${chat.title}.`, "ok");
-      await qc.invalidateQueries({ queryKey: ["agent", "chats"] });
-      await qc.invalidateQueries({ queryKey: ["agent", "sessions"] });
-      if (active === chat.id) navigate(blank);
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
-  // Hiding takes a Linear ticket's conversation out of the rail until something new is said
-  // in it. It stays in the Issues view, so there is nothing to confirm.
-  const hide = useMutation({
-    mutationFn: (chat: Chat) => agent.setChatRailHidden({ chatId: chat.id, hidden: true }),
-    onSuccess: async (_res, chat) => {
-      toast(`${chat.linearIssue?.identifier || chat.title} is hidden until something new is said in it.`, "ok");
-      await qc.invalidateQueries({ queryKey: ["agent", "chats"] });
-      if (active === chat.id) navigate(blank);
-    },
-    onError: (err) => toast(errorMessage(err)),
-  });
-
-  // Watching keeps a chat the viewer may read in their rail for good; unwatching takes it out.
+  // Watching keeps a chat the viewer may read in their list for good; unwatching takes it out.
   // It grants nothing, so the server checks they may read it.
   const watch = useMutation({
     mutationFn: (v: { chat: Chat; on: boolean }) => agent.setChatWatched({ chatId: v.chat.id, watched: v.on }),
@@ -277,9 +152,14 @@ export function ChatPanel() {
     },
     onError: (err) => toast(errorMessage(err)),
   });
-  // The open chat as its stream described it, for the rail's Viewing entry when the rail has
-  // no row for it. It is only ever the open chat's: another id is ignored.
+  // The open chat as its stream described it. The sidebar is told, so it can say where the
+  // viewer is when the chat is not in their list. It is only ever the open chat's: another
+  // id is ignored.
   const [opened, setOpened] = useState<Chat | undefined>(undefined);
+  useEffect(() => {
+    setViewing(opened?.id === active ? opened : undefined);
+    return () => setViewing(undefined);
+  }, [opened, active, setViewing]);
   const viewer = useViewer();
   // The dev token's list is every chat already: it has nothing to watch.
   const mayWatch = viewer !== undefined && viewer.kind !== IdentityKind.LOCAL_TOKEN;
@@ -287,22 +167,24 @@ export function ChatPanel() {
   const renameChat = (id: string, title: string) =>
     rename.mutateAsync({ id, title }).then(() => undefined);
 
-  // n returns to the blank arrival when the composer is not focused. On the arrival
-  // itself it does nothing: a second press must not open a second empty chat.
+  // n starts a new conversation when the composer is not focused.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey) return;
       const el = document.activeElement;
       if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return;
-      if (assistantGone || active === "") return;
+      if (el instanceof HTMLElement && el.isContentEditable) return;
       e.preventDefault();
-      navigate(blank);
+      navigate(home);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, assistantGone, blank, navigate]);
+  }, [home, navigate]);
 
-  if (route.redirect) return <Navigate to="/agent/chat" replace />;
+  // A chat address with no chat in it is where a conversation used to start. Home is that
+  // place now, and old links and bookmarks land on it with their assistant picked.
+  if (route.redirect) return <Navigate to="/" replace />;
+  if (active === "") return <Navigate to={home} replace />;
 
   if (connectCode(chats.error) === Code.FailedPrecondition) {
     return (
@@ -333,30 +215,29 @@ export function ChatPanel() {
   }
 
   const list = chats.data?.chats ?? [];
-  // The rail shows both: what is in the viewer's lists, and what the workspace shares that
-  // they have not opened. A chat in both (just opened) is shown once, from their own list.
+  // What is in the viewer's lists, and what the workspace shares that they have not opened.
+  // A chat in both (just opened) is taken once, from their own list.
   const own = new Set(list.map((c) => c.id));
-  const railChats = [...list, ...(workspace.data?.chats ?? []).filter((c) => !own.has(c.id))];
-  const listedActive = railChats.find((c) => c.id === active);
-  // The open chat, for the Viewing entry and the header's Watch: its rail row when it has one,
-  // else what its stream said. A members-shared chat not opened yet is in no list of theirs.
-  const viewing = listedActive ?? (opened?.id === active ? opened : undefined);
-  const inRail = listedActive !== undefined && listedActive.accessReason !== "workspace";
+  const known = [...list, ...(workspace.data?.chats ?? []).filter((c) => !own.has(c.id))];
+  const listed = known.find((c) => c.id === active);
+  // The open chat, for the header's Watch: its list row when it has one, else what its
+  // stream said. A members-shared chat not opened yet is in no list of theirs.
+  // The shell's copy of it comes first: the sidebar's row can unwatch a chat, and says so there.
+  const streamed = shown?.id === active ? shown : opened?.id === active ? opened : undefined;
+  const viewing = listed ?? streamed;
+  const inList = listed !== undefined && listed.accessReason !== "workspace";
   const onWatch = (on: boolean) => {
     if (viewing) watch.mutate({ chat: viewing, on });
   };
-  const selectedVoice = personalities.find((p) => p.id === personalityId);
-  // The house assistant goes by the deployment's name; a personal one keeps its own.
-  const arrivalName = assistantName(selectedVoice?.displayName || playbooks.data?.assistant?.displayName, brand);
+  const selectedVoice = (voices.data?.personalities ?? []).find((p) => p.id === personalityId);
   // Bubbles keep Podium's display name. The chip shows this voice's model when it has one.
   const answeredBy = inheritedAssistant(playbooks.data?.assistant, selectedVoice);
-  const deleteStopsTask = pendingDelete?.turnRunning === true || pendingDelete?.taskRunning === true;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* The pane has no page gutter of its own, so the banner is chrome across the top of
-          it — flush with the rail and the composer — rather than a card floating in from
-          a padding nobody else on this screen uses. */}
+          it, flush with the composer, rather than a card floating in from a padding nobody
+          else on this screen uses. */}
       {isAgentUnreachable(chats.error) ? (
         <div className="shrink-0 border-b border-border bg-panel px-5 py-3">
           <ConductorDown
@@ -368,978 +249,34 @@ export function ChatPanel() {
         </div>
       ) : null}
 
-      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <ChatRail
-          chats={railChats}
-          active={active}
-          loading={chats.isPending}
-          onNew={openBlank}
-          creating={false}
-          newDisabled={assistantGone}
-          onOpen={(id) => navigate(chatPath(personalityId, id))}
-          onRename={renameChat}
-          onDelete={setPendingDelete}
-          onLeave={(c) => leave.mutate(c)}
-          onHide={(c) => hide.mutate(c)}
-          onUnwatch={(c) => watch.mutate({ chat: c, on: false })}
-          viewing={viewing}
-          deletingId={remove.isPending ? remove.variables?.id : undefined}
-          viewerLogin={viewerLogin}
-          voices={voiceRows}
-          voiceId={personalityId}
-          onPickVoice={(id) => {
-            if (id !== personalityId) navigate(chatPath(id));
-          }}
-        />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
-          {assistantGone && active === "" ? (
-            <div className="grid min-h-0 flex-1 place-items-center p-6">
-              <p className="text-sm text-muted">That assistant was deleted.</p>
-            </div>
-          ) : active === "" ? (
-            <Arrival
-              botName={arrivalName}
-              sending={ask.isPending}
-              assistant={answeredBy}
-              onSend={(text, choice) => ask.mutate({ text, choice })}
-            />
-          ) : (
-            // Keyed on the chat: a switch remounts the conversation, so its model choice
-            // and scroll position start fresh without an effect resetting them.
-            <Conversation
-              key={active}
-              chatId={active}
-              title={railChats.find((c) => c.id === active)?.title ?? ""}
-              remembered={storedChoice(railChats.find((c) => c.id === active))}
-              listedOrigin={railChats.find((c) => c.id === active)?.origin}
-              listedChannel={railChats.find((c) => c.id === active)?.channel}
-              listedLogin={railChats.find((c) => c.id === active)?.login}
-              listedRole={railChats.find((c) => c.id === active)?.myRole}
-              listedSharedWithMe={railChats.find((c) => c.id === active)?.sharedWithMe}
-              listedMultiplayer={railChats.find((c) => c.id === active)?.multiplayer}
-              listedRoutineId={railChats.find((c) => c.id === active)?.routineId}
-              listedEmpty={railChats.find((c) => c.id === active)?.preview === ""}
-              onRename={(title) => renameChat(active, title)}
-              onLeave={() => navigate(blank)}
-              onChat={setOpened}
-              watch={
-                mayWatch && viewing && (!inRail || viewing.watched)
-                  ? { watched: viewing.watched, busy: watch.isPending, onWatch }
-                  : undefined
-              }
-              assistant={answeredBy}
-            />
-          )}
-        </div>
-      </div>
-
-      <Dialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingDelete(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {deleteStopsTask
-                ? `Stop the task and delete ${pendingDelete.title}?`
-                : `Delete ${pendingDelete?.title}?`}
-            </DialogTitle>
-            <DialogDescription>
-              The conversation goes with it. There is no undo, and nothing else holds a copy.
-            </DialogDescription>
-          </DialogHeader>
-          {deleteStopsTask ? (
-            <Alert variant="warn" role="note">
-              A task is running in this chat. Confirming asks the node to stop it (SIGTERM, then
-              up to 30 seconds) and then deletes the conversation.
-            </Alert>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={() => setPendingDelete(null)}>
-              Keep
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              data-testid="chat-delete-confirm"
-              aria-label={
-                deleteStopsTask
-                  ? `Stop the task and delete ${pendingDelete.title}`
-                  : pendingDelete
-                    ? `Confirm deleting ${pendingDelete.title}`
-                    : undefined
-              }
-              disabled={remove.isPending}
-              onClick={() => {
-                if (pendingDelete) remove.mutate(pendingDelete);
-              }}
-            >
-              {remove.isPending
-                ? deleteStopsTask
-                  ? "Stopping…"
-                  : "Deleting…"
-                : deleteStopsTask
-                  ? "Stop and delete"
-                  : "Delete chat"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-/** RAIL_PAGE is how many chats one origin lists before "Show more", and how many more each
- * press adds. A busy repository's pull requests would otherwise push the web chats out of
- * sight. */
-const RAIL_PAGE = 8;
-
-/** The origins somebody folded away, remembered per browser: a convenience, not state. */
-const COLLAPSED_KEY = "podium.chatRail.collapsed";
-
-function readCollapsed(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(COLLAPSED_KEY);
-    const keys: unknown = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(keys) ? keys.filter((k): k is string => typeof k === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function writeCollapsed(keys: Set<string>) {
-  try {
-    window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...keys]));
-  } catch {
-    // Private window or blocked storage: the fold lasts until the page reloads.
-  }
-}
-
-/** visibleChats is the head of one origin's list: limit chats, and always the open one, so
- * opening a chat from a link never leaves it hidden under "Show more". */
-function visibleChats(chats: Chat[], limit: number, active: string): Chat[] {
-  const at = chats.findIndex((c) => c.id === active);
-  return chats.slice(0, Math.max(limit, at + 1));
-}
-
-/** The source the rail is narrowed to — "all", or an origin key — remembered per browser. */
-const SOURCE_KEY = "podium.chatRail.source";
-
-function readSource(): string {
-  try {
-    return window.localStorage.getItem(SOURCE_KEY) || "all";
-  } catch {
-    return "all";
-  }
-}
-
-function writeSource(key: string) {
-  try {
-    window.localStorage.setItem(SOURCE_KEY, key);
-  } catch {
-    // The choice lasts until the page reloads.
-  }
-}
-
-function ChatRail({
-  chats,
-  active,
-  loading,
-  onNew,
-  creating,
-  newDisabled,
-  onOpen,
-  onRename,
-  onDelete,
-  onLeave,
-  onHide,
-  onUnwatch,
-  viewing,
-  deletingId,
-  viewerLogin,
-  voices,
-  voiceId,
-  onPickVoice,
-}: {
-  chats: Chat[];
-  active: string;
-  loading: boolean;
-  onNew: () => void;
-  creating: boolean;
-  newDisabled: boolean;
-  onOpen: (id: string) => void;
-  onRename: (id: string, title: string) => Promise<void>;
-  onDelete: (chat: Chat) => void;
-  onLeave: (chat: Chat) => void;
-  onHide: (chat: Chat) => void;
-  onUnwatch: (chat: Chat) => void;
-  /** viewing is the open chat, from its rail row or its stream; undefined until known. */
-  viewing?: Chat;
-  deletingId?: string;
-  viewerLogin: string;
-  voices: VoiceRow[];
-  voiceId: string;
-  onPickVoice: (id: string) => void;
-}) {
-  // Newest first. The server's order is not part of the contract, and "what I was just
-  // doing" is the only order a chat list is ever read in.
-  const ordered = useMemo(() => chats.slice().sort((a, b) => when(b) - when(a)), [chats]);
-  // A routine's chat says what kind of routine it is and when it last ran, which the chat's
-  // own row does not know: the routines list does, and is shared with the Routines page.
-  const hasRoutines = chats.some((c) => c.routineId);
-  const routineList = useQuery({
-    queryKey: routinesKey,
-    queryFn: () => agent.listRoutines({}),
-    enabled: hasRoutines,
-    refetchInterval: 60_000,
-  });
-  const routineByChat = useMemo(
-    () => new Map((routineList.data?.routines ?? []).map((r) => [r.chatId, r] as const)),
-    [routineList.data],
-  );
-  const activeChat = ordered.find((c) => c.id === active);
-  const [query, setQuery] = useState("");
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (q === "") return ordered;
-    return ordered.filter(
-      (c) => c.title.toLowerCase().includes(q) || plainMentions(c.preview).toLowerCase().includes(q),
-    );
-  }, [ordered, query]);
-  const origins = useMemo(() => groupByOrigin(filtered), [filtered]);
-  // The sources the selector offers are every one the viewer has chats in, whatever the
-  // search says, so typing does not reshuffle the control under the cursor.
-  const sources = useMemo(() => groupByOrigin(ordered), [ordered]);
-  const [sourcePick, setSourcePick] = useState(readSource);
-  const source = sources.some((o) => o.key === sourcePick) ? sourcePick : "all";
-  const pickSource = (key: string) => {
-    setSourcePick(key);
-    writeSource(key);
-  };
-  const listed = source === "all" ? origins : origins.filter((o) => o.key === source);
-  // All plus up to three sources fit with every count; more draw marks only (see the strip).
-  const compactSources = sources.length + 1 > 4;
-  const split = listed.length > 1;
-  const searching = query.trim() !== "";
-  const [collapsed, setCollapsed] = useState<Set<string>>(readCollapsed);
-  const toggleOrigin = (key: string) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      writeCollapsed(next);
-      return next;
-    });
-  // How many chats each origin lists. A search lists every match: the point of searching is
-  // finding the one that was not on screen.
-  const [shown, setShown] = useState<Record<string, number>>({});
-  // The open chat is drawn when a group on screen, not folded away, has its row. When none
-  // does — it is in no list of the viewer's, or the search or the source filter is hiding it —
-  // the rail shows it on its own at the top, as Viewing, so the reader keeps their place.
-  const drawn = listed.some(
-    (o) => !(split && !searching && collapsed.has(o.key)) && o.chats.some((c) => c.id === active),
-  );
-  const viewingEntry = active !== "" && !drawn && viewing?.id === active ? viewing : undefined;
-
-  return (
-    <div className="flex w-full min-h-0 min-w-0 shrink-0 flex-col border-b border-border bg-rail sm:w-[264px] sm:self-stretch sm:border-r sm:border-b-0">
-      {/* On a phone the rail is two compact rows above the conversation, the assistant and
-          the chat each a select, so the conversation keeps the screen. The headings, the
-          search and the source filter are the wide rail's. */}
-      <div className="shrink-0 sm:border-b sm:border-border">
-      <nav aria-label="Assistants">
-        <RailHeading
-          className="hidden sm:flex"
-          title="Assistants"
-          action={
-            <Tooltip label="New assistant">
-              <Button variant="outline" size="icon-sm" asChild>
-                <Link to="/agent/assistants/new" aria-label="New assistant">
-                  <Plus />
-                </Link>
-              </Button>
-            </Tooltip>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+        {/* Keyed on the chat: a switch remounts the conversation, so its model choice and
+            scroll position start fresh without an effect resetting them. */}
+        <Conversation
+          key={active}
+          chatId={active}
+          title={listed?.title ?? ""}
+          remembered={storedChoice(listed)}
+          listedOrigin={listed?.origin}
+          listedChannel={listed?.channel}
+          listedLogin={listed?.login}
+          listedRole={listed?.myRole}
+          listedSharedWithMe={listed?.sharedWithMe}
+          listedMultiplayer={listed?.multiplayer}
+          listedRoutineId={listed?.routineId}
+          listedEmpty={listed?.preview === ""}
+          onRename={(title) => renameChat(active, title)}
+          onLeave={() => navigate(home)}
+          onChat={setOpened}
+          watch={
+            mayWatch && viewing && (!inList || viewing.watched)
+              ? { watched: viewing.watched, busy: watch.isPending, onWatch }
+              : undefined
           }
+          assistant={answeredBy}
         />
-        {/* 16px under the list, the same as above the heading, before Chats begins. */}
-        <ul className="hidden max-h-48 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-4 sm:flex">
-          {voices.map((voice) => (
-            <li key={voice.id || "podium"}>
-              {voice.gone ? (
-                <span
-                  aria-current="page"
-                  className={cn(railRow, "truncate border-line-strong bg-panel text-fg")}
-                >
-                  {voice.label}
-                </span>
-              ) : (
-                <Link
-                  to={chatPath(voice.id)}
-                  aria-current={voice.id === voiceId ? "page" : undefined}
-                  onClick={(e) => {
-                    if (voice.id === voiceId) e.preventDefault();
-                  }}
-                  className={cn(
-                    railRow,
-                    voice.id === voiceId
-                      ? "border-line-strong bg-panel text-fg"
-                      : "text-soft hover:border-border hover:bg-panel hover:text-fg",
-                  )}
-                >
-                  <span className="min-w-0 truncate">{voice.label}</span>
-                </Link>
-              )}
-            </li>
-          ))}
-        </ul>
-      </nav>
-        <div className="mx-3 mt-3 mb-2 sm:hidden">
-          {/* Radix's select, not the browser's: the browser's list ran past a phone's edge, and
-              its chevron sat on the border. Podium's own voice has the id "", which an item
-              cannot take, so it is PODIUM_VOICE here. */}
-          <Select
-            value={voiceId || PODIUM_VOICE}
-            onValueChange={(v) => onPickVoice(v === PODIUM_VOICE ? "" : v)}
-          >
-            <SelectTrigger size="sm" aria-label="Assistant" className="bg-bg">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {voices.map((voice) => (
-                <SelectItem key={voice.id || PODIUM_VOICE} value={voice.id || PODIUM_VOICE}>
-                  {voice.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
       </div>
-
-      <div className="flex shrink-0 flex-col">
-        <RailHeading
-          className="hidden sm:flex"
-          title="Chats"
-          action={
-            <Tooltip label={creating ? "Opening…" : "New chat"}>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                data-testid="chat-new"
-                aria-label="New chat"
-                disabled={creating || newDisabled}
-                onClick={onNew}
-              >
-                <Plus />
-              </Button>
-            </Tooltip>
-          }
-        />
-        {ordered.length > 4 ? (
-          <label className="relative mx-2 mt-2 hidden sm:block">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint" />
-            <input
-              data-testid="chat-search"
-              aria-label="Search chats"
-              value={query}
-              placeholder="Search chats"
-              onChange={(e) => setQuery(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-line-strong bg-panel pr-3 pl-9 text-base text-fg placeholder:text-muted transition-colors hover:border-muted"
-            />
-          </label>
-        ) : null}
-        {sources.length > 1 ? (
-          <div
-            role="radiogroup"
-            aria-label="Show chats from"
-            data-testid="chat-sources"
-            className="mx-2 mt-2 hidden gap-0.5 rounded-lg border border-border bg-bg p-0.5 sm:flex"
-          >
-            {[{ key: "all", label: "All", chats: ordered }, ...sources].map((o) => {
-              const on = o.key === source;
-              const count =
-                o.key === "all" ? filtered.length : (origins.find((x) => x.key === o.key)?.chats.length ?? 0);
-              const waiting = o.chats.reduce((n, c) => n + (c.id === active ? 0 : unread(c)), 0);
-              // Four segments have room for every count. Past that the rail is too narrow:
-              // the others draw only their mark, the chosen one keeps its count, and a dot
-              // says a folded-away source has something unread. The tooltip says the rest.
-              const counted = on || !compactSources;
-              return (
-                <Tooltip
-                  key={o.key}
-                  label={[
-                    o.label,
-                    `${count} ${count === 1 ? "chat" : "chats"}`,
-                    waiting > 0 ? `${waiting} unread` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    aria-label={waiting > 0 ? `${o.label}, ${waiting} unread` : o.label}
-                    data-testid={`chat-source-${o.key}`}
-                    onClick={() => pickSource(o.key)}
-                    className={cn(
-                      "flex min-h-9 min-w-8 items-center justify-center gap-1.5 rounded-md border text-xs font-semibold transition-[background-color,border-color,color] duration-150 ease-out",
-                      compactSources && on ? "flex-none px-2.5" : "flex-1 px-1.5",
-                      on
-                        ? "border-line-strong bg-panel text-fg shadow-[0_1px_2px_#0003]"
-                        : "border-transparent text-muted hover:bg-panel/60 hover:text-fg",
-                    )}
-                  >
-                    <span className="relative inline-flex">
-                      {o.key === "all" ? <span>All</span> : <OriginMark origin={o.key} />}
-                      {waiting > 0 && !counted && o.key !== "all" ? (
-                        <span
-                          aria-hidden
-                          data-testid={`chat-source-unread-${o.key}`}
-                          className="absolute -top-1 -right-1 size-2.5 rounded-full border-2 border-bg bg-accent"
-                        />
-                      ) : null}
-                    </span>
-                    {counted ? (
-                      <span className={cn("tabular-nums", on ? "text-soft" : "text-faint")}>{count}</span>
-                    ) : null}
-                  </button>
-                </Tooltip>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mx-3 mb-3 flex min-w-0 items-center gap-2 sm:hidden">
-        <Select value={active} onValueChange={onOpen}>
-          <SelectTrigger size="sm" aria-label="Chat" className="min-w-0 flex-1 bg-bg">
-            <SelectValue placeholder="Pick a chat…" />
-          </SelectTrigger>
-          <SelectContent className="max-h-[min(24rem,var(--radix-select-content-available-height))]">
-            {viewingEntry && !ordered.some((c) => c.id === active) ? (
-              <SelectItem value={active}>{viewingEntry.title || "Untitled chat"}</SelectItem>
-            ) : null}
-            {split
-              ? origins.map((origin) => (
-                  <SelectGroup key={origin.key}>
-                    <SelectLabel>{origin.label}</SelectLabel>
-                    {origin.chats.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.title || "Untitled chat"}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                ))
-              : ordered.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.title || "Untitled chat"}
-                  </SelectItem>
-                ))}
-          </SelectContent>
-        </Select>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          data-testid="chat-new-mobile"
-          aria-label="New chat"
-          disabled={creating || newDisabled}
-          onClick={onNew}
-        >
-          <Plus />
-        </Button>
-        {activeChat && (roleOf(activeChat) === "" || roleOf(activeChat) === "owner") ? (
-          <Tooltip label={`Delete ${activeChat.title}`}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-testid="chat-delete-mobile"
-              aria-label={`Delete ${activeChat.title}`}
-              disabled={deletingId === activeChat.id}
-              onClick={() => onDelete(activeChat)}
-              className="hover:bg-err-bg hover:text-err"
-            >
-              <Trash2 />
-            </Button>
-          </Tooltip>
-        ) : null}
-      </div>
-
-      <ul
-        data-testid="chat-list"
-        className="hidden min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-3 sm:block sm:h-0"
-      >
-        {loading
-          ? Array.from({ length: 6 }, (_, i) => (
-              <li key={i} className="flex h-9 items-center px-2.5" aria-hidden>
-                <Skeleton className="h-3.5" style={{ width: `${55 + ((i * 17) % 35)}%` }} />
-              </li>
-            ))
-          : null}
-        {viewingEntry ? (
-          <ViewingEntry
-            chat={viewingEntry}
-            viewerLogin={viewerLogin}
-          />
-        ) : null}
-        {!loading && ordered.length === 0 ? (
-          <li className="px-2.5 py-2 text-sm leading-relaxed text-muted">
-            {newDisabled
-              ? "That assistant was deleted."
-              : "No chats yet. Start one and it appears here, newest first."}
-          </li>
-        ) : null}
-        {!loading && ordered.length > 0 && filtered.length === 0 ? (
-          <li className="px-2.5 py-2 text-sm text-muted">No chats match.</li>
-        ) : null}
-        {listed.map((origin) => {
-          const folded = split && !searching && collapsed.has(origin.key);
-          const limit = searching ? origin.chats.length : (shown[origin.key] ?? RAIL_PAGE);
-          const visible = visibleChats(origin.chats, limit, active);
-          const hidden = origin.chats.length - visible.length;
-          const listId = `chat-origin-list-${origin.key}`;
-          const unreadIn = origin.chats.reduce((n, c) => n + (c.id === active ? 0 : unread(c)), 0);
-          return (
-            <li key={origin.key} className="mt-2 border-t border-border pt-1 first:mt-0 first:border-t-0 first:pt-0">
-              {split ? (
-                // The heading stays at the top of the list while its own chats scroll under
-                // it, so a long GitHub list never leaves the reader wondering whose rows
-                // these are. It bleeds over the list's side padding, and -top-2 cancels its top
-                // padding: sticky measures from the content box, so top-0 would park it 8px
-                // down with the rows showing in the gap above.
-                <button
-                  type="button"
-                  data-testid={`chat-origin-${origin.key}`}
-                  aria-expanded={!folded}
-                  aria-controls={listId}
-                  onClick={() => toggleOrigin(origin.key)}
-                  className="group/origin sticky -top-2 z-10 -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2.5 border-b border-transparent bg-rail px-5 text-left transition-colors duration-150 hover:text-fg"
-                >
-                  <OriginMark origin={origin.key} />
-                  <span className="min-w-0 flex-1 truncate text-xs font-bold tracking-[0.08em] text-soft uppercase group-hover/origin:text-fg">
-                    {origin.label}
-                  </span>
-                  {folded && unreadIn > 0 ? (
-                    <span className="shrink-0 rounded-full bg-accent px-1.5 text-2xs font-semibold text-accent-ink tabular-nums">
-                      {unreadIn > 99 ? "99+" : unreadIn}
-                      <span className="sr-only"> unread</span>
-                    </span>
-                  ) : null}
-                  <span className="shrink-0 text-xs font-semibold text-faint tabular-nums">
-                    {origin.chats.length}
-                    <span className="sr-only"> chats</span>
-                  </span>
-                  <ChevronDown
-                    aria-hidden
-                    className={cn(
-                      "size-4 shrink-0 stroke-[1.8] text-muted transition-transform duration-200 ease-out motion-reduce:transition-none",
-                      folded && "-rotate-90",
-                    )}
-                  />
-                </button>
-              ) : null}
-              <RailFold open={!folded}>
-                <ul id={listId} className="space-y-px">
-                  {visible.map((c) => (
-                    <ChatRow
-                      key={c.id}
-                      chat={c}
-                      active={c.id === active}
-                      onOpen={onOpen}
-                      onRename={onRename}
-                      onDelete={onDelete}
-                      onLeave={onLeave}
-                      onHide={onHide}
-                      onUnwatch={onUnwatch}
-                      deleting={deletingId === c.id}
-                      viewerLogin={viewerLogin}
-                      routine={c.routineId ? routineByChat.get(c.id) : undefined}
-                    />
-                  ))}
-                  {hidden > 0 ? (
-                    <li className="pt-1.5">
-                      <button
-                        type="button"
-                        data-testid={`chat-more-${origin.key}`}
-                        onClick={() =>
-                          setShown((prev) => ({ ...prev, [origin.key]: visible.length + RAIL_PAGE }))
-                        }
-                        className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-border text-xs font-semibold text-muted transition-colors duration-150 hover:border-line-strong hover:bg-panel hover:text-fg"
-                      >
-                        <ChevronDown aria-hidden className="size-3.5 stroke-[2]" />
-                        Show {Math.min(hidden, RAIL_PAGE)} more
-                        <span className="font-normal text-faint tabular-nums">· {hidden} left</span>
-                      </button>
-                    </li>
-                  ) : null}
-                </ul>
-              </RailFold>
-            </li>
-          );
-        })}
-      </ul>
     </div>
-  );
-}
-
-/**
- * RailFold slides an origin's chats open and shut by its grid row, the way a sidebar group
- * does. It clips while it moves, then lets go once open so a focus ring on its first or last
- * row is not cut off. Visibility rides the transition, so a closing group stays painted until
- * it has folded away and its rows leave the tab order once it has.
- */
-function RailFold({ open, children }: { open: boolean; children: ReactNode }) {
-  const [settled, setSettled] = useState(open);
-  if (!open && settled) setSettled(false);
-  return (
-    <div
-      style={open ? undefined : { visibility: "hidden" }}
-      onTransitionEnd={(e) => {
-        if (e.target === e.currentTarget && e.propertyName === "grid-template-rows" && open) setSettled(true);
-      }}
-      className={cn(
-        "grid transition-[grid-template-rows,visibility] duration-200 ease-out",
-        open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-      )}
-    >
-      {/* min-w-0: a grid item will not shrink below its content by default, and a row's
-          content is a title that is meant to truncate, so without it the rows overflow the rail. */}
-      <div className={cn("min-h-0 min-w-0", !settled && "overflow-hidden")}>{children}</div>
-    </div>
-  );
-}
-
-function ChatRow({
-  chat,
-  active,
-  onOpen,
-  onRename,
-  onDelete,
-  onLeave,
-  onHide,
-  onUnwatch,
-  deleting,
-  viewerLogin,
-  routine,
-}: {
-  chat: Chat;
-  /** routine is the routine this chat belongs to, when the list of routines has it. */
-  routine?: Routine;
-  active: boolean;
-  onOpen: (id: string) => void;
-  onRename: (id: string, title: string) => Promise<void>;
-  onDelete: (chat: Chat) => void;
-  onLeave: (chat: Chat) => void;
-  onHide: (chat: Chat) => void;
-  onUnwatch: (chat: Chat) => void;
-  deleting: boolean;
-  viewerLogin: string;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(chat.title);
-  const [saving, setSaving] = useState(false);
-  const ignoreBlur = useRef(false);
-  // Someone else's web chat is readable by the dev token and not writable. A mirrored
-  // thread has no login, so its rename and delete stay.
-  //
-  // Phase 5: the server says the viewer's role, and the menu follows it — the owner renames
-  // and deletes, an editor renames and leaves, a viewer leaves, and a Workspace chat nobody
-  // opened yet has nothing to do but open. An older server says no role; the old rule stands.
-  const role = roleOf(chat);
-  const foreign = role === "" && chat.login !== "" && viewerLogin !== "" && chat.login !== viewerLogin;
-  const workspaceOnly = chat.accessReason === "workspace";
-  // A Linear ticket's conversation is in the rail because the viewer touched the issue: it is
-  // named after the issue, and nobody leaves or deletes it — they hide it until it moves.
-  const ticket = chat.linearIssue;
-  const mayRename = !ticket && (role === "" ? !foreign : canWrite(role) && !workspaceOnly);
-  const mayDelete = !ticket && (role === "" ? !foreign : role === "owner");
-  const mayLeave = !ticket && !workspaceOnly && (role === "editor" || role === "viewer");
-  const mayHide = Boolean(ticket);
-  // A chat the viewer watches is in the rail by their choice, and leaves it the same way.
-  const mayUnwatch = chat.watched;
-  const menu = mayRename || mayDelete || mayLeave || mayHide || mayUnwatch;
-  const unreadCount = active ? 0 : unread(chat);
-  const shared = sharedByLabel(chat);
-
-  const start = () => {
-    if (!mayRename) return;
-    ignoreBlur.current = false;
-    setDraft(chat.title);
-    setEditing(true);
-  };
-
-  const cancel = () => {
-    ignoreBlur.current = true;
-    setDraft(chat.title);
-    setEditing(false);
-  };
-
-  const submit = async () => {
-    const next = draft.trim();
-    if (next === "" || next === chat.title) {
-      cancel();
-      return;
-    }
-    setSaving(true);
-    try {
-      await onRename(chat.id, next);
-      ignoreBlur.current = true;
-      setEditing(false);
-    } catch {
-      // The mutation already toasted.
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (editing) {
-    return (
-      <li>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <Input
-            data-testid="chat-title-input"
-            aria-label="Chat title"
-            value={draft}
-            maxLength={MAX_CHAT_TITLE}
-            disabled={saving}
-            autoFocus
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-              if (!ignoreBlur.current) void submit();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                cancel();
-              }
-            }}
-            className="h-9 rounded-lg px-2.5 text-sm"
-          />
-        </form>
-      </li>
-    );
-  }
-
-  // Busy while the assistant is answering OR a task it delegated is still going: the turn
-  // ends the moment it has delegated, the work does not.
-  const running = chat.turnRunning || chat.taskRunning;
-  // Where the conversation lives. A mirrored thread is read here and answered there, and
-  // the mark is what stops a reader wondering why it has no composer.
-  const mirrored = chat.origin !== "" && chat.origin !== "web";
-  // A pull request's repository is its GitHub surface's label without the number.
-  const repo = (chat.surfaces ?? []).find((s) => s.kind === "github")?.label.replace(/#\d+$/, "") ?? "";
-  const where = mirrored ? (chat.channel ? `#${chat.channel}` : repo || chat.origin) : "";
-  // The line under the title. A pull request's title is its number and its own title, and
-  // its group already says GitHub: the line names the repository and whose it is.
-  // A routine's chat: whether it is a system routine, and when it last ran.
-  const subtitle = routine
-    ? [
-        isSystem(routine) ? "System" : "",
-        routine.running ? "running now" : routine.lastRunAt ? `ran ${relative(routine.lastRunAt)}` : "not run yet",
-      ].filter(Boolean)
-    : chat.origin === "github"
-      ? [repo, chat.startedBy].filter(Boolean)
-      : [where].filter(Boolean);
-  const hint = (
-    <span className="block max-w-64 space-y-0.5 py-0.5">
-      {where || chat.startedBy ? (
-        <span className="block font-medium text-fg">
-          {[where, chat.startedBy && `started by ${chat.startedBy}`].filter(Boolean).join(" · ")}
-        </span>
-      ) : null}
-      <span className="line-clamp-2 block text-muted">{plainMentions(chat.preview) || "Nothing said yet"}</span>
-      <span className="block text-faint">
-        {running ? "Running · " : ""}
-        {relative(chat.lastMessageAt ?? chat.createdAt)}
-      </span>
-    </span>
-  );
-
-  // A pull request's title leads with its number. The number is the handle people say out
-  // loud, so it is set apart — tabular and quieter — and the PR's own words carry the row.
-  const pr = chat.origin === "github" ? /^#(\d+)(?::\s*(.+))?$/.exec(chat.title) : null;
-  const at = when(chat);
-
-  return (
-    <li
-      className={cn(
-        "group relative flex min-h-[52px] items-center rounded-md border transition-colors duration-150",
-        active ? "border-line-strong bg-panel shadow-[0_1px_2px_#0002]" : "border-transparent hover:border-border hover:bg-panel",
-      )}
-    >
-      <Tooltip label={hint} side="right">
-        <button
-          type="button"
-          onClick={() => onOpen(chat.id)}
-          onDoubleClick={(e) => {
-            e.preventDefault();
-            start();
-          }}
-          aria-current={active ? "true" : undefined}
-          className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 rounded-md py-2 pr-2 pl-3 text-left"
-        >
-          <span className="min-w-0 flex-1">
-            <span
-                className={cn(
-                  "block truncate text-sm transition-colors duration-150",
-                  active
-                    ? "font-bold text-fg"
-                    : unreadCount > 0
-                      ? "font-semibold text-fg"
-                      : "font-medium text-soft group-hover:text-fg",
-                )}
-              >
-                {ticket ? (
-                  <TicketTitle ticket={ticket} fallback={chat.title} />
-                ) : pr && pr[2] ? (
-                  <>
-                    <span className="font-semibold text-muted tabular-nums">#{pr[1]}</span> {pr[2]}
-                  </>
-                ) : (
-                  chat.title
-                )}
-              </span>
-            {ticket ? (
-              <span data-testid="chat-row-where" className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-muted">
-                <TicketState ticket={ticket} />
-              </span>
-            ) : subtitle.length > 0 ? (
-              <span data-testid="chat-row-where" className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-muted">
-                {subtitle.map((part, i) => (
-                  <Fragment key={i}>
-                    {i > 0 ? <span aria-hidden className="size-[3px] shrink-0 rounded-full bg-current opacity-70" /> : null}
-                    {routine && isSystem(routine) && i === 0 ? (
-                      <span data-testid="chat-row-system" className="inline-flex shrink-0 items-center gap-1 font-semibold">
-                        <ShieldCheck className="size-3" aria-hidden />
-                        {part}
-                      </span>
-                    ) : (
-                      <span className="truncate">{part}</span>
-                    )}
-                  </Fragment>
-                ))}
-              </span>
-            ) : null}
-            {foreign && !chat.sharedWithMe ? (
-              <span className="mt-0.5 block truncate text-2xs text-muted">{chat.login}</span>
-            ) : null}
-            {shared ? (
-              <span data-testid="chat-row-shared" className="mt-0.5 block truncate text-2xs text-muted">
-                {chat.personalityDisplay ? `${chat.personalityDisplay} · ` : ""}
-                {shared}
-              </span>
-            ) : chat.sharedWithMe && !mirrored ? (
-              <span data-testid="chat-row-shared" className="mt-0.5 block truncate text-2xs text-muted">
-                {chat.personalityDisplay ? `${chat.personalityDisplay} · ` : ""}shared by {chat.login}
-              </span>
-            ) : null}
-          </span>
-          {/* The right column is the row's own at all times, so nothing moves on hover: when it
-              was last spoken in (or that it is working now) and what is waiting. The actions
-              button takes this same slot on hover, and the column steps out of its way. */}
-          <span
-            className={cn(
-              "flex w-8 shrink-0 flex-col items-end justify-center gap-1 self-stretch transition-opacity duration-150",
-              menu && "group-focus-within:opacity-0 group-hover:opacity-0 group-has-[[data-state=open]]:opacity-0",
-            )}
-          >
-            {running ? (
-              <span className="relative inline-flex size-2" aria-hidden>
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-run opacity-60" />
-                <span className="relative inline-flex size-2 rounded-full bg-run" />
-              </span>
-            ) : at > 0 ? (
-              <time
-                dateTime={new Date(at).toISOString()}
-                className={cn(
-                  "text-2xs whitespace-nowrap tabular-nums",
-                  unreadCount > 0 ? "font-semibold text-fg" : "text-faint",
-                )}
-              >
-                {shortWhen(at)}
-              </time>
-            ) : null}
-            {unreadCount > 0 ? (
-              <span
-                data-testid="chat-row-unread"
-                className="min-w-5 rounded-full bg-accent px-1.5 text-center text-2xs leading-4 font-semibold text-accent-ink tabular-nums"
-              >
-                {unreadCount > 99 ? "99+" : unreadCount}
-                <span className="sr-only"> unread</span>
-              </span>
-            ) : null}
-          </span>
-          {running ? <span className="sr-only">running</span> : null}
-          {chat.startedBy ? <span className="sr-only">started by {chat.startedBy}</span> : null}
-          {chat.preview ? <span className="sr-only">{plainMentions(chat.preview)}</span> : null}
-        </button>
-      </Tooltip>
-      {!menu ? null : (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            data-testid="chat-actions"
-            aria-label={`Actions for ${chat.title}`}
-            className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-raised data-[state=open]:opacity-100"
-          >
-            <Ellipsis className="size-4" />
-          </button>
-        </DropdownMenuTrigger>
-        {/* Rename swaps the row for an input; handing focus back to the trigger would blur
-            it the moment it appears. */}
-        <DropdownMenuContent align="start" className="min-w-36" onCloseAutoFocus={(e) => e.preventDefault()}>
-          {mayRename ? (
-            <DropdownMenuItem data-testid="chat-rename" aria-label={`Rename ${chat.title}`} onSelect={start}>
-              <Pencil />
-              Rename
-            </DropdownMenuItem>
-          ) : null}
-          {mayUnwatch ? (
-            <DropdownMenuItem data-testid="chat-unwatch" aria-label={`Unwatch ${chat.title}`} onSelect={() => onUnwatch(chat)}>
-              <EyeOff />
-              Unwatch
-            </DropdownMenuItem>
-          ) : null}
-          {mayHide ? (
-            <DropdownMenuItem data-testid="chat-hide" aria-label={`Hide ${chat.title}`} onSelect={() => onHide(chat)}>
-              <EyeOff />
-              Hide
-            </DropdownMenuItem>
-          ) : null}
-          {mayLeave ? (
-            <DropdownMenuItem data-testid="chat-leave" aria-label={`Leave ${chat.title}`} onSelect={() => onLeave(chat)}>
-              <LogOut />
-              Leave
-            </DropdownMenuItem>
-          ) : null}
-          {mayDelete ? (
-            <DropdownMenuItem
-              variant="danger"
-              data-testid="chat-delete"
-              aria-label={`Delete ${chat.title}`}
-              disabled={deleting}
-              onSelect={() => onDelete(chat)}
-            >
-              <Trash2 />
-              Delete
-            </DropdownMenuItem>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      )}
-    </li>
   );
 }
 
@@ -1764,7 +701,7 @@ function Conversation({
           hint="It was deleted, or it was never yours. Pick another, or start a new one."
           action={
             <Button size="sm" onClick={onLeave}>
-              Back to chats
+              Back to Home
             </Button>
           }
         />
@@ -1947,51 +884,6 @@ const SUGGESTIONS = [
   "Which playbooks can you run?",
 ];
 
-/**
- * Arrival is the chat before a conversation exists. It is the same composition as an
- * empty thread: a title slot, the fact of what a turn does, and the composer at the bottom.
- * Sending creates the chat.
- */
-function Arrival({
-  botName,
-  sending,
-  assistant,
-  onSend,
-}: {
-  botName: string;
-  sending: boolean;
-  assistant?: Assistant;
-  onSend: (text: string, choice: AgentChoice) => void;
-}) {
-  const { agents } = useAgents();
-  const [picked, setPicked] = useState<AgentChoice | undefined>(undefined);
-  const choice = picked ?? INHERIT;
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <ConversationTitle title="" fallback="New chat" onRename={async () => {}} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-8 sm:px-5">
-          <ArrivalWell
-            botName={botName}
-            suggesting={sending}
-            onSuggest={(text) => onSend(text, choice)}
-          />
-        </div>
-      </div>
-      <ChatComposer
-        focusOnMount
-        disabled={sending}
-        agents={agents}
-        assistant={assistant}
-        choice={choice}
-        onChoiceChange={setPicked}
-        onSend={onSend}
-        botName={botName}
-      />
-    </div>
-  );
-}
-
 /** RoutineWelcome is a routine's chat before any run has answered: where its answers will
  * land, and what writing here does. */
 function RoutineWelcome({ system, routineId }: { system: boolean; routineId: string }) {
@@ -2139,24 +1031,4 @@ function storedChoice(chat?: Chat): AgentChoice | undefined {
   const effort = chat.effort ?? "";
   if (agent === "" && model === "" && effort === "") return undefined;
   return { agent, model, effort };
-}
-
-function voiceRowsFor(
-  personalities: Personality[],
-  personalityId: string,
-  gone: boolean,
-  chats: Chat[],
-  houseName: string,
-): VoiceRow[] {
-  const rows: VoiceRow[] = [
-    { id: "", label: houseName },
-    ...[...personalities]
-      .sort(comparePersonalities)
-      .map((p) => ({ id: p.id, label: p.displayName || p.name })),
-  ];
-  if (gone) {
-    const label = chats.find((c) => c.personalityDisplay)?.personalityDisplay || "Deleted assistant";
-    rows.push({ id: personalityId, label, gone: true });
-  }
-  return rows;
 }

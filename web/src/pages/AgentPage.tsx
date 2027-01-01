@@ -133,7 +133,7 @@ export function AgentPage() {
   return (
     <div className="h-full min-h-0">
       <Routes>
-        <Route index element={<Navigate to="/agent/chat" replace />} />
+        <Route index element={<Navigate to="/" replace />} />
         {tabs.map((t) => (
           <Route
             key={t.path}
@@ -150,7 +150,7 @@ export function AgentPage() {
         {sidebarScreens.map((s) => (
           <Route key={s.path} path={s.path} element={s.element} />
         ))}
-        <Route path="*" element={<Navigate to="/agent/chat" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   );

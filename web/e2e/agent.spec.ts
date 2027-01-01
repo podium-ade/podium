@@ -47,6 +47,32 @@ async function authenticate(page: Page) {
   );
 }
 
+/** Where the app is, without the origin: the path and any query. */
+function at(page: Page): string {
+  const url = new URL(page.url());
+  return url.pathname + url.search;
+}
+
+/**
+ * The sidebar is two panels. Work holds the pages somebody comes to do things on, with their
+ * chats under them; everything that is set up once is behind Setup. A page opens its own panel,
+ * so these two are only for crossing from one to the other by hand.
+ */
+async function openSetup(page: Page) {
+  await page.getByTestId("nav-setup").click();
+  await expect(page.getByRole("button", { name: "Back to work" })).toBeVisible();
+}
+
+async function backToWork(page: Page) {
+  await page.getByRole("button", { name: "Back to work" }).click();
+  await expect(page.getByTestId("nav-setup")).toBeVisible();
+}
+
+/** A sidebar page by its exact name: "Chat" would otherwise also be "All chats" and "New chat". */
+function navLink(page: Page, name: string) {
+  return page.locator("#app-nav").getByRole("link", { name, exact: true });
+}
+
 /** Leave the control plane as it was found: no key set. */
 test.afterEach(() => {
   try {
@@ -74,8 +100,11 @@ test("the agent settings page validates and stores a provider key", async ({ pag
   await authenticate(page);
   await page.goto("/agent/settings/models");
 
-  // Chat is in the sidebar only because WhoAmI said the server proxies a conductor.
-  await expect(page.getByRole("link", { name: "Chat" })).toBeVisible();
+  // The conductor's pages are in the sidebar only because WhoAmI said the server proxies one.
+  // Models is a setup page, so the sidebar opened on Setup; the chats are a step back.
+  await expect(navLink(page, "Assistants")).toBeVisible();
+  await backToWork(page);
+  await expect(page.getByTestId("chat-new")).toBeVisible();
   await expect(anthropicCard(page).getByText("Not set")).toBeVisible();
   await expect(page.getByText(/encrypted at rest by podium-server/i)).toBeVisible();
   await expect(page.getByTestId("provider-key-save-anthropic")).toBeDisabled();
@@ -124,22 +153,28 @@ test("the agent settings page validates and stores a provider key", async ({ pag
   await expect.poll(() => podium("secret", "ls")).not.toContain(KEY_SECRET);
 });
 
-test("the agent tabs are real routes", async ({ page }) => {
+test("the agent screens are real routes", async ({ page }) => {
   await authenticate(page);
 
-  // /agent lands on Chat — that is the thing an operator opens this tab to do.
+  // /agent lands on Home: the box a conversation starts from is the thing an operator opens
+  // this for. The sidebar lists their chats, with the way to start another.
   await page.goto("/agent");
-  await expect(page).toHaveURL(/\/agent\/chat$/);
+  await expect.poll(() => at(page)).toBe("/");
+  await expect(page.getByTestId("chat-composer")).toBeVisible();
   await expect(page.getByTestId("chat-new")).toBeVisible();
+  await expect(page.getByTestId("chat-all")).toBeVisible();
 
-  await page.getByRole("link", { name: "Models" }).click();
+  // What is set up once is behind Setup.
+  await expect(navLink(page, "Models")).toHaveCount(0);
+  await openSetup(page);
+  await navLink(page, "Models").click();
   await expect(page).toHaveURL(/\/agent\/settings\/models$/);
-  await expect(page.getByRole("heading", { name: "Anthropic" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Models", level: 1 })).toBeVisible();
 
   // Playbooks and Skills are sidebar destinations, not tabs. This harness's profile comes
   // from files, so every playbook on it must be read-only: the files are authoritative for
   // the names they hold.
-  await page.getByRole("link", { name: "Playbooks" }).click();
+  await navLink(page, "Playbooks").click();
   await expect(page).toHaveURL(/\/agent\/playbooks$/);
   await expect(page.getByTestId("playbook-row").first()).toBeVisible();
   await expect(page.getByTestId("playbook-image").first()).not.toBeEmpty();
@@ -148,46 +183,64 @@ test("the agent tabs are real routes", async ({ page }) => {
 
   // Skills is a sidebar destination. The way in has to be here whether or not this
   // harness already has any uploaded.
-  await page.getByRole("link", { name: "Skills" }).click();
+  await navLink(page, "Skills").click();
   await expect(page).toHaveURL(/\/agent\/skills$/);
   await expect(page.getByTestId("skill-new")).toBeVisible();
 
   // The MCP registry. Empty on this harness, so what it must show is the way in.
-  await page.getByRole("link", { name: "MCP servers" }).click();
+  await navLink(page, "MCP servers").click();
   await expect(page).toHaveURL(/\/agent\/mcp$/);
   await expect(page.getByTestId("mcp-new")).toBeVisible();
 
-  // Back into the talk screens. Chat, Sessions, Memory and Assistant are sidebar links.
-  await page.getByRole("link", { name: "Chat" }).click();
-  await expect(page).toHaveURL(/\/agent\/chat$/);
-
-  // The Assistant tab reads the profile the conductor is actually running, files and stored
-  // playbooks merged, so the directory it was loaded from is the proof it is the real one.
-  await page.getByRole("link", { name: "Assistant" }).click();
-  await expect(page).toHaveURL(/\/agent\/profile$/);
-  await expect(page.getByTestId("profile-card")).toBeVisible();
-
-  await page.getByRole("link", { name: "Sessions" }).click();
-  await expect(page).toHaveURL(/\/agent\/sessions$/);
-
-  // The Memory tab. This harness's conductor has no memory service configured, so what it
+  // The Memory page. This harness's conductor has no memory service configured, so what it
   // must show is the sentence saying so — not an error, and not a blank panel.
-  await page.getByRole("link", { name: "Memory" }).click();
+  await navLink(page, "Memory").click();
   await expect(page).toHaveURL(/\/agent\/memory$/);
   await expect(page.getByText("Memory isn't set up yet")).toBeVisible();
 
-  // The Chat tab. It needs no configuration at all — the conductor serves it always — so
-  // what must be here is the New chat button.
-  await page.getByRole("link", { name: "Chat" }).click();
-  await expect(page).toHaveURL(/\/agent\/chat$/);
-  await expect(page.getByTestId("chat-new")).toBeVisible();
+  // The assistants, and the profile the conductor is actually running behind the old address.
+  await navLink(page, "Assistants").click();
+  await expect(page).toHaveURL(/\/agent\/assistants$/);
+  await page.goto("/agent/profile");
+  await expect(page).toHaveURL(/\/agent\/assistants\/podium$/);
+  await expect(page.getByLabel("Display name")).toBeVisible();
 
-  await page.getByRole("link", { name: "Sessions" }).click();
+  // Sessions has no sidebar entry for now; its page still answers at its address.
+  await page.goto("/agent/sessions");
   await expect(page).toHaveURL(/\/agent\/sessions$/);
 
-  // And the back button works, because a tab is a navigation and not a state flag.
+  // Back to work: every chat in one table, and New chat, which is Home.
+  await expect(page.getByTestId("chat-all")).toBeVisible();
+  await page.getByTestId("chat-all").click();
+  await expect(page).toHaveURL(/\/agent\/chats$/);
+  await page.getByTestId("chat-new").click();
+  await expect.poll(() => at(page)).toBe("/");
+  await expect(page.getByTestId("chat-composer")).toBeVisible();
+
+  // And the back button works, because a page is a navigation and not a state flag.
   await page.goBack();
-  await expect(page).toHaveURL(/\/agent\/chat$/);
+  await expect(page).toHaveURL(/\/agent\/chats$/);
+});
+
+test("the addresses a blank chat used to have lead to Home", async ({ page }) => {
+  await authenticate(page);
+
+  // A conversation starts on Home. Old links and bookmarks land there, and Back does not
+  // bounce off the address that sent them.
+  await page.goto("/agent/sessions");
+  await page.goto("/agent/chat");
+  await expect.poll(() => at(page)).toBe("/");
+  await expect(page.getByTestId("chat-composer")).toBeVisible();
+  await expect(navLink(page, "Home")).toHaveAttribute("aria-current", "page");
+  // No rail of its own: the chats are the sidebar's.
+  await expect(page.getByTestId("chat-list")).toHaveCount(1);
+  await expect(page.locator("#app-nav").getByTestId("chat-list")).toHaveCount(1);
+
+  // An assistant's address carries the assistant along. One that does not exist is not an
+  // error: Home falls back to the house assistant.
+  await page.goto("/agent/chat/a/pers_nope");
+  await expect.poll(() => at(page)).toBe("/?assistant=pers_nope");
+  await expect(page.getByTestId("chat-composer")).toBeVisible();
 });
 
 test("the Assistant page settles and lets you leave", async ({ page }) => {
@@ -198,14 +251,15 @@ test("the Assistant page settles and lets you leave", async ({ page }) => {
   });
 
   await page.goto("/agent/profile");
-  await expect(page.getByTestId("profile-card")).toBeVisible();
-  await expect(page.getByLabel("Name")).toBeVisible();
+  await expect(page).toHaveURL(/\/agent\/assistants\/podium$/);
+  await expect(page.getByLabel("Display name")).toBeVisible();
   await expect(page.getByText("profile.yaml")).toHaveCount(0);
   await page.waitForTimeout(1000);
   expect(loops).toEqual([]);
 
-  await page.getByRole("link", { name: "Sessions" }).click();
-  await expect(page).toHaveURL(/\/agent\/sessions$/);
+  // An assistant is a setup page, so the sidebar is on Setup and Playbooks is one click away.
+  await navLink(page, "Playbooks").click();
+  await expect(page).toHaveURL(/\/agent\/playbooks$/);
 });
 
 test("the agent page makes no third-party requests", async ({ page }) => {
@@ -225,7 +279,10 @@ test("the agent page makes no third-party requests", async ({ page }) => {
     "/agent/skills",
     "/agent/sessions",
     "/agent/memory",
+    // The blank chat address, which is Home now, Home itself, and the table of every chat.
     "/agent/chat",
+    "/",
+    "/agent/chats",
   ]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
@@ -242,12 +299,12 @@ test("the agent page makes no third-party requests", async ({ page }) => {
   expect(foreign, `third-party requests: ${foreign.join(", ")}`).toEqual([]);
 });
 
-test("a new chat stores the question and disables the composer", async ({ page }) => {
+test("a new chat starts on Home, stores the question and is listed in the sidebar", async ({ page }) => {
   seedProviderKey();
   await authenticate(page);
-  await page.goto("/agent/chat");
+  await page.goto("/");
 
-  // Asking from the arrival creates the chat. The URL is a deep link after that.
+  // Asking from Home creates the chat. The URL is a deep link after that.
   await page.getByTestId("chat-composer").fill("how many active accounts last month");
   await page.getByTestId("chat-send").click();
   await expect(page).toHaveURL(/\/agent\/chat\/chat_/);
@@ -258,12 +315,18 @@ test("a new chat stores the question and disables the composer", async ({ page }
   await expect(page.getByTestId("chat-run-config")).toBeVisible();
   await expect(page.getByTestId("chat-playbook")).toHaveCount(0);
 
-  // The human's own bubble appears immediately, and the composer closes: turn-based, one
-  // question in flight per conversation.
+  // The human's own bubble appears immediately. The composer came along from Home and stays
+  // open: what is typed while a turn runs is queued, not refused.
   const mine = page.locator('[data-testid="chat-message"][data-role="user"]');
   await expect(mine).toHaveCount(1);
   await expect(mine).toContainText("how many active accounts last month");
-  await expect(page.getByTestId("chat-composer")).toBeDisabled();
+  await expect(page.getByTestId("chat-composer")).toBeEnabled();
+  await expect(page.getByTestId("chat-composer")).toHaveValue("");
+
+  // The sidebar lists it, as the chat that is open.
+  const row = page.locator('#app-nav [data-testid="chat-row"][aria-current="page"]');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAttribute("href", new URL(url).pathname);
 
   // And it survives a reload, because the question is a row rather than a frame.
   await page.reload();
@@ -271,6 +334,13 @@ test("a new chat stores the question and disables the composer", async ({ page }
     "how many active accounts last month",
   );
   expect(page.url()).toBe(url);
+  await expect(row).toHaveCount(1);
+
+  // New chat, in the sidebar, is the way back to the box.
+  await page.getByTestId("chat-new").click();
+  await expect.poll(() => at(page)).toBe("/");
+  await expect(page.getByTestId("chat-composer")).toBeVisible();
+  await expect(page.getByTestId("chat-composer")).toHaveValue("");
 });
 
 test("a chat turn streams progress and lands a final message", async ({ page }) => {
@@ -282,7 +352,8 @@ test("a chat turn streams progress and lands a final message", async ({ page }) 
   test.setTimeout(240_000);
   seedProviderKey();
   await authenticate(page);
-  await page.goto("/agent/chat");
+  // A conversation starts on Home.
+  await page.goto("/");
 
   await page.getByTestId("chat-composer").fill("hello");
   await page.getByTestId("chat-send").click();
