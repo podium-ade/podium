@@ -58,7 +58,8 @@ export function startersFor(who: Viewer | undefined): Starter[] {
   if (can(who, "routines", "edit")) {
     out.push({ id: "routine", label: "Set up a routine", text: "Set up a routine that ", icon: "routine" });
   }
-  if (can(who, "routines", "view")) {
+  // Making a reminder is an edit of the routines area (auth/rbac.go), whoever's hands do it.
+  if (can(who, "routines", "edit")) {
     out.push({ id: "reminder", label: "Remind me", text: "Remind me tomorrow at 9 to ", icon: "reminder" });
   } else {
     out.push({ id: "playbooks", label: "See what you can run", text: "Which playbooks can you run?", icon: "playbooks" });
@@ -162,7 +163,7 @@ export function comingUp(
   now: Date,
   tz: string,
   limit = 5,
-): { days: UpcomingDay[]; more: number } {
+): { days: UpcomingDay[]; more: number; moreHref: string } {
   const nowMs = now.getTime();
   const items: Upcoming[] = [];
   for (const r of reminders) {
@@ -219,7 +220,10 @@ export function comingUp(
     }
     day.items.push(item);
   }
-  return { days: [...days.values()], more: items.length - shown.length };
+  // The rest is read where it lives: on Routines when every one of them is a routine's run.
+  const rest = items.slice(limit);
+  const moreHref = rest.length > 0 && rest.every((i) => i.kind === "routine") ? "/agent/routines" : "/agent/reminders";
+  return { days: [...days.values()], more: rest.length, moreHref };
 }
 
 // ---------------------------------------------------------------------------------------------

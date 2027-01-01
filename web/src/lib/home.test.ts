@@ -112,9 +112,11 @@ describe("startersFor", () => {
   it("leaves out what the viewer's roles do not reach", () => {
     const narrow = viewer({ permissions: { chat: "edit", tasks: "view" } });
     expect(startersFor(narrow).map((s) => s.id)).toEqual(["bug", "review", "tasks", "playbooks"]);
-    // Seeing routines is enough to be reminded; setting one up takes edit.
+    // Seeing routines does not make a reminder: that is an edit, as setting a routine up is.
     const reader = viewer({ permissions: { chat: "edit", routines: "view" } });
-    expect(startersFor(reader).map((s) => s.id)).toEqual(["bug", "review", "reminder"]);
+    expect(startersFor(reader).map((s) => s.id)).toEqual(["bug", "review", "playbooks"]);
+    const editor = viewer({ permissions: { chat: "edit", routines: "edit" } });
+    expect(startersFor(editor).map((s) => s.id)).toEqual(["bug", "review", "routine", "reminder"]);
   });
 
   it("ends a sentence the person finishes with a space", () => {
@@ -246,9 +248,15 @@ describe("comingUp", () => {
     expect(comingUp([late], [], NOW, "America/Los_Angeles").days[0]).toMatchObject({ title: "Today" });
     expect(comingUp([late], [], NOW, "UTC").days[0]).toMatchObject({ title: "Tomorrow" });
     const many = Array.from({ length: 8 }, (_, i) => reminder({ id: `r${i}`, dueAt: at(`2026-11-26T0${i}:00:00Z`) }));
-    const { days, more } = comingUp(many, [], NOW, "UTC");
+    const { days, more, moreHref } = comingUp(many, [], NOW, "UTC");
     expect(days.flatMap((d) => d.items)).toHaveLength(5);
     expect(more).toBe(3);
+    expect(moreHref).toBe("/agent/reminders");
+    // When all that is left over is routines' runs, the rest is on Routines.
+    const runs = Array.from({ length: 7 }, (_, i) =>
+      routine({ id: `rtn_${i}`, nextRunAt: at(`2026-11-26T0${i}:00:00Z`) }),
+    );
+    expect(comingUp([], runs, NOW, "UTC")).toMatchObject({ more: 2, moreHref: "/agent/routines" });
   });
 });
 

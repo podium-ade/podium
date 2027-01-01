@@ -20,6 +20,8 @@ import {
 import { Link } from "react-router";
 import { cn } from "@/lib/utils";
 import { agent, errorMessage } from "../../lib/client";
+import { useViewer } from "../../lib/identity";
+import { can } from "../../lib/rbac";
 import {
   clockOrDay,
   comingUp,
@@ -198,7 +200,11 @@ function NeedRow({ need }: { need: Need }) {
   const toast = useToast();
   const dismiss = useMutation({
     mutationFn: (id: string) => agent.markNotificationsRead({ ids: [BigInt(id)] }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["agent", "notifications"] }),
+    onSuccess: () => {
+      // The row is about to go, and its button with it: the keyboard stays in the panel.
+      document.querySelector<HTMLElement>('[data-testid="home-needs"] a[href]')?.focus();
+      void qc.invalidateQueries({ queryKey: ["agent", "notifications"] });
+    },
     onError: (err) => toast(errorMessage(err)),
   });
   const dismissId = need.dismissId;
@@ -245,6 +251,8 @@ function NeedRow({ need }: { need: Need }) {
  * by the time. It reads the same lists the Reminders and Routines pages do.
  */
 export function ComingUp({ order, onRemind }: { order: number; onRemind: () => void }) {
+  // Seeing the agenda is a view of routines; adding to it is an edit.
+  const mayRemind = can(useViewer(), "routines", "edit");
   const reminders = useQuery({
     queryKey: remindersKey,
     queryFn: () => agent.listReminders({ includeDone: true, limit: 200 }),
@@ -257,7 +265,7 @@ export function ComingUp({ order, onRemind }: { order: number; onRemind: () => v
   });
   const now = useNow();
   const zone = browserZone();
-  const { days, more } = comingUp(
+  const { days, more, moreHref } = comingUp(
     reminders.data?.reminders ?? [],
     routines.data?.routines ?? [],
     new Date(now),
@@ -272,10 +280,12 @@ export function ComingUp({ order, onRemind }: { order: number; onRemind: () => v
       order={order}
       actions={
         <>
-          <button type="button" onClick={onRemind} className={cn(headLink, "gap-1.5 hover:bg-raised hover:no-underline")}>
-            <Plus aria-hidden className="size-3.5" />
-            New reminder
-          </button>
+          {mayRemind ? (
+            <button type="button" onClick={onRemind} className={cn(headLink, "gap-1.5 hover:bg-raised hover:no-underline")}>
+              <Plus aria-hidden className="size-3.5" />
+              New reminder
+            </button>
+          ) : null}
           <Link to="/agent/reminders" className={headLink}>
             All reminders
           </Link>
@@ -307,7 +317,7 @@ export function ComingUp({ order, onRemind }: { order: number; onRemind: () => v
           ))}
           {more > 0 ? (
             <Link
-              to="/agent/reminders"
+              to={moreHref}
               className="flex min-h-11 items-center border-t border-hairline px-5 text-xs font-semibold text-soft hover:bg-raised hover:text-fg"
             >
               {more} more after these
