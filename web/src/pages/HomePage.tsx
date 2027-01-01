@@ -173,7 +173,8 @@ export function HomePage() {
               {name ? `${greeting(now)}, ${name} · ` : ""}
               {todayText(now)}
             </p>
-            <h1 className="mt-1 text-2xl leading-tight font-bold tracking-tight text-fg">
+            {/* The page's name, Home, is the top bar's: this is a heading under it. */}
+            <h2 className="mt-1 text-2xl leading-tight font-bold tracking-tight text-fg">
               What should{" "}
               {personalities.length > 0 ? (
                 <AssistantPicker
@@ -197,7 +198,7 @@ export function HomePage() {
                 botName
               )}{" "}
               work on?
-            </h1>
+            </h2>
           </div>
 
           {isAgentUnreachable(voices.error) || isAgentUnreachable(playbooks.error) ? (

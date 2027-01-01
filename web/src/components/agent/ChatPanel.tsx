@@ -1971,6 +1971,8 @@ function Conversation({
               // sent while Podium is busy, and a box that disabled itself as each send went out
               // would take the caret away mid-sentence.
               disabled={false}
+              // Arriving from Home mid-thought: the caret was in Home's box and stays in this one.
+              focusOnMount={seeded !== undefined}
               running={stream.running && !stream.awaiting}
               onStop={() => stop.mutate()}
               queued={queued}
