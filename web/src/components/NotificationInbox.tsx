@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { Bell } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { Bell, ExternalLink } from "lucide-react";
 import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Empty } from "./Empty";
@@ -11,6 +11,7 @@ import { agent, errorMessage } from "../lib/client";
 import {
   NOTIFICATION_LEVELS,
   ago,
+  isExternal,
   readNotifications,
   writeNotifications,
   type AppNotification,
@@ -134,7 +135,7 @@ function NotificationRow({ row }: { row: AppNotification }) {
           <DismissActions dismissId={row.dismissId} href={row.href} action={row.action} />
         ) : resolved || !row.href || !row.action ? null : (
           <Button asChild size="sm" className="mt-2">
-            <Link to={row.href}>{row.action}</Link>
+            <RowLink href={row.href}>{row.action}</RowLink>
           </Button>
         )}
       </Alert>
@@ -142,9 +143,27 @@ function NotificationRow({ row }: { row: AppNotification }) {
   );
 }
 
+/** RowLink opens a row where it is dealt with. One on GitHub opens beside Podium. */
+function RowLink({ href, children, ...rest }: { href: string; children: ReactNode }) {
+  if (!isExternal(href)) {
+    return (
+      <Link to={href} {...rest}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
+      {children}
+      <ExternalLink aria-hidden className="size-3.5" />
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
 /**
- * DismissActions closes what nothing else here would: a reminder that came due, or a question
- * answered in Slack or on GitHub. Dismiss marks its inbox row read, which resolves it in every
+ * DismissActions closes what is not finished here: a reminder that came due, a question answered
+ * in Slack or on GitHub, or a review asked of them. Dismiss marks its inbox row read, which resolves it in every
  * browser. One with a conversation also opens it.
  */
 function DismissActions({ dismissId, href, action }: { dismissId: string; href: string; action: string }) {
@@ -159,7 +178,7 @@ function DismissActions({ dismissId, href, action }: { dismissId: string; href: 
     <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="reminder-actions">
       {href && action ? (
         <Button asChild size="sm">
-          <Link to={href}>{action}</Link>
+          <RowLink href={href}>{action}</RowLink>
         </Button>
       ) : null}
       <Button

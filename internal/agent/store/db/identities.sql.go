@@ -112,6 +112,36 @@ func (q *Queries) DeleteIdentitiesOf(ctx context.Context, arg DeleteIdentitiesOf
 	return err
 }
 
+const gitHubPeople = `-- name: GitHubPeople :many
+select login, external_id from identities where provider = 'github' order by login, external_id
+`
+
+type GitHubPeopleRow struct {
+	Login      string
+	ExternalID string
+}
+
+// GitHubPeople is everybody with a GitHub account, by its numeric id.
+func (q *Queries) GitHubPeople(ctx context.Context) ([]GitHubPeopleRow, error) {
+	rows, err := q.db.Query(ctx, gitHubPeople)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GitHubPeopleRow{}
+	for rows.Next() {
+		var i GitHubPeopleRow
+		if err := rows.Scan(&i.Login, &i.ExternalID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hasWebIdentity = `-- name: HasWebIdentity :one
 select exists (
   select 1 from identities where provider = 'web' and external_id = $1

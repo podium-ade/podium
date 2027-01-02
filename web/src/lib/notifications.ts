@@ -41,7 +41,7 @@ export type AppNotification = {
 
 /** NotificationKind is what a notification is about: a model credential, a reply in a chat, or
  * one of the conductor's inbox kinds. */
-export type NotificationKind = "model" | "reply" | "question" | "reminder" | "routine" | "mention" | "share";
+export type NotificationKind = "model" | "reply" | "question" | "reminder" | "routine" | "mention" | "share" | "review";
 
 /** NotificationReply is where an inline answer goes, and the server row it closes. */
 export type NotificationReply = {
@@ -145,16 +145,17 @@ export function alertsFromChats(
 /**
  * alertsFromInbox is the conductor's own inbox (phase 5): a chat shared with this person, a
  * message that mentioned them, a question an assistant asked them, a routine of theirs that
- * was paused, or a reminder of theirs that came due. Unlike everything else here these are the SERVER's rows, so
+ * was paused, a reminder of theirs that came due, or a pull request that asks for their review. Unlike everything else here these are the SERVER's rows, so
  * every browser the person uses agrees; an unread one is an open alert, and it resolves when
  * it is marked read — which opening the chat does. The chat on screen is not announced.
  */
 export function alertsFromInbox(rows: readonly Notification[], openChatId: string): AlertDraft[] {
   const drafts: AlertDraft[] = [];
   for (const n of rows) {
-    // A question stays while its chat is on screen: it is open until answered, and dropping
-    // it there would resolve it in the history only to bring it back as new on leaving.
-    if (n.read || (onScreen(n, openChatId) && n.kind !== "question")) continue;
+    // A question or a review request stays while its chat is on screen: it is open until acted
+    // on, and dropping it there would resolve it in the history only to bring it back as new on
+    // leaving.
+    if (n.read || (onScreen(n, openChatId) && !waitsForAction(n))) continue;
     const chat = `“${n.chatTitle || "a chat"}”`;
     const who = n.actor || "Somebody";
     if (n.kind === "question") {
@@ -174,6 +175,21 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
           ? { dismissId: n.id.toString() }
           : { reply: { chatId: n.chatId, notificationId: n.id.toString(), issue: n.chatOrigin === "linear" } }),
         kind: "question",
+      });
+      continue;
+    }
+    if (n.kind === "review") {
+      // Somebody asked for their review by name. It closes when they give it on GitHub. Podium's
+      // conversation about the pull request is the way in when there is one they may open.
+      drafts.push({
+        key: `inbox:${n.id}`,
+        level: "alert",
+        title: `Review requested: ${n.detail || n.pullRef}`,
+        body: n.actor ? `${n.actor} asked for your review of ${n.pullRef}.` : `${n.pullRef} is waiting for your review.`,
+        href: n.chatId ? `/agent/chat/${n.chatId}` : n.pullUrl,
+        action: n.chatId ? "Open conversation" : "Review on GitHub",
+        dismissId: n.id.toString(),
+        kind: "review",
       });
       continue;
     }
@@ -225,6 +241,17 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
  */
 export function onScreen(n: Pick<Notification, "chatId">, openChatId: string): boolean {
   return n.chatId !== "" && n.chatId === openChatId;
+}
+
+/** waitsForAction is whether an inbox row closes only when the viewer acts on it, and not by its
+ * chat being looked at. */
+export function waitsForAction(n: Pick<Notification, "kind">): boolean {
+  return n.kind === "question" || n.kind === "review";
+}
+
+/** isExternal is whether a row's link leaves Podium: a pull request on GitHub. */
+export function isExternal(href: string): boolean {
+  return href.startsWith("https://");
 }
 
 /** ELSEWHERE is the surfaces whose questions are answered there, as a person says them. */

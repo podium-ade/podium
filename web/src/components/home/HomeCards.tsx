@@ -10,6 +10,8 @@ import {
   CircleAlert,
   CircleHelp,
   CirclePause,
+  ExternalLink,
+  GitPullRequest,
   KeyRound,
   MessageSquare,
   Plus,
@@ -17,6 +19,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { isExternal } from "../../lib/notifications";
 import { Link } from "react-router";
 import { cn } from "@/lib/utils";
 import { agent, errorMessage } from "../../lib/client";
@@ -126,6 +129,7 @@ function Quiet({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode
 
 const NEED_LOOK: Record<NeedKind, { icon: LucideIcon; tone: string; word: string }> = {
   reminder: { icon: AlarmClock, tone: "bg-run-bg text-run", word: "Reminder" },
+  review: { icon: GitPullRequest, tone: "bg-run-bg text-run", word: "Review request" },
   question: { icon: CircleHelp, tone: "bg-run-bg text-run", word: "Question" },
   routine: { icon: CirclePause, tone: "bg-warn-bg text-warn", word: "Paused routine" },
   model: { icon: KeyRound, tone: "bg-warn-bg text-warn", word: "Model credential" },
@@ -158,9 +162,10 @@ function Chevron() {
 
 /**
  * NeedsYou is what is waiting on the viewer: a reminder that came due, a question an assistant
- * asked them, a routine that was paused, a mention. Each row is one link to where it is dealt
+ * asked them, a pull request that asks for their review, a routine that was paused, a mention. Each row is one link to where it is dealt
  * with. A reminder can also be closed here, since reading it is all it asks, and so can a question
- * that is answered in Slack or on GitHub.
+ * that is answered in Slack or on GitHub, and a review asked of them, which GitHub may not say was
+ * given.
  */
 export function NeedsYou({ order }: { order: number }) {
   const rows = useNotificationList();
@@ -197,6 +202,23 @@ export function NeedsYou({ order }: { order: number }) {
   );
 }
 
+/** NeedLink is a whole row as a link: to a page here, or to GitHub beside it. */
+function NeedLink({ href, className, children }: { href: string; className: string; children: ReactNode }) {
+  if (!isExternal(href)) {
+    return (
+      <Link to={href} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {children}
+      <span className="sr-only">(opens GitHub in a new tab)</span>
+    </a>
+  );
+}
+
 function NeedRow({ need }: { need: Need }) {
   const look = NEED_LOOK[need.kind];
   const qc = useQueryClient();
@@ -211,6 +233,7 @@ function NeedRow({ need }: { need: Need }) {
     onError: (err) => toast(errorMessage(err)),
   });
   const dismissId = need.dismissId;
+  const external = isExternal(need.href);
   return (
     <li
       className={cn(
@@ -218,7 +241,7 @@ function NeedRow({ need }: { need: Need }) {
         dismiss.isPending || dismiss.isSuccess ? "opacity-40" : "",
       )}
     >
-      <Link to={need.href} className={cn(rowLink, dismissId ? "pr-2" : "pr-4")}>
+      <NeedLink href={need.href} className={cn(rowLink, dismissId ? "pr-2" : "pr-4")}>
         <Tile icon={look.icon} tone={look.tone} label={look.word} />
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-sm leading-5 font-semibold text-fg [overflow-wrap:anywhere]">
@@ -226,8 +249,9 @@ function NeedRow({ need }: { need: Need }) {
           </span>
           <span className="mt-0.5 block truncate text-xs leading-4 text-muted">{need.detail}</span>
         </span>
+        {external ? <ExternalLink aria-hidden className="size-4 shrink-0 self-center text-muted group-hover/row:text-fg" /> : null}
         {dismissId ? null : <Chevron />}
-      </Link>
+      </NeedLink>
       {dismissId ? (
         <span className="flex items-center pr-3">
           <Tooltip label={`Dismiss this ${look.word.toLowerCase()}`}>

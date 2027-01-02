@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,8 @@ type stub struct {
 	srv *httptest.Server
 
 	mu             sync.Mutex
+	search         string // what a search answers; empty fails it
+	searches       []string
 	issuePosts     []map[string]any
 	reviewPosts    []map[string]any
 	reviews        []map[string]any
@@ -68,6 +71,22 @@ func newStub(t *testing.T) *stub {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/app", s.getApp)
 	mux.HandleFunc("/app/installations/", s.accessToken)
+	mux.HandleFunc("/app/installations", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":42,"account":{"login":"acme"}},{"id":43,"account":{"login":"gone"},"suspended_at":"2026-01-01T00:00:00Z"}]`))
+	})
+	mux.HandleFunc("/user/", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"login":"gh-%s"}`, strings.TrimPrefix(r.URL.Path, "/user/"))
+	})
+	mux.HandleFunc("/search/issues", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.searches = append(s.searches, r.URL.Query().Get("q"))
+		if s.search == "" {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte(s.search))
+	})
 	mux.HandleFunc("/repos/", s.repos)
 	s.srv = httptest.NewServer(mux)
 	t.Cleanup(s.srv.Close)

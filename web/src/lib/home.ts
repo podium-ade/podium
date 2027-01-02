@@ -116,11 +116,12 @@ export function needsYou(
     // A reminder and a question have their own words in the body: those are the row. What
     // the inbox titles them with says where they came from, which is the line under it.
     const spoken = (kind === "reminder" || kind === "question") && row.body.trim() !== "";
+    const said = kind === "routine" ? row.body : kind === "review" ? row.body.replace(/\.$/, "") : "";
     return {
       id: row.id,
       kind,
       title: spoken ? row.body : row.title,
-      detail: spoken ? `${row.title} · ${when}` : kind === "routine" && row.body ? `${row.body} · ${when}` : when,
+      detail: spoken ? `${row.title} · ${when}` : said ? `${said} · ${when}` : when,
       href: row.href || (kind === "reminder" ? "/agent/reminders" : "/notifications"),
       ...(row.dismissId ? { dismissId: row.dismissId } : {}),
     };

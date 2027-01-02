@@ -721,6 +721,7 @@ func newGitHubSource(
 		Routines:      routines,
 		RoutinesWant:  routinesWant,
 		ConflictSince: conflictSince,
+		Reviews:       st,
 		Logger:        logger,
 		TaskURL: func(taskID string) string {
 			if taskID == "" {

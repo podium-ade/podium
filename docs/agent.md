@@ -2555,6 +2555,21 @@ question in a Slack thread or on a pull request is answered there; the item says
 conversation. Outside Linear the item also closes when the task that asked ends, since nothing is
 waiting for the answer by then.
 
+#### Reviews asked of you
+
+With the GitHub App's reviews on, a pull request that asks for somebody's review **by name** is an
+alert in their bell and under **Needs you** on Home (0064). It opens Podium's conversation about
+the pull request when there is one they may open, and the pull request on GitHub otherwise. The
+person is found by the numeric id of the GitHub account they connected; nobody else is told, and a
+request to a team is not kept, since nobody in particular is waited on.
+
+It closes when they submit a review, when the request is taken back and when the pull request
+closes. Opening the chat and *mark all read* leave it; **Dismiss** closes it, and it comes back only
+if they are asked again. GitHub says all of this in the `pull_request` and `pull_request_review`
+events the App already takes, so an existing App needs no new permission. What no event could say —
+a request from before this, or made while Podium was down — is found by asking GitHub's search for
+each person in each account the App is installed on, when the conductor starts and every hour after.
+
 **Linear from a chat is the person's own Linear MCP server.** Podium gives the assistant no Linear
 tools of its own. A turn that reads or changes tickets — "what's on my plate", "move ENG-12 to In
 Review", "label every untriaged bug in Mobile" — uses the `linear` MCP server ([`mcp_servers:`](#mcp_servers--tools-that-are-somebody-elses-api)):

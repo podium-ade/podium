@@ -18,6 +18,7 @@ import {
   onScreen,
   readNotifications,
   sameNotifications,
+  waitsForAction,
   subscribeNotifications,
   writeNotifications,
   type AppNotification,
@@ -100,8 +101,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         }
       });
     }
-    // A question is not closed by being looked at: only an answer, from anywhere, closes it.
-    const seen = rows.filter((n) => onScreen(n, open) && n.kind !== "question").map((n) => n.id);
+    // A question or a review request is not closed by being looked at: only acting on it is.
+    const seen = rows.filter((n) => onScreen(n, open) && !waitsForAction(n)).map((n) => n.id);
     if (seen.length === 0 || marking.current) return;
     marking.current = true;
     void agent

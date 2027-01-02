@@ -14,6 +14,10 @@ on conflict (provider, external_id) do update
 -- name: IdentityLogin :one
 select login from identities where provider = @provider and external_id = @external_id;
 
+-- GitHubPeople is everybody with a GitHub account, by its numeric id.
+-- name: GitHubPeople :many
+select login, external_id from identities where provider = 'github' order by login, external_id;
+
 -- HasWebIdentity is "this login has signed in to Podium". Only a web row says so.
 -- CanonicalWebLogin is the login a signed-in person is known by, for a login somebody typed
 -- in any case (0040). An exact match wins over a case-insensitive one.

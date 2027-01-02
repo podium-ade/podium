@@ -187,15 +187,20 @@ func (q *Queries) ListChatAccess(ctx context.Context, chatID string) ([]ListChat
 }
 
 const listNotifications = `-- name: ListNotifications :many
-select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n.actor,
+select n.id, n.login, n.kind, coalesce(n.chat_id, c.id, '')::text as chat_id, n.seq, n.actor,
        n.created_at, n.read_at, n.detail,
        coalesce(c.title, '')::text as chat_title,
        coalesce(c.origin, '')::text as chat_origin,
        coalesce(n.reminder_id, '')::text as reminder_id,
+       coalesce(n.pull_repo, '')::text as pull_repo,
+       coalesce(n.pull_number, 0)::int as pull_number,
        coalesce(li.identifier, '')::text as linear_identifier,
        coalesce(li.title, '')::text as linear_title
   from notifications n
-  left join chats c on c.id = n.chat_id
+  left join chats c on c.id = coalesce(n.chat_id, (
+    select p.id from chats p
+     where n.kind = 'review' and p.source_key = 'github:' || n.pull_repo || '#' || n.pull_number
+       and chat_role(p.id, $1::text) <> ''))
   left join linear_issues li on li.source_key = c.source_key
  where n.login = $1
    and (not $2::bool or n.read_at is null)
@@ -223,6 +228,8 @@ type ListNotificationsRow struct {
 	ChatTitle        string
 	ChatOrigin       string
 	ReminderID       string
+	PullRepo         string
+	PullNumber       int32
 	LinearIdentifier string
 	LinearTitle      string
 }
@@ -231,7 +238,8 @@ type ListNotificationsRow struct {
 // for a Linear ticket's conversation, the ticket's identifier and title.
 // A notification for a chat they can no longer open is left out rather than deleted: access
 // can come back, and the row is harmless. A reminder set on the Reminders page has no chat
-// (0061), and is always its owner's.
+// (0061), and is always its owner's. A review request names its pull request's conversation when
+// there is one this person may open (0064).
 func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listNotifications, arg.Login, arg.UnreadOnly, arg.PageLimit)
 	if err != nil {
@@ -254,6 +262,8 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.ChatTitle,
 			&i.ChatOrigin,
 			&i.ReminderID,
+			&i.PullRepo,
+			&i.PullNumber,
 			&i.LinearIdentifier,
 			&i.LinearTitle,
 		); err != nil {
@@ -291,7 +301,7 @@ func (q *Queries) MarkChatRead(ctx context.Context, arg MarkChatReadParams) erro
 const markNotificationsRead = `-- name: MarkNotificationsRead :execrows
 update notifications set read_at = now()
  where login = $1 and read_at is null
-   and (($2::bool and kind <> 'question') or id = any($3::bigint[]))
+   and (($2::bool and kind not in ('question', 'review')) or id = any($3::bigint[]))
 `
 
 type MarkNotificationsReadParams struct {
@@ -301,8 +311,8 @@ type MarkNotificationsReadParams struct {
 }
 
 // MarkNotificationsRead marks some, or with all set every one, of a person's notifications.
-// "Every one" leaves an open question alone: it waits for an answer, and only being answered
-// or being dismissed by its id closes it (0051).
+// "Every one" leaves an open question and a review request alone: they wait for the person to
+// act, and only that or being dismissed by its id closes one (0051, 0064).
 func (q *Queries) MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markNotificationsRead, arg.Login, arg.MarkAll, arg.Ids)
 	if err != nil {
@@ -402,6 +412,66 @@ func (q *Queries) NotifyReminder(ctx context.Context, arg NotifyReminderParams) 
 	return column_1, err
 }
 
+const notifyReview = `-- name: NotifyReview :exec
+insert into notifications (login, kind, pull_repo, pull_number, actor, detail)
+values ($1, 'review', $2::text, $3::int, $4, $5)
+on conflict (pull_repo, pull_number, login) where kind = 'review' and read_at is null do update
+  set detail = excluded.detail,
+      actor = case when excluded.actor = '' then notifications.actor else excluded.actor end
+`
+
+type NotifyReviewParams struct {
+	Login  string
+	Repo   string
+	Number int32
+	Actor  string
+	Detail string
+}
+
+// NotifyReview puts a pull request that asks for a person's review in their inbox (0064). Asked
+// again while it is open, it is the same item with the newest title.
+func (q *Queries) NotifyReview(ctx context.Context, arg NotifyReviewParams) error {
+	_, err := q.db.Exec(ctx, notifyReview,
+		arg.Login,
+		arg.Repo,
+		arg.Number,
+		arg.Actor,
+		arg.Detail,
+	)
+	return err
+}
+
+const notifyReviewFound = `-- name: NotifyReviewFound :execrows
+insert into notifications (login, kind, pull_repo, pull_number, detail)
+select $1, 'review', $2::text, $3::int, $4
+ where not exists (select 1 from notifications
+                    where kind = 'review' and login = $1
+                      and pull_repo = $2::text and pull_number = $3::int)
+on conflict do nothing
+`
+
+type NotifyReviewFoundParams struct {
+	Login  string
+	Repo   string
+	Number int32
+	Detail string
+}
+
+// NotifyReviewFound is NotifyReview for a request found by asking GitHub, not heard of as it was
+// made. One this person has had an item for before is left alone: they dismissed it.
+func (q *Queries) NotifyReviewFound(ctx context.Context, arg NotifyReviewFoundParams) (int64, error) {
+	result, err := q.db.Exec(ctx, notifyReviewFound,
+		arg.Login,
+		arg.Repo,
+		arg.Number,
+		arg.Detail,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const notifyRoutine = `-- name: NotifyRoutine :exec
 insert into notifications (login, kind, chat_id, actor, detail)
 values ($1, 'routine', $2::text, $3, $4)
@@ -453,6 +523,59 @@ update notifications set read_at = now()
 // closed.
 func (q *Queries) ResolveQuestions(ctx context.Context, sourceKey *string) (int64, error) {
 	result, err := q.db.Exec(ctx, resolveQuestions, sourceKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolveReviews = `-- name: ResolveReviews :execrows
+update notifications set read_at = now()
+ where kind = 'review' and read_at is null
+   and pull_repo = $1::text and pull_number = $2::int
+   and ($3::text = '' or login = $3::text)
+`
+
+type ResolveReviewsParams struct {
+	Repo   string
+	Number int32
+	Login  string
+}
+
+// ResolveReviews closes a pull request's open review request: one person's, or everybody's with
+// an empty login.
+func (q *Queries) ResolveReviews(ctx context.Context, arg ResolveReviewsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolveReviews, arg.Repo, arg.Number, arg.Login)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolveReviewsExcept = `-- name: ResolveReviewsExcept :execrows
+update notifications set read_at = now()
+ where kind = 'review' and read_at is null and login = $1 and created_at < $2
+   and lower(split_part(pull_repo, '/', 1)) = lower($3::text)
+   and not (pull_repo || '#' || pull_number = any($4::text[]))
+`
+
+type ResolveReviewsExceptParams struct {
+	Login  string
+	Before time.Time
+	Owner  string
+	Still  []string
+}
+
+// ResolveReviewsExcept closes a person's open review requests in @owner's repositories that are
+// not among @still ("<owner>/<name>#<n>"), the ones GitHub says still wait. One newer than
+// @before is left: GitHub's search lags what the webhook already said.
+func (q *Queries) ResolveReviewsExcept(ctx context.Context, arg ResolveReviewsExceptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolveReviewsExcept,
+		arg.Login,
+		arg.Before,
+		arg.Owner,
+		arg.Still,
+	)
 	if err != nil {
 		return 0, err
 	}
