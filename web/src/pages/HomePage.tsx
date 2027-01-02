@@ -238,7 +238,7 @@ export function HomePage() {
             role="group"
             aria-label="Things you can start"
             style={{ animationDelay: "120ms" }}
-            className="home-rise mt-7 flex flex-wrap justify-center gap-2 lg:-mx-6 xl:-mx-24"
+            className="home-rise mt-3.5 mb-2 flex flex-wrap justify-center gap-2 lg:-mx-6 xl:-mx-24"
           >
             {starters.map((s) => (
               <StarterButton key={s.id} starter={s} disabled={leaving} onPick={() => write(s.text)} />
