@@ -136,6 +136,164 @@ func (q *Queries) AttachChatPullRequest(ctx context.Context, arg AttachChatPullR
 	return i, err
 }
 
+const browseChats = `-- name: BrowseChats :many
+with seen as (
+  select c.id, c.login, c.title, c.origin, c.source_key, c.personality_id, c.routine_id,
+    c.created_at, c.general_access, rp.pref, rp.set_at,
+    chat_visible_to(c.id, c.login, $5::text) as visible,
+    c.login is not null and c.login = $5::text as owned,
+    exists (select 1 from chat_participants p where p.chat_id = c.id and p.login = $5::text) as spoke,
+    exists (select 1 from chat_access a where a.chat_id = c.id and a.login = $5::text) as given
+  from chats c
+  left join chat_rail_prefs rp on rp.chat_id = c.id and rp.login = $5::text
+  where c.deleted_at is null
+), listed as (
+  select s.id,
+    (case
+      when not s.owned and not s.spoke and not s.given and s.general_access = 'members' then 'workspace'
+      when not s.owned and not s.spoke and s.given then 'shared'
+      when not $6::bool and coalesce(s.login, '') not in ('', $5::text) then 'shared'
+      else 'yours'
+    end)::text as whose,
+    (case when s.routine_id is not null then 'routine' when s.origin = '' then 'web' else s.origin end)::text as source,
+    coalesce(m.ts, s.created_at) as last_at,
+    (
+      (not $7::bool or coalesce(s.personality_id, '') = $8::text)
+      and (
+        $9::text = ''
+        or strpos(lower(s.title), lower($9::text)) > 0
+        or strpos(lower(li.identifier || ' · ' || li.title), lower($9::text)) > 0
+        -- A person chip is read as its name, as the preview shows it (PlainMentions).
+        or strpos(lower(regexp_replace(m.text, '@\[([^]\n]+)\]\(mention:[^)\s]+\)', '@\1', 'g')),
+                  lower($9::text)) > 0
+      )
+    ) is true as matches
+  from seen s
+  left join lateral (
+    select cm.ts, cm.text
+      from chat_messages cm
+     where cm.chat_id = s.id
+       and cm.role not in ('activity', 'notice')
+       and not (cm.role = 'progress' and s.origin = 'linear')
+     order by cm.seq desc
+     limit 1
+  ) m on true
+  left join linear_issues li on li.source_key = s.source_key and s.origin = 'linear'
+  where (
+      -- Their own list, of which a Linear conversation is part only for its people, or watched.
+      (($6::bool or s.visible)
+        and (s.origin <> 'linear'
+          or (not $6::bool
+            and s.source_key like 'linear:%'
+            and s.source_key not like 'linear:project:%'
+            and s.source_key not like 'linear:session:%'
+            and (s.spoke or exists (
+              select 1 from linear_people lp
+                join identities i on i.provider = 'linear' and i.external_id = lp.linear_user
+               where lp.source_key = s.source_key and lp.linear_user <> '' and i.login = $5::text
+                 and lp.via <> 'person_mentioned'))
+            and not (s.pref is not null and s.pref = 'hidden' and s.set_at >= coalesce(m.ts, s.created_at)))))
+      or (not $6::bool and s.pref = 'watched'
+        and (s.visible
+          or chat_role(s.id, $5::text) <> ''
+          or ($10::bool and (
+                s.source_key like 'linear:%'
+                or exists (select 1 from routines r where r.chat_id = s.id and r.scope = 'system')))))
+      -- The workspace's, which they have not opened.
+      or (s.general_access = 'members' and s.origin <> 'linear' and not s.visible
+        and exists (select 1 from identities i where i.provider = 'web' and i.external_id = $5::text))
+    )
+    and (cardinality($11::text[]) = 0 or not exists (
+      select 1 from sessions se
+       where se.source_key = s.source_key
+         and (se.playbook = any($11::text[])
+           or exists (select 1 from delegations d where d.session_id = se.id and d.playbook = any($11::text[])))
+    ))
+)
+select l.whose, l.source,
+  count(*)::int                            as chats,
+  (count(*) filter (where l.matches))::int as matching,
+  (array(
+    select p.id from listed p
+     where p.matches and p.whose = $1::text and ($2::text = '' or p.source = $2::text)
+     order by p.last_at desc, p.id desc
+     limit $4::int offset $3::int
+  ))::text[] as page_ids
+from listed l
+group by l.whose, l.source
+order by l.whose, l.source
+`
+
+type BrowseChatsParams struct {
+	Whose             string
+	Source            string
+	PageOffset        int32
+	PageLimit         int32
+	Viewer            string
+	IncludeAll        bool
+	FilterPersonality bool
+	PersonalityID     string
+	Query             string
+	Admin             bool
+	Denied            []string
+}
+
+type BrowseChatsRow struct {
+	Whose    string
+	Source   string
+	Chats    int32
+	Matching int32
+	PageIds  []string
+}
+
+// BrowseChats is the All chats page: one row per whose and source with how many chats it holds
+// and how many the search and the assistant leave, and on every row the ids of the page asked
+// for, most recently active first. The rows themselves are then read by ListChats (only_ids).
+//
+// Who may see what is ListChats's rule, for its own list ("mine": section ”) and the
+// workspace's together, each chat once. Keep the two in step: a chat counted here and refused
+// there would be a gap in the page (TestBrowseChatsListsWhatListChatsLists).
+//
+// denied is the playbooks the caller's roles keep from them. A chat that ran one is left out
+// before anything is counted or searched, so a count never tells of it.
+func (q *Queries) BrowseChats(ctx context.Context, arg BrowseChatsParams) ([]BrowseChatsRow, error) {
+	rows, err := q.db.Query(ctx, browseChats,
+		arg.Whose,
+		arg.Source,
+		arg.PageOffset,
+		arg.PageLimit,
+		arg.Viewer,
+		arg.IncludeAll,
+		arg.FilterPersonality,
+		arg.PersonalityID,
+		arg.Query,
+		arg.Admin,
+		arg.Denied,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BrowseChatsRow{}
+	for rows.Next() {
+		var i BrowseChatsRow
+		if err := rows.Scan(
+			&i.Whose,
+			&i.Source,
+			&i.Chats,
+			&i.Matching,
+			&i.PageIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const chatAuthors = `-- name: ChatAuthors :many
 select author,
        (array_agg(via order by seq))[1]::text           as via,
@@ -878,27 +1036,28 @@ left join (
      -- A ticket's conversation is read by people who did not run its turns (0049): what a turn
      -- thought on its way is its runner's, so the preview is never one of its progress lines.
      and not (cm.role = 'progress' and mc.origin = 'linear')
+     and (cardinality($2::text[]) = 0 or cm.chat_id = any($2::text[]))
 ) m on m.chat_id = c.id and m.rn = 1
 left join linear_issues li on li.source_key = c.source_key and c.origin = 'linear'
 left join chat_rail_prefs rp on rp.chat_id = c.id and rp.login = $1::text
 where (
-    ($2::bool and $3::text = '' and c.deleted_at is null)
-    or ($3::text in ('', 'shared') and chat_visible_to(c.id, c.login, $1::text)
-        and ($3::text = '' or c.login is distinct from $1::text))
-    or ($3::text = '' and not $2::bool
+    ($3::bool and $4::text = '' and c.deleted_at is null)
+    or ($4::text in ('', 'shared') and chat_visible_to(c.id, c.login, $1::text)
+        and ($4::text = '' or c.login is distinct from $1::text))
+    or ($4::text = '' and not $3::bool
         and rp.pref = 'watched'
         and c.deleted_at is null
         and (chat_role(c.id, $1::text) <> ''
-             or ($4::bool and (
+             or ($5::bool and (
                    c.source_key like 'linear:%'
                    or exists (select 1 from routines r where r.chat_id = c.id and r.scope = 'system')))))
-    or ($3::text = 'workspace'
+    or ($4::text = 'workspace'
         and c.general_access = 'members'
         and c.deleted_at is null
         and not chat_visible_to(c.id, c.login, $1::text)
         and exists (select 1 from identities i where i.provider = 'web' and i.external_id = $1::text))
   )
-  and ($5::text = '' or c.id < $5::text)
+  and ($6::text = '' or c.id < $6::text)
   -- filter_personality is opt-in. Left false, the list is every chat the caller could
   -- already see, which is what every existing caller asks for. Set, an empty
   -- personality_id is Podium (the column is null) and a set id is that voice only.
@@ -908,14 +1067,14 @@ where (
   -- its id, so without this branch a conversation they take part in would be in no list at
   -- all. The UI shows it as shared, labelled with personality_display.
   and (
-    not $6::bool
+    not $7::bool
     or (
-      ($7::text = '' and (
+      ($8::text = '' and (
         c.personality_id is null
-        or (not $2::bool and c.login is distinct from $1::text)
+        or (not $3::bool and c.login is distinct from $1::text)
       ))
-      or ($7::text <> '' and c.personality_id = $7
-          and ($2::bool or c.login = $1::text))
+      or ($8::text <> '' and c.personality_id = $8
+          and ($3::bool or c.login = $1::text))
     )
   )
   -- A Linear issue's or project's conversation (0048) is not in the chat list: a company has
@@ -929,10 +1088,10 @@ where (
   --
   -- A conversation the caller watches is let back in as well, on the same terms as above.
   and not (
-    $8::bool and c.origin = 'linear'
-    and not ($3::text = '' and not $2::bool and rp.pref = 'watched')
+    $9::bool and c.origin = 'linear'
+    and not ($4::text = '' and not $3::bool and rp.pref = 'watched')
     and not (
-      $9::bool and not $2::bool and $3::text = ''
+      $10::bool and not $3::bool and $4::text = ''
       and c.source_key like 'linear:%'
       and c.source_key not like 'linear:project:%'
       and c.source_key not like 'linear:session:%'
@@ -949,12 +1108,15 @@ where (
       and not (rp.pref is not null and rp.pref = 'hidden' and rp.set_at >= coalesce(m.ts, c.created_at))
     )
   )
+  -- only_ids reads the rows of a page BrowseChats chose. It only ever narrows the list above.
+  and (cardinality($2::text[]) = 0 or c.id = any($2::text[]))
 order by c.id desc
-limit $10::int
+limit $11::int
 `
 
 type ListChatsParams struct {
 	Viewer            string
+	OnlyIds           []string
 	IncludeAll        bool
 	Section           string
 	Admin             bool
@@ -1042,6 +1204,7 @@ type ListChatsRow struct {
 func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListChatsRow, error) {
 	rows, err := q.db.Query(ctx, listChats,
 		arg.Viewer,
+		arg.OnlyIds,
 		arg.IncludeAll,
 		arg.Section,
 		arg.Admin,

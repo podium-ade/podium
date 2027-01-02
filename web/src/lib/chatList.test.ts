@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { ChatSchema, type Chat } from "../gen/podium/agent/v1/agent_pb";
+import { ChatCountSchema, ChatSchema, type Chat } from "../gen/podium/agent/v1/agent_pb";
 import {
   HOUSE,
   NO_FILTERS,
-  applyFilters,
-  assistantOf,
   busy,
   chatPath,
   filterParams,
@@ -26,7 +24,6 @@ import {
   when,
   whoseButtonLabel,
   whoseCounts,
-  whoseOf,
 } from "./chatList";
 
 const NOW = Date.UTC(2026, 10, 24, 12, 0, 0);
@@ -109,37 +106,15 @@ describe("the rail's sections", () => {
 });
 
 describe("the All chats filters", () => {
-  it("says whose a chat is, where it started and who answers in it", () => {
+  it("says where a chat started and whose the list is", () => {
     const by = (id: string) => CHATS.find((c) => c.id === id)!;
-    expect(whoseOf(by("web-new"))).toBe("yours");
-    expect(whoseOf(by("slack"))).toBe("yours");
-    expect(whoseOf(by("shared"))).toBe("shared");
-    expect(whoseOf(by("linked"))).toBe("shared");
-    expect(whoseOf(by("ws"))).toBe("workspace");
     expect(sourceOf(by("routine"))).toBe("routine");
     expect(sourceOf(by("pr"))).toBe("github");
     expect(sourceOf(by("shared"))).toBe("web");
     expect(sourceName("routine")).toBe("Routine");
     expect(sourceName("slack")).toBe("Slack");
-    expect(assistantOf(by("web-new"))).toBe(HOUSE);
-    expect(assistantOf(by("scout"))).toBe("pers_scout");
     expect(whoseButtonLabel("yours")).toBe("Your chats");
     expect(whoseButtonLabel("shared")).toBe("Shared with you");
-  });
-
-  it("lists the viewer's own chats by default, newest first", () => {
-    expect(ids(applyFilters(CHATS, NO_FILTERS))).toEqual(["web-new", "pr", "slack", "routine", "scout", "web-old"]);
-  });
-
-  it("narrows by whose, source, assistant and search together", () => {
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, whose: "shared" }))).toEqual(["shared", "linked"]);
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, whose: "workspace" }))).toEqual(["ws"]);
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, source: "github" }))).toEqual(["pr"]);
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, source: "routine" }))).toEqual(["routine"]);
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, assistant: "pers_scout" }))).toEqual(["scout"]);
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, assistant: HOUSE, source: "web" }))).toEqual(["web-new", "web-old"]);
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, q: "  TAX " }))).toEqual(["web-new", "pr"]);
-    expect(ids(applyFilters(CHATS, { ...NO_FILTERS, q: "tax", source: "web" }))).toEqual(["web-new"]);
   });
 
   it("searches the title and the preview, with a mention read as its name", () => {
@@ -153,39 +128,35 @@ describe("the All chats filters", () => {
     expect(matchesSearch(ticket, "checkout")).toBe(true);
   });
 
+  const count = (whose: string, source: string, all: number, matching = all) =>
+    create(ChatCountSchema, { whose, source, all, matching });
+
   it("counts what each whose choice would list with the other filters as they are", () => {
-    expect(whoseCounts(CHATS, NO_FILTERS)).toEqual({ yours: 6, shared: 2, workspace: 1 });
+    const counts = [count("yours", "web", 3), count("yours", "slack", 1), count("shared", "slack", 2, 1)];
+    expect(whoseCounts(counts, NO_FILTERS)).toEqual({ yours: 4, shared: 1, workspace: 0 });
     // The count ignores the whose filter itself and keeps the source.
-    expect(whoseCounts(CHATS, { ...NO_FILTERS, whose: "workspace", source: "slack" })).toEqual({
-      yours: 1,
-      shared: 1,
-      workspace: 0,
-    });
-    expect(whoseCounts(CHATS, { ...NO_FILTERS, q: "catalogue" })).toEqual({ yours: 0, shared: 1, workspace: 0 });
+    expect(whoseCounts(counts, { source: "slack" })).toEqual({ yours: 1, shared: 1, workspace: 0 });
   });
 
   it("offers every source the list has, and counts each under the search and the assistant", () => {
-    expect(sourceCounts(CHATS, NO_FILTERS)).toEqual({
-      all: 6,
+    // A search empties a source without taking its pill away, and the chosen source does not
+    // narrow the other pills' counts.
+    const counts = [
+      count("yours", "github", 1),
+      count("yours", "routine", 1, 0),
+      count("yours", "web", 3, 1),
+      count("workspace", "web", 1),
+    ];
+    expect(sourceCounts(counts, { whose: "yours", source: "github" })).toEqual({
+      all: 2,
       sources: [
-        { key: "web", label: "Web", count: 3 },
-        { key: "routine", label: "Routines", count: 1 },
-        { key: "slack", label: "Slack", count: 1 },
+        { key: "web", label: "Web", count: 1 },
+        { key: "routine", label: "Routines", count: 0 },
         { key: "github", label: "GitHub", count: 1 },
       ],
     });
-    // A search empties a source without taking its pill away, and the chosen source does
-    // not narrow the other pills' counts.
-    const searched = sourceCounts(CHATS, { ...NO_FILTERS, q: "tax", source: "github" });
-    expect(searched.all).toBe(2);
-    expect(searched.sources.map((s) => [s.key, s.count])).toEqual([
-      ["web", 1],
-      ["routine", 0],
-      ["slack", 0],
-      ["github", 1],
-    ]);
     // A source from a link the list does not have still shows, with nothing in it.
-    expect(sourceCounts(CHATS, { ...NO_FILTERS, whose: "workspace", source: "linear" }).sources).toEqual([
+    expect(sourceCounts(counts, { whose: "workspace", source: "linear" }).sources).toEqual([
       { key: "web", label: "Web", count: 1 },
       { key: "linear", label: "Linear", count: 0 },
     ]);

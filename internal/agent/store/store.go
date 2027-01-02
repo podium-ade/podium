@@ -1010,6 +1010,9 @@ type ListChatsScope struct {
 	// Admin is an admin or an owner, who read every system routine's chat and every Linear
 	// conversation: one of those they watch is in their list while they are one.
 	Admin bool
+	// onlyIDs narrows the list to these chats, for the page BrowseChats chose. Empty is no
+	// narrowing.
+	onlyIDs []string
 }
 
 // ListChats returns chats newest first. all is the dev token and returns every chat,
@@ -1039,6 +1042,7 @@ func (s *Store) ListChats(ctx context.Context, login string, all bool, limit int
 		ExcludeLinear:     sc.ExcludeLinear,
 		LinearRail:        sc.LinearRail,
 		Admin:             sc.Admin,
+		OnlyIds:           nonNilStrings(sc.onlyIDs),
 		PageLimit:         int32(limit),
 	})
 	if err != nil {

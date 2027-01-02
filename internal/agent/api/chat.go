@@ -215,14 +215,65 @@ func (s *AgentService) ListChats(
 				continue
 			}
 		}
-		c := chatToProto(r)
-		c.SharedWithMe = sharedWithMe(r, login, SeesAll(ctx))
-		withSharing(ctx, c, r.Sharing)
-		c.LinearIssue = linearIssueToProto(r.Linear, login)
-		c.Watched = r.Sharing.Watched
-		out = append(out, c)
+		out = append(out, listedChatToProto(ctx, r, login))
 	}
 	return connect.NewResponse(&agentv1.ListChatsResponse{Chats: out, NextCursor: next}), nil
+}
+
+// listedChatToProto is a chat as a list shows it to login.
+func listedChatToProto(ctx context.Context, r store.Chat, login string) *agentv1.Chat {
+	c := chatToProto(r)
+	c.SharedWithMe = sharedWithMe(r, login, SeesAll(ctx))
+	withSharing(ctx, c, r.Sharing)
+	c.LinearIssue = linearIssueToProto(r.Linear, login)
+	c.Watched = r.Sharing.Watched
+	return c
+}
+
+// BrowseChats is one page of every chat the caller can open, searched, filtered and counted in
+// the store. A chat that ran a playbook their roles do not include is left out there too, so
+// neither a count nor a search tells of it.
+func (s *AgentService) BrowseChats(
+	ctx context.Context, req *connect.Request[agentv1.BrowseChatsRequest],
+) (*connect.Response[agentv1.BrowseChatsResponse], error) {
+	if err := s.chatEnabled(); err != nil {
+		return nil, err
+	}
+	login, err := requireLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	scope, err := s.playbookScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.store.BrowseChats(ctx, login, SeesAll(ctx), store.ChatBrowse{
+		Query:             req.Msg.GetQuery(),
+		Whose:             req.Msg.GetWhose(),
+		Source:            req.Msg.GetSource(),
+		FilterPersonality: req.Msg.GetFilterPersonality(),
+		PersonalityID:     req.Msg.GetPersonalityId(),
+		Limit:             int(req.Msg.GetLimit()),
+		Offset:            int(req.Msg.GetOffset()),
+		Admin:             Infra(ctx),
+		DeniedPlaybooks:   scope.Denied(),
+	})
+	if errors.Is(err, store.ErrInvalidWhose) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err != nil {
+		return nil, storeError(err)
+	}
+	out := &agentv1.BrowseChatsResponse{Total: int32(page.Total)}
+	for _, c := range page.Chats {
+		out.Chats = append(out.Chats, listedChatToProto(ctx, c, login))
+	}
+	for _, n := range page.Counts {
+		out.Counts = append(out.Counts, &agentv1.ChatCount{
+			Whose: n.Whose, Source: n.Source, All: int32(n.All), Matching: int32(n.Matching),
+		})
+	}
+	return connect.NewResponse(out), nil
 }
 
 // linearIssueToProto is the issue a ticket's conversation is about, as the rail draws it for

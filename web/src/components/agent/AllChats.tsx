@@ -1,14 +1,13 @@
-import { useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Building2, ChevronDown, MessagesSquare, Plus, Search, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Chat } from "../../gen/podium/agent/v1/agent_pb";
 import { assistantName, useBrand } from "../../lib/brand";
 import {
   HOUSE,
   NO_FILTERS,
   WHOSE,
-  applyFilters,
   busy,
   chatPath,
   filterParams,
@@ -24,7 +23,6 @@ import {
   type ChatFilters,
   type Whose,
 } from "../../lib/chatList";
-import { CHAT_PAGE, CHAT_PAGES, everyChat } from "../../lib/chatQueries";
 import { agent, errorMessage, isAgentUnreachable } from "../../lib/client";
 import { absolute, relative } from "../../lib/format";
 import { useViewer } from "../../lib/identity";
@@ -32,10 +30,12 @@ import { plainMentions } from "../../lib/mentions";
 import { comparePersonalities } from "../../lib/personality";
 import { can } from "../../lib/rbac";
 import { sharedByLabel } from "../../lib/sharing";
+import { usePager } from "../../lib/usePager";
 import { cn } from "../../lib/utils";
 import { Badge } from "../Badge";
 import { Empty } from "../Empty";
 import { PageFrame } from "../PageHeader";
+import { Pager } from "../Pager";
 import { TableSkeleton } from "../Skeleton";
 import { Button } from "../ui/button";
 import {
@@ -50,6 +50,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { TicketTitle } from "./chat/Ticket";
 import { ConductorDown } from "./ConductorDown";
 import { OriginMark } from "./OriginMark";
+
+/** SEARCH_REST_MS is how long the typing rests before the chats are searched. */
+const SEARCH_REST_MS = 200;
 
 /** ALL stands for "every assistant" in the assistant menu: a radio item cannot have the value "". */
 const ALL = "__all__";
@@ -104,20 +107,35 @@ export function AllChats() {
   const filters = useMemo(() => ({ ...saved, q }), [saved, q]);
   const allowed = viewer === undefined || can(viewer, "chat", "view");
 
+  // The search waits for the typing to rest; a choice from a menu is asked for at once.
+  const [asked, setAsked] = useState(q.trim());
+  useEffect(() => {
+    const t = window.setTimeout(() => setAsked(q.trim()), SEARCH_REST_MS);
+    return () => window.clearTimeout(t);
+  }, [q]);
+  const { whose: list, source, assistant } = filters;
+  // A new search or filter starts again from the first page.
+  const pager = usePager([asked, list, source, assistant]);
+  // One page, searched, filtered and counted by the conductor: there can be thousands of chats.
   const chats = useQuery({
-    queryKey: ["agent", "chats", "all"],
-    // To its end, not its first page: what is searched here is every chat, not the newest fifty.
-    queryFn: () => everyChat(),
+    queryKey: ["agent", "chats", "browse", asked, list, source, assistant, pager.size, pager.offset],
+    queryFn: async () => {
+      const res = await agent.browseChats({
+        query: asked,
+        whose: list,
+        source,
+        filterPersonality: assistant !== "",
+        personalityId: assistant === HOUSE ? "" : assistant,
+        limit: pager.size,
+        offset: pager.offset,
+      });
+      return { chats: res.chats, total: res.total, counts: res.counts, first: pager.first, page: pager.page };
+    },
     enabled: allowed,
+    // The page on screen stays until the next one is here.
+    placeholderData: keepPreviousData,
     // A turn started in another tab, or by somebody else, changes what is running and unread.
     refetchInterval: 10_000,
-  });
-  // Shared with every member and not opened yet: the workspace's, in no list of the viewer's.
-  const workspace = useQuery({
-    queryKey: ["agent", "chats", "all", "workspace"],
-    queryFn: () => everyChat("workspace"),
-    enabled: allowed,
-    refetchInterval: 30_000,
   });
   const voices = useQuery({
     queryKey: ["agent", "personalities"],
@@ -132,12 +150,11 @@ export function AllChats() {
     staleTime: 5 * 60_000,
   });
 
-  const every = useMemo(() => {
-    const list = chats.data?.chats ?? [];
-    // A chat in both (just opened) is shown once, from the viewer's own list.
-    const own = new Set(list.map((c) => c.id));
-    return [...list, ...(workspace.data?.chats ?? []).filter((c) => !own.has(c.id))];
-  }, [chats.data, workspace.data]);
+  const listed = useMemo(() => chats.data?.chats ?? [], [chats.data]);
+  const total = chats.data?.total ?? 0;
+  const turning = chats.isPlaceholderData;
+  // A refresh that leaves fewer chats than the page starts at steps back to one that has some.
+  if (chats.data && !turning && listed.length === 0 && total > 0 && pager.page > 1) pager.previous();
 
   const houseName = assistantName(playbooks.data?.assistant?.displayName, brand);
   const personalities = useMemo(
@@ -151,19 +168,19 @@ export function AllChats() {
     ];
     // An assistant named in a link, or deleted since, stays in the list so the choice can be seen.
     if (filters.assistant !== "" && !rows.some((r) => r.id === filters.assistant)) {
-      const label = every.find((c) => c.personalityId === filters.assistant)?.personalityDisplay;
+      const label = listed.find((c) => c.personalityId === filters.assistant)?.personalityDisplay;
       rows.push({ id: filters.assistant, label: label || "Deleted assistant" });
     }
     return rows;
-  }, [houseName, personalities, filters.assistant, every]);
+  }, [houseName, personalities, filters.assistant, listed]);
   const assistantLabel = (c: Chat) =>
     c.personalityId === ""
       ? houseName
       : c.personalityDisplay || assistants.find((a) => a.id === c.personalityId)?.label || "Deleted assistant";
 
-  const rows = useMemo(() => applyFilters(every, filters), [every, filters]);
-  const whose = useMemo(() => whoseCounts(every, filters), [every, filters]);
-  const sources = useMemo(() => sourceCounts(every, filters), [every, filters]);
+  const counts = useMemo(() => chats.data?.counts ?? [], [chats.data]);
+  const whose = useMemo(() => whoseCounts(counts, filters), [counts, filters]);
+  const sources = useMemo(() => sourceCounts(counts, filters), [counts, filters]);
 
   // Typing replaces the entry, so the back button leaves the page instead of unwinding a word
   // a letter at a time; a choice from a menu is its own entry.
@@ -375,20 +392,7 @@ export function AllChats() {
             </div>
           </div>
 
-          {filters.whose === "workspace" && workspace.isPending ? (
-            <TableSkeleton rows={4} cols={5} />
-          ) : filters.whose === "workspace" && workspace.isError && !workspace.data ? (
-            <Empty
-              icon={MessagesSquare}
-              title="Could not read the workspace's chats"
-              hint={errorMessage(workspace.error)}
-              action={
-                <Button variant="outline" size="sm" onClick={() => void workspace.refetch()}>
-                  Try again
-                </Button>
-              }
-            />
-          ) : rows.length === 0 ? (
+          {listed.length === 0 ? (
             narrowed && !(onlyWhose && whose[filters.whose] === 0) ? (
               <Empty
                 icon={Search}
@@ -427,7 +431,11 @@ export function AllChats() {
               />
             )
           ) : (
-            <Table stack containerClassName="rounded-none border-0" className="min-w-[760px]">
+            <Table
+              stack
+              containerClassName="rounded-none border-0"
+              className={cn("min-w-[760px] transition-opacity", turning && "opacity-60")}
+            >
               <caption className="sr-only">
                 {whoseButtonLabel(filters.whose)}, newest first
               </caption>
@@ -451,7 +459,7 @@ export function AllChats() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((c) => {
+                {listed.map((c) => {
                   const unreadText = unreadLabel(c);
                   const running = busy(c);
                   const source = sourceOf(c);
@@ -522,11 +530,17 @@ export function AllChats() {
               </TableBody>
             </Table>
           )}
-          {chats.data?.partial || workspace.data?.partial ? (
-            <p data-testid="chats-partial" className="border-t border-border px-4 py-3 text-sm text-muted">
-              Only the newest {(CHAT_PAGE * CHAT_PAGES).toLocaleString()} chats are listed here. An older one still
-              opens from its link.
-            </p>
+          {chats.data && listed.length > 0 ? (
+            <div className="border-t border-border px-4 py-2.5">
+              <Pager
+                pager={pager}
+                count={listed.length}
+                noun={{ one: "chat", other: "chats" }}
+                total={total}
+                loading={turning}
+                shown={{ first: chats.data.first, page: chats.data.page }}
+              />
+            </div>
           ) : null}
         </section>
       )}

@@ -188,6 +188,10 @@ service AgentService {
   // ListChats returns the caller's own chats, newest first. Another login's chats are
   // never returned.
   rpc ListChats(ListChatsRequest) returns (ListChatsResponse);
+  // BrowseChats is one page of every conversation the caller can open, most recently active
+  // first: what ListChats lists for them and the workspace's they have not opened. The search,
+  // the filters and the counts are over all of them, so a page needs no other read.
+  rpc BrowseChats(BrowseChatsRequest) returns (BrowseChatsResponse);
   // ListWorkItems is the Issues view: one row per issue or project the caller is involved in,
   // from every issue tracker Podium is connected to (today Linear), each a conversation of its
   // own, most recently active first. Involved is assigned or created it, asked Podium about it,
@@ -2141,6 +2145,39 @@ message ListChatsResponse {
   repeated Chat chats = 1;
   // Empty when there is no further page.
   string next_cursor = 2;
+}
+
+message BrowseChatsRequest {
+  // query is looked for in the title, the issue's identifier and title, and the last message.
+  string query = 1;
+  // whose is "yours" (the default), "shared" (somebody shared it with the caller) or
+  // "workspace" (shared with every member, not opened yet).
+  string whose = 2;
+  // source is where a chat started: an origin, or "routine". Empty is every one.
+  string source = 3;
+  // filter_personality and personality_id are as in ListChatsRequest, but strict: a chat with
+  // somebody else's assistant is under that assistant.
+  bool filter_personality = 4;
+  string personality_id = 5;
+  int32 limit = 6;
+  int32 offset = 7;
+}
+
+// ChatCount is how many chats there are of one whose and one source.
+message ChatCount {
+  string whose = 1;
+  string source = 2;
+  // all is every one; matching is those the query and the assistant leave.
+  int32 all = 3;
+  int32 matching = 4;
+}
+
+message BrowseChatsResponse {
+  repeated Chat chats = 1;
+  // total is how many chats the whole list holds, over every page.
+  int32 total = 2;
+  // counts is what each choice of the filters would list. A pair with no chats is left out.
+  repeated ChatCount counts = 3;
 }
 
 message DeleteChatRequest {

@@ -1,4 +1,4 @@
-import type { Chat } from "../gen/podium/agent/v1/agent_pb";
+import type { Chat, ChatCount } from "../gen/podium/agent/v1/agent_pb";
 import { toDate } from "./format";
 import { plainMentions } from "./mentions";
 import { unread } from "./sharing";
@@ -122,17 +122,6 @@ export function whoseButtonLabel(w: Whose): string {
   return w === "yours" ? "Your chats" : whoseLabel(w);
 }
 
-/**
- * whoseOf: a chat every member was given and the viewer has not opened is the workspace's; one
- * somebody shared with them, by name or by a link they opened, is shared; the rest are theirs,
- * a Slack thread or pull request they spoke in among them.
- */
-export function whoseOf(c: Pick<Chat, "accessReason" | "sharedWithMe">): Whose {
-  if (c.accessReason === "workspace") return "workspace";
-  if (c.accessReason === "shared" || c.sharedWithMe) return "shared";
-  return "yours";
-}
-
 /** sourceOf is where a chat started: its surface, or "routine" for a routine's own chat. */
 export function sourceOf(c: Pick<Chat, "routineId" | "origin">): string {
   return c.routineId ? "routine" : originKey(c.origin);
@@ -140,11 +129,6 @@ export function sourceOf(c: Pick<Chat, "routineId" | "origin">): string {
 
 /** HOUSE stands for the house assistant (personality id "") in the assistant filter and the URL. */
 export const HOUSE = "house";
-
-/** assistantOf is the assistant filter's value for a chat: HOUSE, or its personality's id. */
-export function assistantOf(c: Pick<Chat, "personalityId">): string {
-  return c.personalityId || HOUSE;
-}
 
 /** ChatFilters is what the page is narrowed to. An empty source or assistant is "all". */
 export type ChatFilters = { q: string; whose: Whose; source: string; assistant: string };
@@ -190,29 +174,16 @@ export function matchesSearch(c: Searchable, q: string): boolean {
   return [c.title, ticket, plainMentions(c.preview)].some((text) => text.toLowerCase().includes(needle));
 }
 
-type Filterable = Searchable &
-  Pick<Chat, "accessReason" | "sharedWithMe" | "routineId" | "origin" | "personalityId" | "lastMessageAt" | "createdAt">;
-
-function passes(c: Filterable, f: ChatFilters, skip?: "whose" | "source"): boolean {
-  if (!matchesSearch(c, f.q)) return false;
-  if (f.assistant !== "" && assistantOf(c) !== f.assistant) return false;
-  if (skip !== "whose" && whoseOf(c) !== f.whose) return false;
-  if (skip !== "source" && f.source !== "" && sourceOf(c) !== f.source) return false;
-  return true;
-}
-
-/** applyFilters is the chats the page lists: every filter at once, newest first. */
-export function applyFilters<T extends Filterable>(chats: readonly T[], f: ChatFilters): T[] {
-  return newestFirst(chats.filter((c) => passes(c, f)));
-}
-
 /**
  * whoseCounts is how many chats each choice of the whose filter would list with the other
- * filters as they are, so the menu says what a choice holds before it is made.
+ * filters as they are, so the menu says what a choice holds before it is made. The conductor
+ * counts by whose and source (BrowseChats), with the search and the assistant already applied.
  */
-export function whoseCounts(chats: readonly Filterable[], f: ChatFilters): Record<Whose, number> {
+export function whoseCounts(counts: readonly ChatCount[], f: Pick<ChatFilters, "source">): Record<Whose, number> {
   const out: Record<Whose, number> = { yours: 0, shared: 0, workspace: 0 };
-  for (const c of chats) if (passes(c, f, "whose")) out[whoseOf(c)] += 1;
+  for (const n of counts) {
+    if (f.source === "" || n.source === f.source) out[n.whose as Whose] += n.matching;
+  }
   return out;
 }
 
@@ -224,23 +195,22 @@ export type SourceCount = { key: string; label: string; count: number };
  * filter, whatever the search and the assistant say, so typing does not reshuffle the control
  * under the cursor; each with how many chats it would list. `all` is the first pill's count.
  */
-export function sourceCounts(chats: readonly Filterable[], f: ChatFilters): { all: number; sources: SourceCount[] } {
-  const offered = new Set<string>();
-  const counts = new Map<string, number>();
+export function sourceCounts(
+  counts: readonly ChatCount[],
+  f: Pick<ChatFilters, "whose" | "source">,
+): { all: number; sources: SourceCount[] } {
+  const by = new Map<string, number>();
   let all = 0;
-  for (const c of chats) {
-    if (whoseOf(c) !== f.whose) continue;
-    const key = sourceOf(c);
-    offered.add(key);
-    if (!passes(c, f, "source")) continue;
-    all += 1;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+  for (const n of counts) {
+    if (n.whose !== f.whose) continue;
+    by.set(n.source, n.matching);
+    all += n.matching;
   }
   // A source named in a link stays on the strip with nothing in it, so it can be seen and undone.
-  if (f.source !== "") offered.add(f.source);
-  const sources = [...offered]
+  if (f.source !== "" && !by.has(f.source)) by.set(f.source, 0);
+  const sources = [...by.keys()]
     .sort(byOriginOrder)
-    .map((key) => ({ key, label: originLabel(key), count: counts.get(key) ?? 0 }));
+    .map((key) => ({ key, label: originLabel(key), count: by.get(key) ?? 0 }));
   return { all, sources };
 }
 

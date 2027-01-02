@@ -182,6 +182,9 @@ const (
 	AgentServiceCreateChatProcedure = "/podium.agent.v1.AgentService/CreateChat"
 	// AgentServiceListChatsProcedure is the fully-qualified name of the AgentService's ListChats RPC.
 	AgentServiceListChatsProcedure = "/podium.agent.v1.AgentService/ListChats"
+	// AgentServiceBrowseChatsProcedure is the fully-qualified name of the AgentService's BrowseChats
+	// RPC.
+	AgentServiceBrowseChatsProcedure = "/podium.agent.v1.AgentService/BrowseChats"
 	// AgentServiceListWorkItemsProcedure is the fully-qualified name of the AgentService's
 	// ListWorkItems RPC.
 	AgentServiceListWorkItemsProcedure = "/podium.agent.v1.AgentService/ListWorkItems"
@@ -521,6 +524,10 @@ type AgentServiceClient interface {
 	// ListChats returns the caller's own chats, newest first. Another login's chats are
 	// never returned.
 	ListChats(context.Context, *connect.Request[v1.ListChatsRequest]) (*connect.Response[v1.ListChatsResponse], error)
+	// BrowseChats is one page of every conversation the caller can open, most recently active
+	// first: what ListChats lists for them and the workspace's they have not opened. The search,
+	// the filters and the counts are over all of them, so a page needs no other read.
+	BrowseChats(context.Context, *connect.Request[v1.BrowseChatsRequest]) (*connect.Response[v1.BrowseChatsResponse], error)
 	// ListWorkItems is the Issues view: one row per issue or project the caller is involved in,
 	// from every issue tracker Podium is connected to (today Linear), each a conversation of its
 	// own, most recently active first. Involved is assigned or created it, asked Podium about it,
@@ -1018,6 +1025,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ListChats")),
 			connect.WithClientOptions(opts...),
 		),
+		browseChats: connect.NewClient[v1.BrowseChatsRequest, v1.BrowseChatsResponse](
+			httpClient,
+			baseURL+AgentServiceBrowseChatsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("BrowseChats")),
+			connect.WithClientOptions(opts...),
+		),
 		listWorkItems: connect.NewClient[v1.ListWorkItemsRequest, v1.ListWorkItemsResponse](
 			httpClient,
 			baseURL+AgentServiceListWorkItemsProcedure,
@@ -1400,6 +1413,7 @@ type agentServiceClient struct {
 	completeMcpOAuth           *connect.Client[v1.CompleteMcpOAuthRequest, v1.CompleteMcpOAuthResponse]
 	createChat                 *connect.Client[v1.CreateChatRequest, v1.CreateChatResponse]
 	listChats                  *connect.Client[v1.ListChatsRequest, v1.ListChatsResponse]
+	browseChats                *connect.Client[v1.BrowseChatsRequest, v1.BrowseChatsResponse]
 	listWorkItems              *connect.Client[v1.ListWorkItemsRequest, v1.ListWorkItemsResponse]
 	renameChat                 *connect.Client[v1.RenameChatRequest, v1.RenameChatResponse]
 	deleteChat                 *connect.Client[v1.DeleteChatRequest, v1.DeleteChatResponse]
@@ -1719,6 +1733,11 @@ func (c *agentServiceClient) CreateChat(ctx context.Context, req *connect.Reques
 // ListChats calls podium.agent.v1.AgentService.ListChats.
 func (c *agentServiceClient) ListChats(ctx context.Context, req *connect.Request[v1.ListChatsRequest]) (*connect.Response[v1.ListChatsResponse], error) {
 	return c.listChats.CallUnary(ctx, req)
+}
+
+// BrowseChats calls podium.agent.v1.AgentService.BrowseChats.
+func (c *agentServiceClient) BrowseChats(ctx context.Context, req *connect.Request[v1.BrowseChatsRequest]) (*connect.Response[v1.BrowseChatsResponse], error) {
+	return c.browseChats.CallUnary(ctx, req)
 }
 
 // ListWorkItems calls podium.agent.v1.AgentService.ListWorkItems.
@@ -2172,6 +2191,10 @@ type AgentServiceHandler interface {
 	// ListChats returns the caller's own chats, newest first. Another login's chats are
 	// never returned.
 	ListChats(context.Context, *connect.Request[v1.ListChatsRequest]) (*connect.Response[v1.ListChatsResponse], error)
+	// BrowseChats is one page of every conversation the caller can open, most recently active
+	// first: what ListChats lists for them and the workspace's they have not opened. The search,
+	// the filters and the counts are over all of them, so a page needs no other read.
+	BrowseChats(context.Context, *connect.Request[v1.BrowseChatsRequest]) (*connect.Response[v1.BrowseChatsResponse], error)
 	// ListWorkItems is the Issues view: one row per issue or project the caller is involved in,
 	// from every issue tracker Podium is connected to (today Linear), each a conversation of its
 	// own, most recently active first. Involved is assigned or created it, asked Podium about it,
@@ -2665,6 +2688,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ListChats")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceBrowseChatsHandler := connect.NewUnaryHandler(
+		AgentServiceBrowseChatsProcedure,
+		svc.BrowseChats,
+		connect.WithSchema(agentServiceMethods.ByName("BrowseChats")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceListWorkItemsHandler := connect.NewUnaryHandler(
 		AgentServiceListWorkItemsProcedure,
 		svc.ListWorkItems,
@@ -3097,6 +3126,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceCreateChatHandler.ServeHTTP(w, r)
 		case AgentServiceListChatsProcedure:
 			agentServiceListChatsHandler.ServeHTTP(w, r)
+		case AgentServiceBrowseChatsProcedure:
+			agentServiceBrowseChatsHandler.ServeHTTP(w, r)
 		case AgentServiceListWorkItemsProcedure:
 			agentServiceListWorkItemsHandler.ServeHTTP(w, r)
 		case AgentServiceRenameChatProcedure:
@@ -3424,6 +3455,10 @@ func (UnimplementedAgentServiceHandler) CreateChat(context.Context, *connect.Req
 
 func (UnimplementedAgentServiceHandler) ListChats(context.Context, *connect.Request[v1.ListChatsRequest]) (*connect.Response[v1.ListChatsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.AgentService.ListChats is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) BrowseChats(context.Context, *connect.Request[v1.BrowseChatsRequest]) (*connect.Response[v1.BrowseChatsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("podium.agent.v1.AgentService.BrowseChats is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) ListWorkItems(context.Context, *connect.Request[v1.ListWorkItemsRequest]) (*connect.Response[v1.ListWorkItemsResponse], error) {

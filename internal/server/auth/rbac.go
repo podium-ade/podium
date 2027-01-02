@@ -145,6 +145,7 @@ var catalog = map[string]rule{
 	agentv1connect.AgentServiceListLinearCatalogProcedure: signedIn(),
 	agentv1connect.AgentServiceCreateChatProcedure:        edit(access.Chat),
 	agentv1connect.AgentServiceListChatsProcedure:         view(access.Chat),
+	agentv1connect.AgentServiceBrowseChatsProcedure:       view(access.Chat),
 	// The Linear view: the conductor lists a member only the issues they touched, and an admin
 	// or owner (X-Podium-Infra) every one.
 	agentv1connect.AgentServiceListWorkItemsProcedure: view(access.Issues),
