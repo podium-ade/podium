@@ -104,8 +104,18 @@ var Backends = []Backend{{
 			Efforts: fullEfforts,
 		},
 		{
-			ID: "claude-sonnet-5-5", DisplayName: "Claude Sonnet 5.5",
+			ID: "claude-opus-5-6", DisplayName: "Claude Opus 5.6",
+			Note:          "The newest Opus. For long-running agentic coding and knowledge work.",
+			ContextTokens: 1_000_000, Efforts: fullEfforts,
+		},
+		{
+			ID: "claude-sonnet-5-6", DisplayName: "Claude Sonnet 5.6",
 			Note:          "The best combination of speed and intelligence.",
+			ContextTokens: 1_000_000, Efforts: fullEfforts,
+		},
+		{
+			ID: "claude-sonnet-5-5", DisplayName: "Claude Sonnet 5.5",
+			Note:          "The previous Sonnet. Pin it when a playbook is tuned to it.",
 			ContextTokens: 1_000_000, Efforts: fullEfforts,
 		},
 		{
@@ -125,7 +135,7 @@ var Backends = []Backend{{
 		},
 		{
 			ID: "claude-sonnet-5", DisplayName: "Claude Sonnet 5",
-			Note:          "The previous Sonnet.",
+			Note:          "An older Sonnet.",
 			ContextTokens: 1_000_000, Efforts: fullEfforts,
 		},
 		{
