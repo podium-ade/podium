@@ -498,8 +498,7 @@ export function Header() {
                 ref={inputRef}
                 id="nav-search"
                 type="search"
-                placeholder={chatty ? "Search chats and pages" : "Search pages"}
-                title={`Search (${shortcutLabel})`}
+                placeholder="Search"
                 autoComplete="off"
                 spellCheck={false}
                 aria-controls="app-nav-list"
@@ -507,11 +506,17 @@ export function Header() {
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onSearchKey}
                 className={cn(
-                  "peer block min-h-11 w-full rounded-md border border-line-strong bg-panel pr-3 pl-10 text-sm text-fg placeholder:text-muted",
-                  "hover:border-muted focus-visible:border-line-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "peer block min-h-11 w-full rounded-md border border-border bg-background pr-16 pl-10 text-sm text-fg placeholder:text-muted",
+                  "hover:border-line-strong focus-visible:border-line-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   "[&::-webkit-search-cancel-button]:appearance-none",
                 )}
               />
+              <kbd
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded-sm md:block border border-border bg-raised px-1.5 font-mono text-xs leading-5 font-semibold whitespace-nowrap text-muted peer-[:not(:placeholder-shown)]:hidden"
+              >
+                {shortcutLabel}
+              </kbd>
             </div>
             <button
               type="button"
