@@ -1,5 +1,5 @@
-import { timestampDate } from "@bufbuild/protobuf/wkt";
-import type { Reminder, Routine } from "../gen/podium/agent/v1/agent_pb";
+import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
+import type { Reminder, Routine, RoutineRun } from "../gen/podium/agent/v1/agent_pb";
 import type { Viewer } from "./identity";
 import { ago, type AppNotification, type NotificationKind } from "./notifications";
 import { can } from "./rbac";
@@ -231,49 +231,123 @@ export function comingUp(
 
 export type OutcomeStatus = "running" | "done" | "failed";
 
-/** Outcome is what one routine's latest run came to. */
+/** Outcome is what one run came to: one row of the card. */
 export type Outcome = {
   id: string;
-  name: string;
+  /** title is what the run was about, a pull request or a ticket, or else the routine's name. */
+  title: string;
+  /** routine is the routine's name, when the title is not it. */
+  routine: string;
   status: OutcomeStatus;
-  /** at is when that run was, undefined while one is running. */
+  /** at is when that run ended, undefined while it is going. */
   at?: number;
+  /** summary is the line the run reported, or the start of its answer. */
+  summary: string;
   href: string;
-  /** trigger is what sets the routine off, for the mark beside its name. */
+  /** trigger is what sets the routine off, for the mark beside the title. */
   trigger: string;
 };
 
+const OUTCOMES = 5;
+/** PER_ROUTINE keeps one busy routine from pushing every other one off the card. */
+const PER_ROUTINE = 3;
+/** OUTCOME_ROUTINES is how many routines' runs are read for the card. */
+export const OUTCOME_ROUTINES = 6;
+
+/** bySubject is a routine that runs in the conversation of what it is about: each of its runs
+ *  has a subject, and an outcome, of its own. */
+const bySubject = (r: Routine) => r.chatMode === "subject";
+
+const outcomeStatus = (status: string): OutcomeStatus | undefined =>
+  status === "running" || status === "done" || status === "failed" ? status : undefined;
+
+const millis = (ts?: Timestamp) => (ts ? timestampDate(ts).getTime() : 0);
+
 /**
- * routineOutcomes is the routines whose latest run said or broke something, the running ones
- * first and then the most recent. Runs that found nothing to do are counted, not listed: a
- * quiet run is the routine working, and a row each would bury the ones worth reading.
+ * outcomeRoutines is the routines whose runs are worth reading for the card, the running ones
+ * first and then the latest to run. One that last found nothing to do is not, unless its runs
+ * are each about something else: a quiet look at one pull request does not undo what it said
+ * of another.
+ */
+export function outcomeRoutines(routines: readonly Routine[]): Routine[] {
+  return routines
+    .filter((r) => r.running || outcomeStatus(r.lastRunStatus) || (bySubject(r) && r.lastRunStatus !== ""))
+    .sort(
+      (a, b) =>
+        Number(b.running || b.lastRunStatus === "running") - Number(a.running || a.lastRunStatus === "running") ||
+        millis(b.lastRunAt) - millis(a.lastRunAt),
+    );
+}
+
+/**
+ * routineOutcomes is what the routines' runs came to, the running ones first and then the most
+ * recent. `runs` is each routine's latest runs, newest first, by routine id. A routine with a
+ * chat of its own has one row, its latest run; one that runs in each pull request's or ticket's
+ * conversation has a row for each of the last few. Runs that found nothing to do are counted,
+ * not listed: a row each would bury the ones worth reading.
  */
 export function routineOutcomes(
   routines: readonly Routine[],
-  limit = 4,
+  runs: Readonly<Record<string, readonly RoutineRun[] | undefined>>,
 ): { shown: Outcome[]; more: number; quiet: number; waiting: { name: string; text: string }[] } {
-  const lastAt = (r: Routine) => (r.lastRunAt ? timestampDate(r.lastRunAt).getTime() : 0);
-  const loud = routines
-    .filter((r) => r.running || ((r.lastRunStatus === "done" || r.lastRunStatus === "failed") && r.lastRunAt))
-    .sort((a, b) => Number(b.running) - Number(a.running) || lastAt(b) - lastAt(a));
-  const shown = loud.slice(0, limit).map(
-    (r): Outcome => ({
-      id: r.id,
-      name: r.name,
-      status: r.running ? "running" : r.lastRunStatus === "failed" ? "failed" : "done",
-      ...(r.running ? {} : { at: lastAt(r) }),
-      href: routinePath(r),
-      trigger: r.trigger,
-    }),
+  const rows = outcomeRoutines(routines).flatMap((r) => {
+    const mine = outcomesOf(r, runs[r.id] ?? []);
+    return mine.map((o) => ({ routineId: r.id, o }));
+  });
+  rows.sort(
+    (a, b) =>
+      Number(b.o.status === "running") - Number(a.o.status === "running") || (b.o.at ?? 0) - (a.o.at ?? 0),
   );
+  const top = rows.slice(0, OUTCOMES);
+  const onCard = new Set(top.map((x) => x.routineId));
+  const said = new Set(rows.map((x) => x.routineId));
   return {
-    shown,
-    more: loud.length - shown.length,
-    quiet: routines.filter((r) => !r.running && r.lastRunStatus === "idle").length,
+    shown: top.map((x) => x.o),
+    more: [...said].filter((id) => !onCard.has(id)).length,
+    quiet: routines.filter((r) => !r.running && r.lastRunStatus === "idle" && !said.has(r.id)).length,
     waiting: routines
       .filter((r) => r.enabled && onEvents(r) && r.pendingEvents > 0)
       .map((r) => ({ name: r.name, text: waitingText(r.pendingEvents) })),
   };
+}
+
+function outcomesOf(r: Routine, runs: readonly RoutineRun[]): Outcome[] {
+  const seen = new Set<string>();
+  const out: Outcome[] = [];
+  for (const run of runs) {
+    const status = outcomeStatus(run.status);
+    // The latest in each conversation: a second review of a pull request replaces the first.
+    if (!status || seen.has(run.chatId)) continue;
+    seen.add(run.chatId);
+    const about = run.chatId !== "" && run.chatTitle !== "";
+    out.push({
+      id: run.id,
+      title: about ? run.chatTitle : r.name,
+      routine: about ? r.name : "",
+      status,
+      ...(status === "running" ? {} : { at: millis(run.finishedAt ?? run.createdAt) }),
+      summary: run.summary,
+      href: run.chatId ? `/agent/chat/${run.chatId}` : routinePath(r),
+      trigger: r.trigger,
+    });
+    if (out.length === (bySubject(r) ? PER_ROUTINE : 1)) return out;
+  }
+  if (out.length > 0) return out;
+  // Its runs are not in hand: what the routine's own row says of the latest stands for them.
+  const status = r.running ? "running" : outcomeStatus(r.lastRunStatus);
+  if (!status) return [];
+  return [
+    {
+      id: r.id,
+      title: r.name,
+      routine: "",
+      status,
+      ...(status === "running" ? {} : { at: millis(r.lastRunAt) }),
+      summary: "",
+      href: routinePath(r),
+      trigger: r.trigger,
+    },
+  ];
 }
 
 /** clockOrDay is when a finished run was, short: its time today, else its day. */

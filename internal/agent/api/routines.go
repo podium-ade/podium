@@ -15,9 +15,11 @@ package api
 // member can read.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -403,7 +405,81 @@ func (s *AgentService) ListRoutineRuns(
 	for _, run := range runs {
 		out = append(out, routineRunToProto(run))
 	}
+	s.describeRuns(ctx, r, login, out)
 	return connect.NewResponse(&agentv1.ListRoutineRunsResponse{Runs: out, NextCursor: next}), nil
+}
+
+// describeRuns says what each run was about and, for one that reported no line of its own, what
+// it answered. Both come from the chat the run happened in, so a run in a chat the caller may not
+// read keeps neither.
+func (s *AgentService) describeRuns(ctx context.Context, r store.Routine, login string, runs []*agentv1.RoutineRun) {
+	titles, unread := map[string]string{}, map[string]bool{}
+	var ids []string
+	for _, run := range runs {
+		chatID := cmp.Or(run.GetChatId(), r.ChatID)
+		if _, seen := titles[chatID]; !seen && !unread[chatID] && chatID != "" {
+			if chat, err := s.readableChat(ctx, chatID, login); err == nil {
+				titles[chatID] = chat.Title
+			} else {
+				unread[chatID] = true
+			}
+		}
+		if chatID == "" || unread[chatID] {
+			continue
+		}
+		if run.GetChatId() != "" {
+			run.ChatTitle = titles[chatID]
+		}
+		if run.GetSummary() == "" && run.GetStatus() != store.RoutineRunRunning {
+			ids = append(ids, run.GetId())
+		}
+	}
+	answers, err := s.store.RoutineRunAnswers(ctx, ids)
+	if err != nil {
+		s.logger.WarnContext(ctx, "reading what a routine's runs answered failed", "routine_id", r.ID, "error", err)
+		return
+	}
+	for _, run := range runs {
+		if run.GetSummary() == "" {
+			run.Summary = answerLine(answers[run.GetId()])
+		}
+	}
+}
+
+// readableChat is a chat the caller may read, as opening it would decide.
+func (s *AgentService) readableChat(ctx context.Context, chatID, login string) (store.Chat, error) {
+	if err := s.stillReadable(ctx, chatID, login); err != nil {
+		return store.Chat{}, err
+	}
+	chat, err := s.store.GetChat(ctx, chatID)
+	if err != nil {
+		return store.Chat{}, err
+	}
+	return chat, s.mayReadChatPlaybooks(ctx, chat)
+}
+
+// maxAnswerLine bounds answerLine, in runes: about three lines of a card.
+const maxAnswerLine = 280
+
+var (
+	markdownLink = regexp.MustCompile(`\[([^\]]+)\]\([^)\s]+\)`)
+	bareURL      = regexp.MustCompile(`<?https?://[^\s>]+>?`)
+	// leadIn is the word left naming a link that was taken out: "… is ok to merge. Review:".
+	leadIn = regexp.MustCompile(`([.!?])\s+\w+:$`)
+)
+
+// answerLine is an answer's first paragraph as plain text on one line, without its links.
+func answerLine(answer string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(strings.ReplaceAll(answer, "\r\n", "\n")), "\n\n")
+	first = markdownLink.ReplaceAllString(first, "$1")
+	first = bareURL.ReplaceAllString(first, "")
+	first = strings.NewReplacer("**", "", "`", "").Replace(first)
+	first = strings.TrimLeft(strings.Join(strings.Fields(first), " "), "#> ")
+	first = strings.TrimRight(leadIn.ReplaceAllString(first, "$1"), ": ")
+	if r := []rune(first); len(r) > maxAnswerLine {
+		first = strings.TrimSpace(string(r[:maxAnswerLine-1])) + "…"
+	}
+	return first
 }
 
 // ListRoutineRevisions is the history of what one of the caller's routines was told to do.
@@ -879,7 +955,12 @@ func (s *AgentService) routineToProto(ctx context.Context, r store.Routine) *age
 		out.Running = true
 	}
 	if last, err := s.store.LastRoutineRuns(ctx, []string{r.ID}); err == nil {
-		out.LastRunStatus = last[r.ID].Status
+		l, ran := last[r.ID]
+		out.LastRunStatus = l.Status
+		// The store's own last_run_at is the schedule's; a routine on events never has one.
+		if ran && (r.LastRunAt == nil || l.At.After(*r.LastRunAt)) {
+			out.LastRunAt = timestamppb.New(l.At)
+		}
 	}
 	return out
 }

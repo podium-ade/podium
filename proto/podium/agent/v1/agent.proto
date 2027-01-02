@@ -479,6 +479,8 @@ message RoutineRun {
   string trigger = 3;
   // status is running, done, idle, failed, skipped_overlap or skipped_paused.
   string status = 4;
+  // summary is the line the run reported of itself. A run that reported none, as one that starts
+  // a playbook right away, has the first lines of its answer here instead, as plain text.
   string summary = 5;
   string turn_id = 6;
   // cost_usd is the run's turn's cost, 0 while it runs or when it reported none.
@@ -488,6 +490,8 @@ message RoutineRun {
   // chat_id is the chat the run happened in when it was not the routine's own: the Linear
   // issue's or project's conversation its events were about.
   string chat_id = 10;
+  // chat_title is that chat's title, "" when the caller may not read it.
+  string chat_title = 11;
 }
 
 // RoutineDraft is what a person writes.

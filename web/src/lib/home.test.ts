@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { ReminderSchema, RoutineSchema } from "../gen/podium/agent/v1/agent_pb";
+import { ReminderSchema, RoutineRunSchema, RoutineSchema } from "../gen/podium/agent/v1/agent_pb";
 import { IdentityKind } from "../gen/podium/v1/identity_pb";
 import {
   clockOrDay,
@@ -261,19 +261,30 @@ describe("comingUp", () => {
 });
 
 describe("routineOutcomes", () => {
+  const run = (over: MessageInitShape<typeof RoutineRunSchema>) =>
+    create(RoutineRunSchema, { status: "done", createdAt: at("2026-11-24T08:00:00Z"), ...over });
+
   it("lists the running ones first, then the latest to say or break something", () => {
-    const { shown, quiet, waiting, more } = routineOutcomes([
-      routine({ id: "a", name: "Morning order digest", lastRunStatus: "done", lastRunAt: at("2026-11-24T08:00:00Z") }),
-      routine({ id: "b", name: "Weekly sales report", lastRunStatus: "failed", lastRunAt: at("2026-11-24T09:00:00Z") }),
-      routine({ id: "c", name: "Fix failing CI", trigger: "github", running: true, lastRunStatus: "done", lastRunAt: at("2026-11-20T09:00:00Z") }),
-      routine({ id: "d", name: "Low-stock sweep", lastRunStatus: "idle", lastRunAt: at("2026-11-24T10:00:00Z") }),
-      routine({ id: "e", name: "Fix merge conflicts", trigger: "github", pendingEvents: 2, chatId: "" }),
-      routine({ id: "f", name: "Never ran" }),
-    ]);
-    expect(shown.map((o) => [o.name, o.status])).toEqual([
-      ["Fix failing CI", "running"],
-      ["Weekly sales report", "failed"],
-      ["Morning order digest", "done"],
+    const { shown, quiet, waiting, more } = routineOutcomes(
+      [
+        routine({ id: "a", name: "Morning order digest", lastRunStatus: "done", lastRunAt: at("2026-11-24T08:00:00Z") }),
+        routine({ id: "b", name: "Weekly sales report", lastRunStatus: "failed", lastRunAt: at("2026-11-24T09:00:00Z") }),
+        routine({ id: "c", name: "Fix failing CI", trigger: "github", lastRunStatus: "running" }),
+        routine({ id: "d", name: "Low-stock sweep", lastRunStatus: "idle", lastRunAt: at("2026-11-24T10:00:00Z") }),
+        routine({ id: "e", name: "Fix merge conflicts", trigger: "github", pendingEvents: 2, chatId: "" }),
+        routine({ id: "f", name: "Never ran" }),
+      ],
+      {
+        a: [
+          run({ id: "a2", summary: "42 orders", finishedAt: at("2026-11-24T08:01:00Z") }),
+          run({ id: "a1", summary: "yesterday's" }),
+        ],
+      },
+    );
+    expect(shown.map((o) => [o.title, o.status, o.summary])).toEqual([
+      ["Fix failing CI", "running", ""],
+      ["Weekly sales report", "failed", ""],
+      ["Morning order digest", "done", "42 orders"],
     ]);
     expect(shown[0]?.at).toBeUndefined();
     expect(shown[0]?.trigger).toBe("github");
@@ -282,19 +293,36 @@ describe("routineOutcomes", () => {
     expect(waiting).toEqual([{ name: "Fix merge conflicts", text: "2 events" }]);
   });
 
-  it("opens a routine with no chat of its own on its page", () => {
-    const { shown } = routineOutcomes([
-      routine({ id: "rtn_9", chatId: "", trigger: "github", lastRunStatus: "done", lastRunAt: at("2026-11-24T08:00:00Z") }),
+  it("gives each pull request a review looked at a row of its own, its latest run", () => {
+    const review = routine({ id: "rv", name: "Review pull requests", trigger: "github", chatMode: "subject", chatId: "", lastRunStatus: "idle" });
+    const pr = (n: number, over: MessageInitShape<typeof RoutineRunSchema> = {}) =>
+      run({ id: `r${n}`, chatId: `c${n}`, chatTitle: `#${n}: A change`, summary: `Verdict ${n}`, finishedAt: at(`2026-11-24T0${n}:00:00Z`), ...over });
+    const { shown, quiet } = routineOutcomes([review], {
+      rv: [pr(6, { status: "running", summary: "", finishedAt: undefined }), pr(5), pr(5, { id: "older", summary: "Old" }), pr(4, { chatTitle: "" }), pr(3)],
+    });
+    expect(shown.map((o) => [o.title, o.routine, o.status, o.summary, o.href])).toEqual([
+      ["#6: A change", "Review pull requests", "running", "", "/agent/chat/c6"],
+      ["#5: A change", "Review pull requests", "done", "Verdict 5", "/agent/chat/c5"],
+      // A conversation the viewer may not read has no title to give.
+      ["Review pull requests", "", "done", "Verdict 4", "/agent/chat/c4"],
     ]);
+    expect(quiet).toBe(0);
+  });
+
+  it("opens a routine with no chat of its own on its page", () => {
+    const { shown } = routineOutcomes(
+      [routine({ id: "rtn_9", chatId: "", trigger: "github", lastRunStatus: "done", lastRunAt: at("2026-11-24T08:00:00Z") })],
+      {},
+    );
     expect(shown[0]?.href).toBe("/agent/routines/rtn_9");
   });
 
-  it("says how many more there are past the few it shows", () => {
-    const six = Array.from({ length: 6 }, (_, i) =>
+  it("says how many more routines there are past the few it shows", () => {
+    const seven = Array.from({ length: 7 }, (_, i) =>
       routine({ id: `r${i}`, lastRunStatus: "done", lastRunAt: at(`2026-11-24T0${i}:00:00Z`) }),
     );
-    const { shown, more } = routineOutcomes(six);
-    expect(shown).toHaveLength(4);
+    const { shown, more } = routineOutcomes(seven, {});
+    expect(shown).toHaveLength(5);
     expect(more).toBe(2);
   });
 });

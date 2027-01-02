@@ -3914,7 +3914,8 @@ work on?*, with the model picker, attachments and mentions of any composer. Send
 chat and opens it at `/agent/chat/<id>`. Under the box are a row of starters, which write the
 start of a message into it and send nothing, and what is waiting on the viewer: **Needs you**
 (open notifications that ask something of them), **Coming up** (reminders and routines' next
-runs on one agenda) and **Routine outcomes** (what each routine's latest run came to). With
+runs on one agenda) and **Routine outcomes** (what the latest runs came to: one row for a routine with its own
+chat, and one for each of the last few pull requests or tickets for a routine that runs in theirs). With
 personal assistants the name in the heading is a picker, and `/?assistant=<id>` picks one.
 Somebody whose roles do not include routines sees only the box and *Needs you*. `/agent/chat`
 with no chat in it redirects to Home.

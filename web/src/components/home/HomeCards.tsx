@@ -26,6 +26,8 @@ import {
   clockOrDay,
   comingUp,
   needsYou,
+  OUTCOME_ROUTINES,
+  outcomeRoutines,
   routineOutcomes,
   type Need,
   type NeedKind,
@@ -378,9 +380,10 @@ const OUTCOME_LOOK: Record<Outcome["status"], { tone: Tone; word: string }> = {
 };
 
 /**
- * RoutineOutcomes is what the viewer's routines last did: the ones running now, then the ones
- * whose latest run said something or failed, each with the line that run reported. Runs that
- * found nothing to do are one sentence at the foot.
+ * RoutineOutcomes is what the viewer's routines last did: the runs going now, then the latest
+ * that said something or failed, each with the line it reported or the start of its answer. A
+ * routine that runs in each pull request's or ticket's conversation has a row for each of the
+ * last few. Runs that found nothing to do are one sentence at the foot.
  */
 export function RoutineOutcomes({ order }: { order: number }) {
   const routines = useQuery({
@@ -388,17 +391,22 @@ export function RoutineOutcomes({ order }: { order: number }) {
     queryFn: () => agent.listRoutines({}),
     refetchInterval: 60_000,
   });
-  const { shown, more, quiet, waiting } = routineOutcomes(routines.data?.routines ?? []);
-  // The line each of those runs reported. It is the run's, not the routine's, so it is read
-  // per routine, and only for the few on screen.
+  const all = routines.data?.routines ?? [];
+  // What a run came to is the run's, not the routine's, so it is read per routine, and only for
+  // the few that could be on the card.
+  const read = outcomeRoutines(all).slice(0, OUTCOME_ROUTINES);
   const latest = useQueries({
-    queries: shown.map((o) => ({
-      queryKey: ["agent", "routine-runs", o.id, "latest"],
-      queryFn: async () =>
-        (await agent.listRoutineRuns({ id: o.id, includeIdle: false, page: { limit: 1 } })).runs[0]?.summary ?? "",
+    queries: read.map((r) => ({
+      queryKey: ["agent", "routine-runs", r.id, "latest"],
+      queryFn: async () => (await agent.listRoutineRuns({ id: r.id, includeIdle: false, page: { limit: 8 } })).runs,
       refetchInterval: 60_000,
     })),
   });
+  const { shown, more, quiet, waiting } = routineOutcomes(
+    all,
+    Object.fromEntries(read.map((r, i) => [r.id, latest[i]?.data])),
+  );
+  const loading = routines.isPending || latest.some((q) => q.isPending);
   const now = useNow();
   const zone = browserZone();
   const total = routines.data?.routines.length ?? 0;
@@ -416,7 +424,7 @@ export function RoutineOutcomes({ order }: { order: number }) {
         </Link>
       }
     >
-      {routines.isPending ? (
+      {loading ? (
         <Rows loading>{null}</Rows>
       ) : routines.isLoadingError ? (
         <Quiet icon={CircleAlert}>Your routines could not be loaded.</Quiet>
@@ -428,8 +436,8 @@ export function RoutineOutcomes({ order }: { order: number }) {
         </Quiet>
       ) : (
         <ul data-testid="home-outcomes">
-          {shown.map((o, i) => (
-            <OutcomeRow key={o.id} outcome={o} summary={latest[i]?.data ?? ""} now={now} zone={zone} />
+          {shown.map((o) => (
+            <OutcomeRow key={o.id} outcome={o} now={now} zone={zone} />
           ))}
         </ul>
       )}
@@ -445,12 +453,10 @@ export function RoutineOutcomes({ order }: { order: number }) {
 
 function OutcomeRow({
   outcome: o,
-  summary,
   now,
   zone,
 }: {
   outcome: Outcome;
-  summary: string;
   now: number;
   zone: string;
 }) {
@@ -462,16 +468,17 @@ function OutcomeRow({
           <span className="flex min-w-0 items-center gap-2">
             <Badge tone={look.tone}>{look.word}</Badge>
             {o.trigger === "github" || o.trigger === "linear" ? <OriginMark origin={o.trigger} /> : null}
-            <span className="min-w-0 truncate text-sm leading-5 font-semibold text-fg">{o.name}</span>
+            <span className="min-w-0 truncate text-sm leading-5 font-semibold text-fg">{o.title}</span>
             {o.at ? (
               <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
                 {clockOrDay(o.at, new Date(now), zone)}
               </span>
             ) : null}
           </span>
-          {summary ? (
+          {o.summary || o.routine ? (
             <span className="mt-1.5 line-clamp-2 block text-sm leading-5 text-soft [overflow-wrap:anywhere]">
-              {summary}
+              {o.routine ? <span className="text-muted">{o.routine}{o.summary ? " · " : ""}</span> : null}
+              {o.summary}
             </span>
           ) : null}
         </span>

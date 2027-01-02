@@ -225,6 +225,19 @@ select distinct on (routine_id) routine_id, status, created_at, finished_at from
 where routine_id = any(@routine_ids::text[]) and status not in ('skipped_overlap', 'skipped_paused')
 order by routine_id, created_at desc;
 
+-- RoutineRunAnswers is what each of these runs answered: its turn's answer, or, when the turn only
+-- started a task, the last answer of the turn's tasks.
+-- name: RoutineRunAnswers :many
+select r.id, coalesce(
+         nullif(t.final_text, ''),
+         (select d.final_text from delegations d
+           where d.turn_id = t.id and d.final_text <> ''
+           order by d.created_at desc, d.id desc limit 1),
+         '')::text as answer
+  from routine_runs r
+  join turns t on t.id = r.turn_id
+ where r.id = any(@ids::text[]);
+
 -- DueToResume is every routine Podium paused until a moment that has passed: a spend cap's
 -- day is over.
 -- name: DueToResume :many
