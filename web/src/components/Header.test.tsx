@@ -416,7 +416,7 @@ describe("Header", () => {
     }
   });
 
-  it("lists the viewer's chats under the work pages, with All chats at their head", async () => {
+  it("lists the viewer's chats under the work pages, with All chats after them", async () => {
     api.listChats.mockResolvedValue({
       chats: [chat("old", 90, { title: "Supplier price list" }), chat("new", 2, { title: "Checkout tests failing" })],
     });
@@ -426,10 +426,10 @@ describe("Header", () => {
     expect(rows.map((row) => row.textContent)).toEqual(["Checkout tests failing", "Supplier price list"]);
     expect(rows[0]).toHaveAttribute("href", "/agent/chat/new");
     expect(api.listChats).toHaveBeenCalledWith({ page: { limit: 200, cursor: "" } });
-    // All chats comes before the rows, and New chat starts on Home.
-    const all = within(chats).getByTestId("chat-all");
+    // All chats comes after the rows, and New chat starts on Home.
+    const all = screen.getByTestId("chat-all");
     expect(all).toHaveAttribute("href", "/agent/chats");
-    expect(all.compareDocumentPosition(rows[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all.compareDocumentPosition(rows[1]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(within(chats).getByRole("link", { name: "New chat" })).toHaveAttribute("href", "/");
     // The chats come after the work pages, in the same panel.
     const work = screen.getByRole("group", { name: "Work" });
@@ -555,7 +555,7 @@ describe("Header", () => {
       "Newsletter draft",
       "Round tax per line item",
     ]);
-    const all = within(chats).getByTestId("chat-all");
+    const all = screen.getByTestId("chat-all");
     expect(all).toHaveTextContent("Search all chats");
     expect(all).toHaveAttribute("href", "/agent/chats?q=tax");
 
@@ -664,9 +664,9 @@ describe("Header", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(screen.getByRole("link", { name: "New chat" })).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
-    expect(screen.getByTestId("chat-all")).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}");
     expect(screen.getByTestId("chat-row")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByTestId("chat-all")).toHaveFocus();
   });
 
   it("keeps the keyboard on the button that swaps the panels back", async () => {

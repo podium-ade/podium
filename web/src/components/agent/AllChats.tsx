@@ -489,7 +489,7 @@ export function AllChats() {
                         </span>
                       </TableCell>
                       <TableCell className="px-4">
-                        <span className="inline-flex items-center gap-2 text-fg">
+                        <span className="flex items-center gap-2 text-fg">
                           <OriginMark origin={source} />
                           {sourceName(source)}
                         </span>

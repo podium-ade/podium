@@ -326,7 +326,7 @@ describe("HomePage", () => {
       ],
     });
     api.listRoutineRuns.mockImplementation(({ id }: { id: string }) =>
-      Promise.resolve({ runs: id === "rtn_1" ? [{ summary: "42 orders, 3 flagged for review." }] : [] }),
+      Promise.resolve({ runs: id === "rtn_1" ? [{ id: "run_1", status: "done", chatId: "", chatTitle: "", summary: "42 orders, 3 flagged for review." }] : [] }),
     );
     mount();
     const coming = within(await screen.findByTestId("home-coming-up"));

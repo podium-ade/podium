@@ -954,6 +954,23 @@ func (s *Store) ListRoutineRuns(ctx context.Context, routineID string, includeId
 	return out, next, nil
 }
 
+// RoutineRunAnswers is what each named run answered, by run id. A run with no turn yet, or that
+// answered nothing, has "" or is missing.
+func (s *Store) RoutineRunAnswers(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.RoutineRunAnswers(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the answers of %d routine runs: %w", len(ids), err)
+	}
+	for _, r := range rows {
+		out[r.ID] = r.Answer
+	}
+	return out, nil
+}
+
 // RunningRoutineRuns is every run not yet settled, oldest first.
 func (s *Store) RunningRoutineRuns(ctx context.Context) ([]RoutineRun, error) {
 	rows, err := s.q.RunningRoutineRuns(ctx)

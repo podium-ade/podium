@@ -3,6 +3,7 @@ package deploy
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -85,6 +86,39 @@ class H(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("127.0.0.1", int(os.environ["HINDSIGHT_API_PORT"])), H).serve_forever()
 `
 
+var (
+	portsMu    sync.Mutex
+	portsGiven = map[int]bool{}
+)
+
+// enginePort is a port for the fake engine to bind. The supervisor reads it from its
+// environment, so it cannot be handed over as an open listener. A port the kernel picked and
+// that was then closed can be picked again by anything else that asks for port 0, or become
+// the local end of a connection, before the engine binds it, and the engine then dies with
+// "Address already in use" for as long as its holder lives. So it is chosen below the
+// ephemeral range, which the kernel never hands out on its own, and only among the ports this
+// package has not already given to another test.
+func enginePort(t *testing.T) int {
+	t.Helper()
+	portsMu.Lock()
+	defer portsMu.Unlock()
+	for range 200 {
+		port := 20000 + rand.IntN(10000)
+		if portsGiven[port] {
+			continue
+		}
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			continue
+		}
+		require.NoError(t, l.Close())
+		portsGiven[port] = true
+		return port
+	}
+	t.Fatal("no free port to give the engine")
+	return 0
+}
+
 type supervised struct {
 	cmd     *exec.Cmd
 	dir     string
@@ -101,10 +135,7 @@ func supervise(t *testing.T, extra ...string) *supervised {
 	}
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "hindsight-api"), []byte(fakeEngine), 0o755))
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	port := l.Addr().(*net.TCPAddr).Port
-	require.NoError(t, l.Close())
+	port := enginePort(t)
 
 	s := &supervised{
 		dir: dir, engine: filepath.Join(dir, "env.json"), stopped: make(chan error, 1),

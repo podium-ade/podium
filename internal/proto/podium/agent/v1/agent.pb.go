@@ -514,7 +514,9 @@ type RoutineRun struct {
 	// Linear events it was given).
 	Trigger string `protobuf:"bytes,3,opt,name=trigger,proto3" json:"trigger,omitempty"`
 	// status is running, done, idle, failed, skipped_overlap or skipped_paused.
-	Status  string `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	Status string `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	// summary is the line the run reported of itself. A run that reported none, as one that starts
+	// a playbook right away, has the first lines of its answer here instead, as plain text.
 	Summary string `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
 	TurnId  string `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
 	// cost_usd is the run's turn's cost, 0 while it runs or when it reported none.
@@ -523,7 +525,9 @@ type RoutineRun struct {
 	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
 	// chat_id is the chat the run happened in when it was not the routine's own: the Linear
 	// issue's or project's conversation its events were about.
-	ChatId        string `protobuf:"bytes,10,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	ChatId string `protobuf:"bytes,10,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	// chat_title is that chat's title, "" when the caller may not read it.
+	ChatTitle     string `protobuf:"bytes,11,opt,name=chat_title,json=chatTitle,proto3" json:"chat_title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -624,6 +628,13 @@ func (x *RoutineRun) GetFinishedAt() *timestamppb.Timestamp {
 func (x *RoutineRun) GetChatId() string {
 	if x != nil {
 		return x.ChatId
+	}
+	return ""
+}
+
+func (x *RoutineRun) GetChatTitle() string {
+	if x != nil {
+		return x.ChatTitle
 	}
 	return ""
 }
@@ -19990,7 +20001,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\bcommands\x18\x06 \x03(\tR\bcommands\x12,\n" +
 	"\x12podium_people_only\x18\a \x01(\bR\x10podiumPeopleOnly\x12\x1f\n" +
 	"\vrecent_days\x18\b \x01(\x05R\n" +
-	"recentDays\"\xee\x02\n" +
+	"recentDays\"\x8d\x03\n" +
 	"\n" +
 	"RoutineRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12?\n" +
@@ -20005,7 +20016,9 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\vfinished_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12\x17\n" +
 	"\achat_id\x18\n" +
-	" \x01(\tR\x06chatId\"\x95\x04\n" +
+	" \x01(\tR\x06chatId\x12\x1d\n" +
+	"\n" +
+	"chat_title\x18\v \x01(\tR\tchatTitle\"\x95\x04\n" +
 	"\fRoutineDraft\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bschedule\x18\x02 \x01(\tR\bschedule\x12\x1a\n" +

@@ -376,6 +376,51 @@ func TestAnAdminReadsAPullRequestsConversationARoutineRanIn(t *testing.T) {
 	assert.Empty(t, grants, "reading it as an admin joins nobody to it")
 }
 
+// A run that starts a playbook right away reports no line of its own: its list row says what the
+// task answered and which pull request it was about, and the routine says when it last ran.
+func TestARunsRowSaysWhatItsTaskAnswered(t *testing.T) {
+	ctx := context.Background()
+	f := newSharingFixture(t)
+	created, err := f.adminClient("alice").CreateRoutine(ctx, connect.NewRequest(&agentv1.CreateRoutineRequest{
+		Draft: func() *agentv1.RoutineDraft { d := ciDraft(); d.ChatMode = store.RoutineChatModeSubject; return d }(),
+		Scope: store.RoutineScopeSystem,
+	}))
+	require.NoError(t, err)
+	id := created.Msg.GetRoutine().GetId()
+	assert.Nil(t, created.Msg.GetRoutine().GetLastRunAt(), "it has not run")
+
+	conv, _, err := f.store.EnsureConversation(ctx, store.GitHubPullKey("acme/api", 42), "#42: Fix login")
+	require.NoError(t, err)
+	run, ok, err := f.store.ClaimRoutineRun(ctx, id, time.Now(), store.RoutineTriggerEvent, store.RoutineRunRunning)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, f.store.SetRoutineRunChat(ctx, run.ID, conv.ID))
+	sess, err := f.store.UpsertSession(ctx, store.Session{SourceKind: "github", SourceKey: store.GitHubPullKey("acme/api", 42), Profile: "podium"})
+	require.NoError(t, err)
+	turn, err := f.store.CreateTurnFor(ctx, sess.ID, conv.ID, "", store.Backend{})
+	require.NoError(t, err)
+	require.NoError(t, f.store.LinkRoutineRunTurn(ctx, run.ID, turn.ID))
+	dlg, err := f.store.CreateDelegation(ctx, store.NewDelegation{
+		SessionID: sess.ID, TurnID: turn.ID, TriggerRef: conv.ID, Playbook: "review", Instruction: "Review it.",
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.store.FinishDelegation(ctx, dlg.ID, store.TurnSucceeded,
+		"**Approve**: ok to merge. Review: https://github.com/acme/api/pull/42#r1\n\nMore.", nil, nil))
+	_, ok, err = f.store.SettleRoutineRun(ctx, run.ID, store.RoutineRunDone, "", nil)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	runs, err := f.adminClient("alice").ListRoutineRuns(ctx, connect.NewRequest(&agentv1.ListRoutineRunsRequest{Id: id}))
+	require.NoError(t, err)
+	require.Len(t, runs.Msg.GetRuns(), 1)
+	assert.Equal(t, "Approve: ok to merge.", runs.Msg.GetRuns()[0].GetSummary())
+	assert.Equal(t, "#42: Fix login", runs.Msg.GetRuns()[0].GetChatTitle())
+	got, err := f.adminClient("alice").GetRoutine(ctx, connect.NewRequest(&agentv1.GetRoutineRequest{Id: id}))
+	require.NoError(t, err)
+	assert.Equal(t, store.RoutineRunDone, got.Msg.GetRoutine().GetLastRunStatus())
+	assert.NotNil(t, got.Msg.GetRoutine().GetLastRunAt())
+}
+
 // A routine on Linear events may run in each ticket's conversation, and then has no chat of its
 // own: the ticket's conversation is the issue's, never the routine's.
 func TestARoutineMayRunInEachTicketsConversation(t *testing.T) {

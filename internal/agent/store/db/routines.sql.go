@@ -1333,6 +1333,45 @@ func (q *Queries) RoutineRanInChat(ctx context.Context, chatID string) (bool, er
 	return column_1, err
 }
 
+const routineRunAnswers = `-- name: RoutineRunAnswers :many
+select r.id, coalesce(
+         nullif(t.final_text, ''),
+         (select d.final_text from delegations d
+           where d.turn_id = t.id and d.final_text <> ''
+           order by d.created_at desc, d.id desc limit 1),
+         '')::text as answer
+  from routine_runs r
+  join turns t on t.id = r.turn_id
+ where r.id = any($1::text[])
+`
+
+type RoutineRunAnswersRow struct {
+	ID     string
+	Answer string
+}
+
+// RoutineRunAnswers is what each of these runs answered: its turn's answer, or, when the turn only
+// started a task, the last answer of the turn's tasks.
+func (q *Queries) RoutineRunAnswers(ctx context.Context, ids []string) ([]RoutineRunAnswersRow, error) {
+	rows, err := q.db.Query(ctx, routineRunAnswers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RoutineRunAnswersRow{}
+	for rows.Next() {
+		var i RoutineRunAnswersRow
+		if err := rows.Scan(&i.ID, &i.Answer); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const routineRunPullAuthors = `-- name: RoutineRunPullAuthors :many
 select distinct (payload->'data'->>'author_id')::text as author_id
 from routine_events

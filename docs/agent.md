@@ -3914,7 +3914,8 @@ work on?*, with the model picker, attachments and mentions of any composer. Send
 chat and opens it at `/agent/chat/<id>`. Under the box are a row of starters, which write the
 start of a message into it and send nothing, and what is waiting on the viewer: **Needs you**
 (open notifications that ask something of them), **Coming up** (reminders and routines' next
-runs on one agenda) and **Routine outcomes** (what each routine's latest run came to). With
+runs on one agenda) and **Routine outcomes** (what the latest runs came to: one row for a routine with its own
+chat, and one for each of the last few pull requests or tickets for a routine that runs in theirs). With
 personal assistants the name in the heading is a picker, and `/?assistant=<id>` picks one.
 Somebody whose roles do not include routines sees only the box and *Needs you*. `/agent/chat`
 with no chat in it redirects to Home.
@@ -3926,7 +3927,7 @@ its channel, repository and number, or ticket. They are apart so that a busy rep
 push the viewer's own chats out of sight. A row carries only what sets its chat apart: the mark of
 the app it lives in, the assistant it is with, that it is shared, that it is running, and that
 something in it is unread. Each list has its latest six, and always the open one. **All chats**
-(`/agent/chats`), at the head of both, is
+(`/agent/chats`), after both, is
 every conversation the viewer can open in one table, with a search, a filter for whose it is
 (*Your chats*, *Shared with you*, *Workspace*), one for the source and one for the assistant;
 its filters are in the address, so a filtered view can be linked. The sidebar's search looks
