@@ -142,8 +142,11 @@ describe("cloneRepos", () => {
   });
 
   it("runs every command for every repo, in order", () => {
+    // A root of its own: the default is /workspace, and a turn running these tests has this very
+    // repository checked out at /workspace/podium, which is a fetch and not a clone.
+    const root = mkdtempSync(join(tmpdir(), "podium-workspace-"));
     const seen: string[][] = [];
-    cloneRepos([repo, { ...repo, name: "second" }], { run: (argv) => seen.push(argv) });
+    cloneRepos([repo, { ...repo, name: "second" }], { root, run: (argv) => seen.push(argv) });
     expect(seen).toHaveLength(6);
     expect(seen[0]?.[0]).toBe("clone");
     expect(seen[3]?.[0]).toBe("clone");
