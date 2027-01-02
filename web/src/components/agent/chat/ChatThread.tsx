@@ -624,6 +624,16 @@ function AssistantMessage() {
   );
 }
 
+/**
+ * ReplyText is what an assistant says. What comes in while the chat is open is typed out; what
+ * was there when it opened is drawn whole, even in a reply that is still being added to.
+ */
+function ReplyText({ className }: { className?: string }) {
+  const { live } = useContext(ChatContext);
+  const [smooth] = useState(live === true);
+  return <MarkdownText className={className} smooth={smooth} />;
+}
+
 /** Parts renders one message's parts. The nested thread of a task uses it too, flat. */
 function Parts({ nested = false }: { nested?: boolean }) {
   return (
@@ -633,9 +643,9 @@ function Parts({ nested = false }: { nested?: boolean }) {
           case "group-trail":
             return <Trail running={part.status.type === "running"} steps={part.indices.length}>{children}</Trail>;
           case "text":
-            return <MarkdownText />;
+            return <ReplyText />;
           case "reasoning":
-            return <MarkdownText className="text-sm leading-6 text-muted" />;
+            return <ReplyText className="text-sm leading-6 text-muted" />;
           case "tool-call":
             return part.toolName === TASK_TOOL ? <TaskBlock {...part} /> : <ToolCall {...part} />;
           case "indicator":
