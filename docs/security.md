@@ -708,7 +708,8 @@ know before you write one.
   key scoped to read, or a sign-in with a narrow scope, is the only real bound.
 - **A chat belongs to a login, and that is a partition rather than a permission.**
   `ListChats`, `RenameChat`, `DeleteChat`, `SendChatMessage` and `StreamChat` refuse another login's chat with `not_found`,
-  and the login is the one `podium-server` asserted. That stops an accident and one honest
+  and the login is the one `podium-server` asserted. The dev token is the exception: it reads every
+  chat and may delete any of them. That stops an accident and one honest
   mistake, not an operator who wants to read somebody else's conversation: whoever can reach
   `podium_agent` directly can read the rows, and the answers are also in `turns.final_text`
   with no login on them at all. Roles do not partition chats.

@@ -327,12 +327,12 @@ returning *;
 
 -- DeleteChat takes the messages with the chat via ON DELETE CASCADE. The login is in the
 -- query so another owner's chat cannot be removed even if the id is known; zero rows
--- means it was not there or not theirs. include_shared is the dev token removing a
--- mirrored copy. It does not let that token delete a web chat it does not own.
+-- means it was not there or not theirs. any_login is the dev token, which owns every chat
+-- it can see: it may delete one whoever's it is.
 -- name: DeleteChat :execrows
 delete from chats where id = @id and origin = 'web' and (
   login = @login
-  or (@include_shared::bool and login is null)
+  or @any_login::bool
 );
 
 -- TombstoneChat is DeleteChat for a MIRRORED chat (0036): the row stays, so the conversation's
@@ -343,7 +343,7 @@ delete from chats where id = @id and origin = 'web' and (
 update chats set deleted_at = coalesce(deleted_at, @deleted_at)
 where id = @id and origin <> 'web' and (
   login = @login
-  or (@include_shared::bool and login is null)
+  or @any_login::bool
 );
 
 -- LinkChatPullRequest is the automatic half of a chat's pull requests (0007): a turn's

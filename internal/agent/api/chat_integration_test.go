@@ -394,6 +394,36 @@ func TestDeleteChatProceedsWhenTheTaskIsAlreadyTerminal(t *testing.T) {
 	assert.ErrorIs(t, err, store.ErrNotFound)
 }
 
+// The dev token is the owner of every chat it lists, so it deletes one whoever made it: a web
+// chat is removed, and a mirrored thread somebody has claimed is tombstoned.
+func TestTheDevTokenDeletesAnotherLoginsChat(t *testing.T) {
+	tasks := &fakeTasks{}
+	f := newChatFixtureWith(t, AgentServiceOptions{Tasks: tasks})
+	ctx := context.Background()
+
+	created, err := f.client.CreateChat(ctx, connect.NewRequest(&agentv1.CreateChatRequest{Title: "alice's"}))
+	require.NoError(t, err)
+	chatID := created.Msg.GetChat().GetId()
+	startRunningChatTask(t, f.store, chatID, "task_01xyz")
+
+	_, err = f.clientAll().DeleteChat(ctx, connect.NewRequest(&agentv1.DeleteChatRequest{ChatId: chatID}))
+	require.NoError(t, err)
+	require.Len(t, tasks.seen(), 1, "the task answering it is stopped")
+	_, err = f.store.GetChat(ctx, chatID)
+	require.ErrorIs(t, err, store.ErrNotFound)
+
+	thread, err := f.store.CreateMirrorChat(ctx, "slack:C1:2.1", store.OriginSlack, "alice", "in slack")
+	require.NoError(t, err)
+	claimed, err := f.store.ClaimChatOwner(ctx, thread.ID, "alice")
+	require.NoError(t, err)
+	require.True(t, claimed)
+	_, err = f.clientAll().DeleteChat(ctx, connect.NewRequest(&agentv1.DeleteChatRequest{ChatId: thread.ID}))
+	require.NoError(t, err)
+	kept, err := f.store.GetChat(ctx, thread.ID)
+	require.NoError(t, err)
+	assert.NotNil(t, kept.DeletedAt)
+}
+
 func TestDeleteChatDoesNotCancelAnotherLogin(t *testing.T) {
 	tasks := &fakeTasks{}
 	f := newChatFixtureWith(t, AgentServiceOptions{Tasks: tasks})
