@@ -146,6 +146,8 @@ func TestASlackThreadsQuestionIsInTheInboxUntilAnsweredOrItsTaskEnds(t *testing.
 			t.Cleanup(src.Close)
 			start(t, st, fake, src)
 			ctx := context.Background()
+			// C1 is the channel the test profile routes to a playbook (testProfile); a thread in any
+			// other channel is refused with "no playbook matches" and never asks anything.
 			say := func(id, text string) {
 				ev := threadInbound("C1/7.7", text)
 				ev.Login, ev.Author, ev.ExternalID = testSpeaker, testSpeaker, id
