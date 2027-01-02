@@ -18,7 +18,7 @@ import {
 } from "../../gen/podium/agent/v1/agent_pb";
 import { ToastHost } from "../Toast";
 import { ChatPanel } from "./ChatPanel";
-import { CHAT_PAGE } from "../../hooks/useChatStream";
+import { CHAT_PAGE } from "../../lib/chatTranscript";
 import { ViewerContext, type Viewer } from "../../lib/identity";
 import { IdentityKind } from "../../gen/podium/v1/identity_pb";
 

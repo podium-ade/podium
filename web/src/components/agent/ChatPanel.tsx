@@ -18,6 +18,7 @@ import { type Assistant, type Chat, type ChatMessage } from "../../gen/podium/ag
 import { useAgents } from "../../hooks/useAgents";
 import { useChatStream } from "../../hooks/useChatStream";
 import { INHERIT, type AgentChoice } from "../../lib/agents";
+import { dropTranscript, keepTranscript, transcriptOf } from "../../lib/chatTranscript";
 import { agent, connectCode, errorMessage, isAgentUnreachable } from "../../lib/client";
 import { useViewer } from "../../lib/identity";
 import { assistantName, useBrand } from "../../lib/brand";
@@ -457,7 +458,19 @@ function Conversation({
   // k= is a share link's token (phase 5). It is only needed for the first open — that writes
   // the viewer a row of their own — and harmless after.
   const [search] = useSearchParams();
-  const stream = useChatStream(chatId, search.get("k") ?? "");
+  // What this browser last had of the conversation is drawn at once; the stream replaces it.
+  const [kept] = useState(() => transcriptOf(qc, chatId));
+  const stream = useChatStream(chatId, search.get("k") ?? "", kept);
+  useEffect(() => {
+    if (stream.gone) dropTranscript(qc, chatId);
+    else if (stream.replayed && stream.pullRequestsKnown) {
+      keepTranscript(qc, chatId, {
+        messages: stream.messages,
+        pullRequests: stream.pullRequests,
+        chat: stream.chat,
+      });
+    }
+  }, [qc, chatId, stream.gone, stream.replayed, stream.messages, stream.pullRequestsKnown, stream.pullRequests, stream.chat]);
   // A desktop turn's desktop, beside the conversation while its task runs — including the wait
   // for the next message, which is when a person works on it. Hidden is per conversation.
   const desktopTaskId = desktopCandidate(stream.messages, stream.taskId);
@@ -941,6 +954,10 @@ function ArrivalWell({
  *  rebuilt on every frame of the replay. */
 const NO_MESSAGES: ChatMessage[] = [];
 
+/** HOLD_MS is how long a loading conversation stays blank before its skeleton shows. Most are in
+ *  sooner, and a skeleton that comes and goes in a blink is a flash. */
+const HOLD_MS = 300;
+
 /** ThreadLoading is TranscriptSkeleton where ChatThread would draw it, for its Suspense fallback. */
 function ThreadLoading() {
   return (
@@ -976,7 +993,7 @@ function TranscriptSkeleton() {
           key={i}
           // Fading in only: it sits where the messages will land, and nothing here moves.
           className="animate-in fade-in-0 space-y-5 fill-mode-both duration-500"
-          style={{ animationDelay: `${i * 120}ms` }}
+          style={{ animationDelay: `${HOLD_MS + i * 120}ms` }}
         >
           <div className="flex justify-end">
             <Skeleton className={cn("h-10 rounded-2xl rounded-br-md", t.ask)} style={wave()} />

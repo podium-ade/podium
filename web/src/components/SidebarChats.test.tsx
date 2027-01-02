@@ -19,6 +19,7 @@ const deleteChat = vi.fn();
 const leaveChat = vi.fn();
 const setChatRailHidden = vi.fn();
 const setChatWatched = vi.fn();
+const listChatMessages = vi.fn();
 
 vi.mock("../lib/client", async () => {
   const actual = await vi.importActual<typeof import("../lib/client")>("../lib/client");
@@ -31,6 +32,7 @@ vi.mock("../lib/client", async () => {
       leaveChat: (...a: unknown[]) => leaveChat(...a),
       setChatRailHidden: (...a: unknown[]) => setChatRailHidden(...a),
       setChatWatched: (...a: unknown[]) => setChatWatched(...a),
+      listChatMessages: (...a: unknown[]) => listChatMessages(...a),
     },
   };
 });
@@ -134,7 +136,7 @@ const openActions = async (title = "August numbers") =>
 
 describe("SidebarChats", () => {
   beforeEach(() => {
-    for (const f of [listChats, renameChat, deleteChat, leaveChat, setChatRailHidden, setChatWatched, onNavigate]) {
+    for (const f of [listChats, renameChat, deleteChat, leaveChat, setChatRailHidden, setChatWatched, listChatMessages, onNavigate]) {
       f.mockReset();
     }
     lists();
@@ -350,6 +352,23 @@ describe("SidebarChats", () => {
       expect(rowOf("Late parcels")).toHaveTextContent("#support · Late parcels");
       // The ticket is named after the issue, not after the chat's stored title.
       expect(rowOf("Login is flaky")).toHaveTextContent("EME-6 · Login is flaky");
+    });
+
+    it("reads a conversation ahead once the pointer rests on its row, and once only", async () => {
+      listChatMessages.mockResolvedValue({ messages: [], hasMore: false });
+      lists(august, row("c_2", 5, { title: "Another" }));
+      mount();
+      await screen.findByText("August numbers");
+      // Passing over a row is not aiming at it.
+      fireEvent.pointerEnter(rowOf("Another"));
+      fireEvent.pointerLeave(rowOf("Another"));
+      fireEvent.pointerEnter(rowOf("August numbers"));
+      await waitFor(() =>
+        expect(listChatMessages).toHaveBeenCalledWith({ chatId: "chat_01abc", beforeSeq: 0n, limit: 100 }),
+      );
+      fireEvent.pointerDown(rowOf("August numbers"));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(listChatMessages).toHaveBeenCalledTimes(1);
     });
 
     it("names an untitled chat", async () => {

@@ -410,6 +410,18 @@ html:not([data-theme="dark"]) .chat-code span {
   }
 }
 
+/* A placeholder for something that is usually there in a blink: it stays out of sight until the
+   wait is long enough to be worth showing. Shown at once, it came and went as a flash. */
+@keyframes loading-hold {
+  from {
+    opacity: 0;
+  }
+}
+
+.loading-hold {
+  animation: loading-hold 300ms ease-out 300ms both;
+}
+
 /* A chat that joins the sidebar's list after it was read: it drops into place, lit for a moment. */
 @keyframes chat-row-in {
   from {

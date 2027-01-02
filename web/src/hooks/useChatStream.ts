@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Chat, ChatMessage, ChatPullRequest, QueuedTurn } from "../gen/podium/agent/v1/agent_pb";
+import { CHAT_PAGE, type Transcript } from "../lib/chatTranscript";
 import { agent, errorMessage } from "../lib/client";
 
 /** MAX_BACKOFF_MS caps the wait between reconnects. */
@@ -8,13 +9,6 @@ const MAX_BACKOFF_MS = 10_000;
 
 /** BASE_BACKOFF_MS is the first wait after a failure. */
 const BASE_BACKOFF_MS = 500;
-
-/**
- * CHAT_PAGE is how many rows a chat opens on, and how many more each scroll to the top
- * loads. A turn is several rows — its thoughts, tool calls and answer — so this is a few
- * screens of conversation, not a hundred questions.
- */
-export const CHAT_PAGE = 100;
 
 export type ChatPhase = "connecting" | "streaming" | "error";
 
@@ -111,9 +105,13 @@ const empty: ChatStreamState = {
  * - `resync` means the server dropped a durable frame because this browser fell behind.
  *   The stream is torn down and reopened from the last seq seen, and the replay delivers
  *   whatever was missed.
+ *
+ * `kept` is the conversation as this browser last had it. It is drawn at once, and the first
+ * replay then takes its place whole, so nothing in it outlives what the server says.
  */
-export function useChatStream(chatId: string, linkToken = ""): ChatStream {
-  const [state, setState] = useState<Keyed>({ ...empty, chatId });
+export function useChatStream(chatId: string, linkToken = "", kept?: Transcript): ChatStream {
+  const [seed] = useState(() => (kept ? { chatId, kept } : undefined));
+  const [state, setState] = useState<Keyed>(() => ({ ...empty, ...(kept ? seeded(kept) : {}), chatId }));
   // The live state, for loadOlder to read without being rebuilt on every frame.
   const latest = useRef(state);
   useEffect(() => {
@@ -134,6 +132,8 @@ export function useChatStream(chatId: string, linkToken = ""): ChatStream {
     // first is true until the first replay is in: that one opened on the tail, so how many
     // rows it brought says whether there is history before them.
     let first = true;
+    // What the first replay brings, held until it is whole when something is already drawn.
+    const fresh: ChatMessage[] | undefined = seed?.chatId === chatId ? [] : undefined;
 
     // Only ever writes state for the chat this effect is following, so a frame arriving
     // from a stream that is being torn down cannot land in the next chat's view.
@@ -166,6 +166,10 @@ export function useChatStream(chatId: string, linkToken = ""): ChatStream {
                 const msg = frame.frame.value;
                 if (msg.seq > lastSeq) lastSeq = msg.seq;
                 if (replayedRows !== undefined) replayedRows++;
+                if (first && fresh) {
+                  fresh.push(msg);
+                  break;
+                }
                 update((prev) => ({
                   ...prev,
                   phase: "streaming",
@@ -245,6 +249,7 @@ export function useChatStream(chatId: string, linkToken = ""): ChatStream {
                   phase: "streaming",
                   error: undefined,
                   replayed: true,
+                  messages: opened && fresh ? mergeAll([], fresh) : prev.messages,
                   // A tail that came back full may have more behind it; one that did not is
                   // the whole conversation. A first open that dropped mid-replay and came
                   // back from a seq cannot tell, and says there may be.
@@ -278,7 +283,7 @@ export function useChatStream(chatId: string, linkToken = ""): ChatStream {
     })();
 
     return () => ctrl.abort();
-  }, [chatId, linkToken]);
+  }, [chatId, linkToken, seed]);
 
   const loadOlder = useCallback(() => {
     const cur = latest.current;
@@ -309,6 +314,17 @@ export function useChatStream(chatId: string, linkToken = ""): ChatStream {
   }, [chatId]);
 
   return { ...(state.chatId === chatId ? state : empty), loadOlder };
+}
+
+/** seeded is the state a kept conversation opens in: drawn, with its stream still connecting. */
+function seeded(kept: Transcript): Partial<ChatStreamState> {
+  return {
+    messages: kept.messages,
+    replayed: true,
+    chat: kept.chat,
+    pullRequests: kept.pullRequests ?? [],
+    pullRequestsKnown: kept.pullRequests !== undefined,
+  };
 }
 
 /** Resync unwinds the read loop so the outer loop reconnects with the last seq seen. */

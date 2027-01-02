@@ -629,7 +629,7 @@ export function Header() {
               aria-pressed={onSetup}
               onClick={() => swapPanel(onSetup ? "work" : "setup")}
               className={cn(
-                "group/setup flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
+                "group/setup flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent pr-2.5 pl-3 text-left text-base font-normal text-soft",
                 "hover:border-border hover:bg-raised hover:text-fg",
                 onSetup && "border-border bg-raised text-fg",
                 collapsed && "md:justify-center md:px-0",
@@ -651,7 +651,7 @@ export function Header() {
         <div
           className={cn(
             "flex items-center gap-0.5 p-2",
-            setup.length > 0 && work && !q ? "pt-0.5" : "border-t border-border",
+            setup.length > 0 && work && !q ? "pt-1" : "border-t border-border",
             collapsed && "md:flex-col-reverse",
           )}
         >
@@ -702,7 +702,7 @@ function AccountMenu({ who, collapsed }: { who: Viewer | undefined; collapsed: b
   if (!canSignOut) {
     return (
       <div
-        className={cn("flex min-h-11 w-full items-center gap-2.5 rounded-md px-2", collapsed && "md:justify-center md:px-0")}
+        className={cn("flex min-h-[52px] w-full items-center gap-[7px] rounded-md border border-transparent px-[7px]", collapsed && "md:justify-center md:px-0")}
         title={label.title}
       >
         {identity}
@@ -714,7 +714,7 @@ function AccountMenu({ who, collapsed }: { who: Viewer | undefined; collapsed: b
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          "flex min-h-11 w-full items-center gap-2.5 rounded-md border border-transparent pr-3 pl-2 text-left",
+          "flex min-h-[52px] w-full items-center gap-[7px] rounded-md border border-transparent pr-2.5 pl-[7px] text-left",
           "hover:border-border hover:bg-raised",
           "data-[state=open]:border-border data-[state=open]:bg-raised",
           collapsed && "md:justify-center md:px-0",

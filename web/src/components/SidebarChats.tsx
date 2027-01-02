@@ -18,6 +18,7 @@ import {
   sidebarMark,
   sourceName,
 } from "../lib/chatList";
+import { fetchTranscript } from "../lib/chatTranscript";
 import { agent, errorMessage } from "../lib/client";
 import { relative } from "../lib/format";
 import { useViewer } from "../lib/identity";
@@ -54,6 +55,9 @@ const MAX_CHAT_TITLE = 80;
 
 /** SEARCH_HITS is how many matching chats the sidebar's search lists before All chats takes over. */
 const SEARCH_HITS = 6;
+
+/** AIM_MS is how long the pointer rests on a row before its conversation is read ahead. */
+const AIM_MS = 60;
 
 /** SectionHead names a list of chats, with room for one action at its end. */
 function SectionHead({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -207,6 +211,7 @@ export function SidebarChats({
       onNavigate={onNavigate}
       onRename={(title) => rename.mutateAsync({ id: c.id, title }).then(() => undefined)}
       onArrived={() => settled(c.id)}
+      onAim={() => void fetchTranscript(qc, c.id)}
       onDelete={(from) => {
         deleteFrom.current = from;
         setPendingDelete(c);
@@ -369,6 +374,7 @@ function ChatRow({
   deleting,
   onNavigate,
   onArrived,
+  onAim,
   onRename,
   onDelete,
   onLeave,
@@ -384,6 +390,8 @@ function ChatRow({
   onNavigate: () => void;
   /** onArrived says the entrance has played. */
   onArrived: () => void;
+  /** onAim says the viewer is about to open it, so its messages can be read ahead. */
+  onAim: () => void;
   onRename: (title: string) => Promise<void>;
   /** onDelete asks to delete it; `from` is what the keyboard goes back to if the answer is no. */
   onDelete: (from: HTMLElement | null) => void;
@@ -400,6 +408,14 @@ function ChatRow({
   // Renaming swaps the row for an input. `renaming` keeps the closing menu from taking the focus
   // from it; `refocus` gives it back to the row when the keyboard ends the rename.
   const renaming = useRef(false);
+  // Resting on a row for a moment is aiming at it; passing over it on the way to another is not.
+  const aiming = useRef(0);
+  const aim = () => {
+    window.clearTimeout(aiming.current);
+    aiming.current = window.setTimeout(onAim, AIM_MS);
+  };
+  const unaim = () => window.clearTimeout(aiming.current);
+  useEffect(() => unaim, []);
   const refocus = useRef(false);
   useEffect(() => {
     if (editing || !refocus.current) return;
@@ -546,6 +562,11 @@ function ChatRow({
           data-nav-item=""
           data-testid="chat-row"
           aria-current={active ? "page" : undefined}
+          onPointerEnter={aim}
+          onPointerLeave={unaim}
+          onPointerDown={onAim}
+          onFocus={aim}
+          onBlur={unaim}
           onClick={onNavigate}
           onDoubleClick={(e) => {
             e.preventDefault();
