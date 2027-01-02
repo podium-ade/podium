@@ -6,6 +6,8 @@ import { cn } from "../lib/utils";
  */
 // oxlint-disable-next-line react/only-export-components -- the header test checks each icon against its path
 export const NAV_ICON_PATHS = {
+  // A house: the roof, the walls and the door.
+  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4v-9Z",
   chat: "M4 5h16v11H9l-5 4V5Z M7 9h10 M7 12h7",
   sessions: "M4 4v5h5 M4.8 9a8 8 0 1 1-.6 5 M12 7v5l3 2",
   // An issue, in any tracker: a ring with its dot.

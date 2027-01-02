@@ -9,7 +9,9 @@ import { TokenGate } from "./components/TokenGate";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { cn } from "./lib/utils";
 import { useViewer } from "./lib/identity";
+import { can } from "./lib/rbac";
 import { AgentPage } from "./pages/AgentPage";
+import { HomePage } from "./pages/HomePage";
 import { NodeEditPage } from "./pages/NodeEditPage";
 import { NodesPage } from "./pages/NodesPage";
 import { RegistriesPage } from "./pages/RegistriesPage";
@@ -28,9 +30,12 @@ const queryClient = new QueryClient({
 
 function Home() {
   const who = useViewer();
-  // The assistant is home when there is one to talk to. A control plane without a
+  // Home is the box that starts a conversation, so it is the first screen when there is an
+  // assistant to talk to and this viewer's roles let them. A control plane without a
   // conductor still opens on the task list.
-  return <Navigate to={who?.agentEnabled ? "/agent" : "/tasks"} replace />;
+  if (!who) return null;
+  if (who.agentEnabled && can(who, "chat", "view")) return <HomePage />;
+  return <Navigate to={can(who, "tasks", "view") ? "/tasks" : "/org/settings"} replace />;
 }
 
 function Shell() {

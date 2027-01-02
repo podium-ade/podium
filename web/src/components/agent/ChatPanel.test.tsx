@@ -396,6 +396,24 @@ describe("ChatPanel", () => {
     expect(screen.queryByLabelText("Loading the conversation")).toBeNull();
   });
 
+  it("keeps the caret in the box for somebody arriving with a message just sent from Home", async () => {
+    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
+    streamChat.mockImplementation(() => live());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ToastHost>
+          <MemoryRouter initialEntries={[{ pathname: "/agent/chat/chat_01abc", state: { pendingText: "hello" } }]}>
+            <Routes>
+              <Route path="/agent/chat/*" element={<ChatPanel />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastHost>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("chat-composer")).toHaveFocus());
+  });
+
   it("never offers a viewer the composer, even before the stream says who they are", async () => {
     listChats.mockResolvedValue({ chats: [{ ...chat, myRole: "viewer" }], nextCursor: "" });
     const stream = live();

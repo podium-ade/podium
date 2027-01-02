@@ -375,6 +375,74 @@ html:not([data-theme="dark"]) .chat-code span {
   }
 }
 
+/*
+ * Home. Its parts arrive one after another (each sets its own animation-delay), and when a
+ * message is sent they leave together before the box moves: the box must not be seen to pass
+ * over the rest of the page. The box is not among them; it is what travels.
+ */
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes home-leave {
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.home-rise,
+.home-rise-box {
+  animation: home-rise 520ms var(--ease-out-quint) both;
+}
+
+.home-leaving .home-rise {
+  animation: home-leave 200ms ease-in both;
+  animation-delay: 0ms !important;
+  pointer-events: none;
+}
+
+.home-field {
+  background-image: radial-gradient(circle, var(--color-line-strong) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+  background-position: center top;
+  opacity: 0.55;
+  mask-image: radial-gradient(ellipse 70% 100% at 50% 0%, #000 0%, transparent 74%);
+}
+
+/* Home's box says it is ready to be typed into: a soft ring in the accent once the caret is in it. */
+.home-box:focus-within {
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--color-accent) 16%, transparent),
+    var(--shadow-lg);
+}
+
+/*
+ * The box Home sends from and the one at the foot of a conversation share the name
+ * chat-composer, so a view transition moves one into the other (lib/viewTransition). The rest
+ * of the screen cross-fades under it, quickly out and a little slower in.
+ */
+::view-transition-group(chat-composer) {
+  animation-duration: 460ms;
+  animation-timing-function: var(--ease-out-quint);
+}
+
+::view-transition-old(chat-composer),
+::view-transition-new(chat-composer) {
+  height: 100%;
+}
+
+::view-transition-old(root) {
+  animation-duration: 140ms;
+}
+
+::view-transition-new(root) {
+  animation-duration: 360ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

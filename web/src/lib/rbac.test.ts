@@ -91,7 +91,7 @@ describe("rbac", () => {
   it("leaves pages a role cannot view out of the sidebar", () => {
     const pages = (v: Viewer) => navGroupsFor(v).flatMap((g) => g.pages.map((p) => p.id));
     const narrow = viewer({ permissions: { chat: "edit" } });
-    expect(pages(narrow)).toEqual(["chat", "secrets", "models", "org-settings"]);
+    expect(pages(narrow)).toEqual(["home", "chat", "secrets", "models", "org-settings"]);
     expect(pages(viewer({ roles: [RoleOwner] }))).toContain("nodes");
   });
 });

@@ -45,6 +45,8 @@ import { BackendMark } from "./BackendMark";
 /** MIN_PX and MAX_PX bound the auto-growing box: one line, up to about eight. */
 const MIN_PX = 44;
 const MAX_PX = 220;
+/** The box on Home starts three lines tall: it is the page's subject, not a footer. */
+const HERO_MIN_PX = 88;
 
 /** TYPE is the box's padding and type, shared by the textarea and the mirror that sizes it. */
 const TYPE = "px-4 py-3.5 text-base leading-6";
@@ -124,6 +126,15 @@ export interface ChatComposerProps {
   onSend: (text: string, choice: AgentChoice) => void;
   /** focusOnMount puts the caret in the box. The arrival uses it; a thread does not. */
   focusOnMount?: boolean;
+  /**
+   * draft writes text into the box from outside, as a starter on Home does: each new `n` replaces
+   * what is there and puts the caret after it. Nothing is sent.
+   */
+  draft?: { text: string; n: number };
+  /** onType hears that the person typed, so whoever is writing a draft in stops. */
+  onType?: () => void;
+  /** hero is the box on Home: taller, and as wide as the column it is given, with no gutter. */
+  hero?: boolean;
 }
 
 /**
@@ -154,8 +165,18 @@ export function ChatComposer({
   onChoiceChange,
   onSend,
   focusOnMount = false,
+  draft,
+  onType,
+  hero = false,
 }: ChatComposerProps) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft?.text ?? "");
+  // A draft from outside is taken once per `n`, during render, so the box never paints the
+  // text it had before beside the starter that replaced it.
+  const [draftSeen, setDraftSeen] = useState(draft?.n);
+  if (draft && draft.n !== draftSeen) {
+    setDraftSeen(draft.n);
+    setText(draft.text);
+  }
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -197,6 +218,16 @@ export function ChatComposer({
   const [caret, setCaret] = useState(0);
   const [pick, setPick] = useState(0);
   const [mentionClosed, setMentionClosed] = useState(false);
+  // The caret follows a draft to its end, where the person goes on typing.
+  const draftN = draft?.n;
+  useEffect(() => {
+    if (draftN === undefined) return;
+    const el = box.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    setCaret(el.value.length);
+  }, [draftN]);
   const typing = mentionClosed ? undefined : mentionQuery(text, caret);
   const members = useQuery({
     queryKey: ["agent", "members", typing?.query ?? ""],
@@ -266,7 +297,7 @@ export function ChatComposer({
 
   return (
     <div className="bg-bg">
-      <div className="mx-auto w-full max-w-3xl px-4 pb-3 sm:px-5">
+      <div className={hero ? "w-full" : "mx-auto w-full max-w-3xl px-4 pb-3 sm:px-5"}>
         <div
           onDragEnter={(e) => {
             e.preventDefault();
@@ -287,9 +318,16 @@ export function ChatComposer({
             setDragging(false);
             void takeFiles([...e.dataTransfer.files]);
           }}
+          // One name on Home and in a conversation, so the box Home sends from is seen to
+          // travel to the bottom of the chat it opened (lib/viewTransition).
+          style={{ viewTransitionName: "chat-composer" }}
           className={cn(
             "relative rounded-3xl border bg-panel shadow-lg transition-[border-color,box-shadow] duration-150",
-            dragging ? "border-accent ring-2 ring-accent" : "border-border",
+            dragging
+              ? "border-accent ring-2 ring-accent"
+              : hero
+                ? "home-box border-line-strong focus-within:border-accent"
+                : "border-border",
           )}
         >
           {dragging ? (
@@ -352,7 +390,7 @@ export function ChatComposer({
             <div
               aria-hidden
               data-testid="chat-composer-mirror"
-              style={{ minHeight: MIN_PX, maxHeight: MAX_PX }}
+              style={{ minHeight: hero ? HERO_MIN_PX : MIN_PX, maxHeight: MAX_PX }}
               className={`invisible overflow-hidden break-words whitespace-pre-wrap [grid-area:1/1] ${TYPE}`}
             >
               {text}
@@ -374,6 +412,7 @@ export function ChatComposer({
                     : `Message ${botName || brand}`
               }
               onChange={(e) => {
+                onType?.();
                 setText(e.target.value);
                 setCaret(e.target.selectionStart ?? e.target.value.length);
                 setMentionClosed(false);

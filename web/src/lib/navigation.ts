@@ -36,6 +36,8 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "work",
     label: "Work",
     pages: [
+      // Home is the box a conversation starts from, with what is waiting on the viewer under it.
+      { id: "home", label: "Home", to: "/", end: true, icon: "home", desc: "Start something, and see what needs you.", keys: "start new ask landing overview today needs you coming up", show: sees("chat", true) },
       { id: "chat", label: "Chat", to: "/agent/chat", icon: "chat", desc: "", keys: "conversation messages talk", show: sees("chat", true) },
       // Issues from an issue tracker (Linear today) are conversations of their own, too many for the chat rail.
       { id: "issues", label: "Issues", to: "/agent/issues", icon: "issues", desc: "The issues you're involved in, from your issue trackers, one conversation each.", keys: "issues linear tickets work items board delegated mentions projects", show: sees("issues", true) },
