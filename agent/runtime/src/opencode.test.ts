@@ -95,12 +95,25 @@ describe("writeConfig", () => {
     }
   });
 
-  it("always denies the question tool and Code Mode", () => {
-    // Nobody answers a question at a headless turn, and Code Mode is the only way to the
-    // harness's own session and worktree tools.
-    const off = denied(write({ tools: [...KnownTools] }).rules);
-    expect(off.has("question")).toBe(true);
-    expect(off.has("execute")).toBe(true);
+  it("always denies the question tool", () => {
+    // Nobody answers a question at a headless turn.
+    expect(denied(write({ tools: [...KnownTools] }).rules).has("question")).toBe(true);
+  });
+
+  it("allows Code Mode only with webfetch, which since opencode 2.7 is fetch() inside it", () => {
+    const withWeb = denied(write({ tools: ["webfetch"] }).rules);
+    expect(withWeb.has("webfetch")).toBe(false);
+    expect(withWeb.has("execute")).toBe(false);
+    const without = denied(write({ tools: KnownTools.filter((t) => t !== "webfetch") }).rules);
+    expect(without.has("webfetch")).toBe(true);
+    expect(without.has("execute")).toBe(true);
+  });
+
+  it("denies what no playbook may grant to subagents too, which run on other agents' rules", () => {
+    const off = denied(write({ tools: ["subagent"] }).config.permissions as Rule[]);
+    for (const t of ["opencode_*", "generate_image", "generate_video", "classify", "automation_*"]) {
+      expect(off.has(t)).toBe(true);
+    }
   });
 
   it("denies opencode's own tools, which no playbook may grant", () => {

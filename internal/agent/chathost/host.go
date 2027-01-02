@@ -82,7 +82,9 @@ const DefaultSettle = 1500 * time.Millisecond
 // opencode's own tools are denied by prefix, not one by one, because each release adds some:
 // 2.6 added session_create, session_prompt and session_interrupt, and a list that named only
 // the 2.3 tools left them open. They are the ones that matter most: a session created in, or
-// moved into, another conversation's location runs on that conversation's credentials.
+// moved into, another conversation's location runs on that conversation's credentials. The
+// prefix also covers `opencode_api`, what 2.7 checks `fetch("opencode:///api/...")` inside
+// `execute` by: the same session API by another route.
 //
 // The rest are tools a chat has no use for and a person did not ask for: automations, which
 // would keep running after the turn; image and video generation, which spend the provider's

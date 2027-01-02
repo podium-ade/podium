@@ -225,7 +225,8 @@ func TestEachConversationSpendsItsOwnCredentialAndReachesItsOwnTools(t *testing.
 
 // TestTheModelHasNoNetworkAndCannotMoveItsSession: what `execute` must not reach. A session
 // created in, moved into, or prompted in another directory would run in another conversation's
-// location, on its credentials. The paths are opencode 2.6's; an "Unknown tool" for a path
+// location, on its credentials. 2.7 added a second way to the same API, `fetch("opencode://...")`,
+// checked as opencode_api. The paths are opencode 2.7's; an "Unknown tool" for a path
 // that never existed proves nothing, so `search` is asked too, and must find none of them.
 func TestTheModelHasNoNetworkAndCannotMoveItsSession(t *testing.T) {
 	h, ctx := startHost(t)
@@ -236,17 +237,19 @@ func TestTheModelHasNoNetworkAndCannotMoveItsSession(t *testing.T) {
 			BaseURL: modelSrv.URL + "/v1", APIKey: "k", Models: []string{"m1"}}}}))
 	none := `{"items":[],"remaining":0,"next":null}`
 	for code, want := range map[string]string{
-		`return (await fetch("` + modelSrv.URL + `")).status`:                         "Permission denied",
-		`return await tools.opencode.session.move({directory: "/tmp"})`:               "Unknown tool",
-		`return await tools.opencode.session.create({directory: "/tmp", title: "x"})`: "Unknown tool",
-		`return await tools.opencode.session.prompt({sessionID: "ses_x", text: "x"})`: "Unknown tool",
-		`return await tools.opencode.worktree_create({name: "x"})`:                    "Unknown tool",
-		`return await tools.automation.list({})`:                                      "Unknown tool",
-		`return await tools.generate_image({prompt: "x"})`:                            "Unknown tool",
-		`return await tools.classify({content: "x", labels: ["a", "b"]})`:             "Unknown tool",
-		`return JSON.stringify(await search({namespace: "opencode"}))`:                none,
-		`return JSON.stringify(await search({namespace: "automation"}))`:              none,
-		`return JSON.stringify(await search("session"))`:                              none,
+		`return (await fetch("` + modelSrv.URL + `")).status`:                                                                                 "Permission denied",
+		`return await tools.opencode.session.move({directory: "/tmp"})`:                                                                       "Unknown tool",
+		`return await tools.opencode.session.create({directory: "/tmp", title: "x"})`:                                                         "Unknown tool",
+		`return await tools.opencode.session.prompt({sessionID: "ses_x", text: "x"})`:                                                         "Unknown tool",
+		`return (await fetch("opencode:///api/session")).status`:                                                                              "Permission denied: opencode_api",
+		`return (await fetch("opencode:///api/session", {method: "POST", body: "{}", headers: {"content-type": "application/json"}})).status`: "Permission denied: opencode_api",
+		`return await tools.opencode.worktree_create({name: "x"})`:                                                                            "Unknown tool",
+		`return await tools.automation.list({})`:                                                                                              "Unknown tool",
+		`return await tools.generate_image({prompt: "x"})`:                                                                                    "Unknown tool",
+		`return await tools.classify({content: "x", labels: ["a", "b"]})`:                                                                     "Unknown tool",
+		`return JSON.stringify(await search({namespace: "opencode"}))`:                                                                        none,
+		`return JSON.stringify(await search({namespace: "automation"}))`:                                                                      none,
+		`return JSON.stringify(await search("session"))`:                                                                                      none,
 	} {
 		res, err := h.Answer(ctx, chathost.Turn{Location: "conv", Model: chathost.Model{Provider: "fake", ID: "m1"},
 			System: "s", Prompt: "CALL " + code})

@@ -251,7 +251,7 @@ It runs as the user `podium-agent` runs as, on the machine that holds the master
 provider credential, so `profile.yaml` gives it a prompt, a model, a step cap and (rarely) a
 skill list, and the conductor gives it:
 
-- **`webfetch`, `todowrite` and nothing else.** This is the one tool list in
+- **`webfetch` (`fetch()` inside opencode's `execute` tool), `todowrite` and nothing else.** This is the one tool list in
   Podium that no document can change. No shell, and no filesystem tools: the assistant clones
   nothing, so `read` has no legitimate target and every path it could reach belongs to somebody
   else. The first turn of a chat gets no tool to name it either: the harness's own title agent
@@ -382,7 +382,7 @@ That check is the revocation: a finished turn's token is refused everywhere at o
 
 ### The chat host
 
-Set `PODIUM_AGENT_CHAT_HOST` to an opencode 2 binary (`npm i -g @opencode/cli@2.6.6`) and the
+Set `PODIUM_AGENT_CHAT_HOST` to an opencode 2 binary (`npm i -g @opencode/cli@2.7.0`) and the
 assistant stops being a process per turn: every conversation is answered on one long-lived
 opencode service the conductor runs on its own machine, under the same bubblewrap fence as host
 turns when `PODIUM_AGENT_HOST_ISOLATION=bwrap` is set. Measured against a model that answers in
@@ -442,7 +442,7 @@ every one finishing within 4.7 s.
   sign-in *is* the global credential: it replaces the global key, and every turn without a
   credential of its own spends it, tasks included.
 
-opencode 2's API is young and moves between releases: the chat host is tested against 2.6.6.
+opencode 2's API is young and moves between releases: the chat host is tested against 2.7.0.
 Without `PODIUM_AGENT_CHAT_HOST` the assistant runs as a host turn, as below.
 
 ### More than one conductor
@@ -1705,7 +1705,7 @@ built-in default — and the resolved triple travels in the brief, so the runtim
 | `gemini` | Google | `podium.agent.google_api_key` |
 
 **One runtime image, and no vendor in the code path.** The harness is
-[opencode](https://opencode.ai) 2 (`@opencode/cli@2.6.6`, the release the chat host is tested
+[opencode](https://opencode.ai) 2 (`@opencode/cli@2.7.0`, the release the chat host is tested
 against), which takes `--model provider/model` — so a backend is a flag rather than a dialect,
 and adding a third provider is a catalogue entry.
 
@@ -1714,14 +1714,16 @@ has connected, and only then runs `opencode run --server` against it; resumes an
 follow-ups reuse the same server. A run that starts its own server sends the first request before
 its MCP servers connect, and that request offers the model none of their tools. Every MCP server
 is also written with Code Mode off, so its tools are plain `<server>_<tool>` calls, as before,
-rather than JavaScript inside opencode's `execute` tool. `execute` and opencode's `question` tool
-are denied to every turn.
+rather than JavaScript inside opencode's `execute` tool. opencode's `question` tool is denied to
+every turn, and `execute` to every turn whose playbook does not grant `webfetch`: since opencode
+2.7 `webfetch` is not a tool of its own but `fetch()` inside `execute`. A script there is held to
+the turn's own rules, so it reaches no tool the playbook did not grant.
 
 A host turn runs whatever `opencode` the conductor's machine has, and the global npm's comes
 first on its PATH. A machine set up for opencode 1 still has `opencode-ai` there, and npm will
 not install `@opencode/cli` over it, so remove it first:
-`npm uninstall -g opencode-ai && npm install -g @opencode/cli@2.6.6`. Until then every host turn
-answers, at once, that it found opencode 1 and needs 2.6.6, with that same command, rather than
+`npm uninstall -g opencode-ai && npm install -g @opencode/cli@2.7.0`. Until then every host turn
+answers, at once, that it found opencode 1 and needs 2.7.0, with that same command, rather than
 failing with an exit code.
 
 It was not always. The harness used to be the Claude Agent SDK, which speaks the Anthropic
