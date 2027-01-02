@@ -357,6 +357,12 @@ export function writeConfig(cfg: Config): string {
   writeFileSync(join(cfg.dir, PromptName), cfg.systemPrompt, "utf8");
 
   const allowed = new Set(cfg.tools.flatMap((t) => harnessTools(t)));
+  if (allowed.has("webfetch")) {
+    // Since opencode 2.7 there is no webfetch tool: it is `fetch()` inside `execute`, still
+    // checked as webfetch. Denying `execute` would take the web away from a playbook that
+    // grants it. What a script can reach is held to these same rules.
+    allowed.add("execute");
+  }
   const permissions: Rule[] = [];
   for (const t of DeniableTools) {
     if (!allowed.has(t)) {
@@ -364,12 +370,13 @@ export function writeConfig(cfg: Config): string {
     }
   }
   // opencode's own tools: moving the session to another directory, making worktrees, listing
-  // models and MCP resources. With Code Mode denied they are offered as plain tools, and none
-  // of them is a playbook's to grant.
-  permissions.push({ action: `${HarnessToolPrefix}*`, resource: "*", effect: "deny" });
-  for (const t of UngrantedTools) {
-    permissions.push({ action: t, resource: "*", effect: "deny" });
-  }
+  // models and MCP resources. They are offered as plain tools, or inside `execute` on a turn
+  // that has it, and none of them is a playbook's to grant. The prefix also covers
+  // `opencode_api`, the permission 2.7 checks a script's `fetch("opencode:///api/...")` by.
+  const ungranted = [`${HarnessToolPrefix}*`, ...UngrantedTools].map(
+    (action): Rule => ({ action, resource: "*", effect: "deny" }),
+  );
+  permissions.push(...ungranted);
   // MCP tools are not in that list, and need no allow: `--auto` approves anything not
   // explicitly denied. The conductor decides which servers a turn gets — memory, the
   // browser, delegation, the ask and title tools, the playbook's own — and naming a server
@@ -382,6 +389,9 @@ export function writeConfig(cfg: Config): string {
     // A turn ends when the run does. An automation would run its prompt or shell command
     // later, in a server that is gone or, on a warm turn, in somebody else's next run.
     automations: false,
+    // For the subagents too, which run on the harness's own agents and not on the rules below:
+    // on 2.7 a `general` subagent could otherwise make sessions through opencode_api.
+    permissions: ungranted,
     // Read where the node mounted them, read-only, rather than copied anywhere first.
     ...(cfg.skillsDir ? { skills: [cfg.skillsDir] } : {}),
     // The todo tool is experimental in opencode 2, and off unless asked for.
@@ -558,9 +568,9 @@ export function harnessTools(name: string): readonly string[] {
 
 /**
  * DeniableTools are the built-in tools a turn is denied unless its playbook names them. Two
- * are denied always: `question`, because nobody is at a headless turn to answer it (an
- * interactive playbook asks through human_ask), and `execute`, Code Mode, which no server
- * here uses and which is the only way to the harness's own session and worktree tools.
+ * are not a playbook's to name: `question`, always denied, because nobody is at a headless
+ * turn to answer it (an interactive playbook asks through human_ask), and `execute`, Code
+ * Mode, which no server here uses and which a turn gets only with webfetch (see writeConfig).
  */
 const DeniableTools = [...KnownTools, "question", "execute"];
 
@@ -830,7 +840,7 @@ export interface Run {
 }
 
 /** HarnessVersion is the @opencode/cli the runtime image installs, and a host should too. */
-export const HarnessVersion = "2.6.6";
+export const HarnessVersion = "2.7.0";
 
 /**
  * NotInstalledText is what a turn says when the harness is not installed where it runs — a

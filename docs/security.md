@@ -217,7 +217,8 @@ SAML is not implemented.
   files. Everything in *3. A task container* above buys nothing there: no capability set, no
   seccomp profile, no read-only root, no private network, no memory limit. What stands in its
   place is a much shorter list, and it is the whole of it:
-  `webfetch`/`todowrite` and no others — no shell, no filesystem tools and no
+  `webfetch`/`todowrite` and no others (`webfetch` is `fetch()` in opencode's `execute`, whose
+  scripts are held to the same rules) — no shell, no filesystem tools and no
   repository to point one at; a `HOME` of its own so the runtime cannot write into the
   operator's harness configuration; and an environment built up from empty, so the Podium API
   token and the agent database URL are not in a model's reach. The assistant's job is to talk
@@ -514,7 +515,8 @@ another, so:
 - **The model has no shell, files or network.** opencode 2 offers tools only as JavaScript inside
   its `execute` tool; the service's config denies the shell, the file tools, `fetch` (checked as
   `webfetch`), web search, subagents, skills, every one of opencode's own tools (`opencode_*`,
-  by prefix, since each release adds some), automations, image and video generation, and the
+  by prefix, since each release adds some; it covers `opencode_api`, the `opencode://` URLs
+  `fetch` takes since 2.7), automations, image and video generation, and the
   classifier. The session tools matter most: `session.create`, `session.move` and
   `session.prompt` would put a session in another conversation's location, on its credentials.
   `internal/agent/chathost` lists them, and its tests assert each is refused against the pinned
