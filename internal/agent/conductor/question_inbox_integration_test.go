@@ -147,7 +147,7 @@ func TestASlackThreadsQuestionIsInTheInboxUntilAnsweredOrItsTaskEnds(t *testing.
 			start(t, st, fake, src)
 			ctx := context.Background()
 			say := func(id, text string) {
-				ev := threadInbound("C7/7.7", text)
+				ev := threadInbound("C1/7.7", text)
 				ev.Login, ev.Author, ev.ExternalID = testSpeaker, testSpeaker, id
 				require.NoError(t, src.Send(ctx, ev))
 			}
