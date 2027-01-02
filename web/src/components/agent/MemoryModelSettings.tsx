@@ -49,7 +49,8 @@ export function MemoryModelSettings({
 
   const s = settings.data;
 
-  if (settings.isPending) return null;
+  // Waits for the catalogue too, or the model shows as a raw id before it shows as its name.
+  if (settings.isPending || agents.isPending) return null;
   if (settings.isError || !s) {
     return (
       <section className="rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted">

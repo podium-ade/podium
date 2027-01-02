@@ -1,4 +1,4 @@
-import { Suspense, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -127,12 +127,8 @@ export function AgentPage() {
   // Chat, Sessions, Memory and Assistants each draw their own bar. The other
   // screens already do. One shared bar kept Chat's full-bleed pane in place
   // while the next screen mounted into it.
-  //
-  // Memory suspends until its first read classifies the screen. This boundary is
-  // what keeps that wait from committing an empty Memory page.
   return (
     <div className="h-full min-h-0">
-      <Suspense fallback={null}>
       <Routes>
         <Route index element={<Navigate to="/agent/chat" replace />} />
         {tabs.map((t) => (
@@ -153,7 +149,6 @@ export function AgentPage() {
         ))}
         <Route path="*" element={<Navigate to="/agent/chat" replace />} />
       </Routes>
-      </Suspense>
     </div>
   );
 }

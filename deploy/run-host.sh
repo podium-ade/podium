@@ -92,6 +92,26 @@ fi
 if [ -n "${PODIUM_AGENT_TOKEN:-}" ]; then
 	: "${PODIUM_AGENT_URL:=http://127.0.0.1:8090}"
 fi
+# The agents' shared memory, when the file holds both of its credentials, which `init` writes,
+# and its container is up. Not when it is down: the conductor is never ready with a memory
+# service it has not once heard from, and most work does without one. It stays off until somebody
+# switches it on, on the Memory page. An empty PODIUM_AGENT_MEMORY_URL= in the file means none.
+case "$action $services" in "up "*agent*) starts_agent=1 ;; *) starts_agent= ;; esac
+if [ -n "$starts_agent" ] && [ -n "${PODIUM_AGENT_MEMORY_API_KEY:-}" ] &&
+	[ -n "${PODIUM_AGENT_MEMORY_LLM_TOKEN:-}" ] && [ -z "${PODIUM_AGENT_MEMORY_URL+set}" ]; then
+	memory_url=http://127.0.0.1:${PODIUM_MEMORY_PORT:-8888}
+	# Only a refused connection (7) means no container. While memory is off nothing answers
+	# inside it, and the published port still accepts.
+	rc=0
+	curl -s -o /dev/null -m 3 "$memory_url/health" || rc=$?
+	if [ "$rc" -ne 7 ]; then
+		export PODIUM_AGENT_MEMORY_URL="$memory_url"
+	else
+		echo "  no memory service on $memory_url, so the Memory page is not set up. To add it:"
+		echo "    docker compose -f deploy/docker-compose.dev.yml --profile memory up -d --wait"
+		echo "    make stack-down S=agent && make stack-up S=agent"
+	fi
+fi
 # A fresh bot lives in the state dir, not in this checkout. examples/agent is only the
 # TEMPLATE copied once into $STATE/agent; after that the operator owns those files (or
 # replaces the directory). Pointing PODIUM_AGENT_PROFILE_DIR at the repository would make

@@ -276,7 +276,7 @@ describe("MemoryPanel", () => {
         rejectList = reject;
       }),
     );
-    mount();
+    mount(member());
     // The empty bank and the search are other screens. Neither paints before
     // this request says the service is missing.
     expect(screen.queryByTestId("memory-search")).toBeNull();
@@ -288,6 +288,40 @@ describe("MemoryPanel", () => {
     expect(screen.queryByText(/PODIUM_AGENT_MEMORY/)).toBeNull();
     expect(screen.queryByTestId("memory-search")).toBeNull();
     expect(screen.queryByText("Nothing remembered yet.")).toBeNull();
+  });
+
+  it("says an install has no memory service, without guessing at a table first", async () => {
+    let reject: (err: unknown) => void = () => {};
+    getMemorySettings.mockReturnValue(new Promise((_, r) => (reject = r)));
+    const { container } = mount(member());
+    await waitFor(() => expect(getMemorySettings).toHaveBeenCalled());
+    expect(container.querySelector(".animate-pulse, [aria-busy=true], table")).toBeNull();
+
+    reject(new ConnectError("memory is not configured on this host", Code.FailedPrecondition));
+    expect(await screen.findByText("Memory isn't set up yet")).toBeInTheDocument();
+    expect(screen.getByText(/Ask your administrator/)).toBeInTheDocument();
+    expect(listMemories).not.toHaveBeenCalled();
+  });
+
+  it("does not send an administrator to their administrator", async () => {
+    getMemorySettings.mockRejectedValue(
+      new ConnectError("memory is not configured on this host", Code.FailedPrecondition),
+    );
+    mount(admin());
+    expect(await screen.findByText(/This installation has no memory service/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ask your administrator/)).toBeNull();
+  });
+
+  it("keeps the rest of the page while the list is first read", async () => {
+    listMemories.mockReturnValue(new Promise(() => {}));
+    getMemorySettings.mockResolvedValue({
+      settings: settings({ managed: true, enabled: true, engineState: "running" }),
+    });
+    const { container } = mount(admin());
+    expect(await screen.findByTestId("memory-engine")).toBeInTheDocument();
+    await waitFor(() => expect(listMemories).toHaveBeenCalled());
+    expect(screen.getByTestId("memory-engine")).toBeVisible();
+    expect(container.querySelector("table")).toBeNull();
   });
 
   it("points a human at the empty memory rather than at nothing", async () => {

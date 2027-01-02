@@ -83,7 +83,7 @@ services:
       # extraction with the key and model chosen in the web UI.
       MEMORY_CONDUCTOR_URL: ${PODIUM_MEMORY_CONDUCTOR_URL:-http://host.docker.internal:8090}
       MEMORY_CONDUCTOR_TOKEN: ${PODIUM_AGENT_MEMORY_LLM_TOKEN:-memllmtoken}
-      HINDSIGHT_API_DATABASE_URL: postgresql://podium:podium@postgres:5432/podium_memory
+      HINDSIGHT_API_DATABASE_URL: postgresql://podium:${PODIUM_PG_PASSWORD:-podium}@postgres:5432/podium_memory
       # There is no authentication without these two, for REST or for MCP.
       # `:-` and not `:?` on purpose: a `:?` here makes compose refuse to interpolate the
       # WHOLE file, so `docker compose up postgres` would stop working on a deployment with
