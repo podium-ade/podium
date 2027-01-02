@@ -239,6 +239,31 @@ health_url() {
 	esac
 }
 
+# warn_stale_runtime says when the assistant's runtime was built before its source last changed.
+# `make build` is Go and the web UI only, so a pull followed by it leaves the conductor new and
+# the prompt and tools its turns read old, and nothing else says so: every turn still succeeds.
+# It only warns, because the old build works, and a file's time is a hint rather than proof. A
+# runtime with no source beside it, as an installed one has, is left alone.
+warn_stale_runtime() {
+	[ -f "${PODIUM_AGENT_HOST_RUNTIME:-}" ] || return 0
+	runtime=$(CDPATH= cd -- "$(dirname -- "$PODIUM_AGENT_HOST_RUNTIME")/.." && pwd) || return 0
+	[ -d "$runtime/src" ] && [ -f "$runtime/package.json" ] || return 0
+	newer=$(find "$runtime/src" "$runtime/package.json" -type f ! -name '*.test.ts' \
+		-newer "$PODIUM_AGENT_HOST_RUNTIME" 2>/dev/null | head -n 1)
+	[ -n "$newer" ] || return 0
+	echo "WARNING: the assistant's runtime is older than its source (${newer#"$runtime"/} changed since)," >&2
+	echo "         so turns still get the old prompt and tools. Rebuild it; no restart is needed:" >&2
+	echo "           make -C ${runtime%/agent/runtime} agent-runtime-dist" >&2
+}
+
+# asked_for reports whether a service is among those this run is about.
+asked_for() {
+	case " $services " in
+	*" $1 "*) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
 start_one() {
 	svc=$1
 	bin=$BIN/podium-$svc
@@ -289,6 +314,8 @@ up)
 		start_one "$svc"
 	done
 	echo "up. logs in $LOG"
+	# Last, where it is read.
+	if asked_for agent; then warn_stale_runtime; fi
 	;;
 down)
 	# Stopped newest-first so the node deregisters before the server goes. Matched on the
@@ -326,6 +353,7 @@ status)
 			printf '  %-7s stopped\n' "$svc"
 		fi
 	done
+	if asked_for agent; then warn_stale_runtime; fi
 	;;
 *) usage ;;
 esac
