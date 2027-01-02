@@ -421,7 +421,7 @@ html:not([data-theme="dark"]) .chat-code span {
   margin-right: -0.5rem;
 }
 
-.row-title[data-cut] {
+.row-title[data-cut="cut"] {
   --end: 100%;
   mask-image: linear-gradient(
     to right,
@@ -432,9 +432,17 @@ html:not([data-theme="dark"]) .chat-code span {
   );
 }
 
+/* While the actions button shows, a title that only just fits is under it too. */
 @media (min-width: 48rem) {
-  .group:is(:hover, :focus-within) > a > .row-title[data-cut] {
+  .group:is(:hover, :focus-within, :has([data-state="open"])) > a > .row-title[data-cut] {
     --end: calc(100% - 1rem);
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(var(--end) - 6rem),
+      rgb(0 0 0 / 0.45) calc(var(--end) - 3rem),
+      rgb(0 0 0 / 0.12) calc(var(--end) - 1.5rem),
+      transparent calc(var(--end) - 0.5rem)
+    );
   }
 }
 

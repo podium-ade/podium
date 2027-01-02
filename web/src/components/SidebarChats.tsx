@@ -56,14 +56,24 @@ const MAX_CHAT_TITLE = 80;
 /** SEARCH_HITS is how many matching chats the sidebar's search lists before All chats takes over. */
 const SEARCH_HITS = 6;
 
-/** useCutOff is whether an element's one line is longer than the room it has: only then is its end
- *  faded, so a title that fits keeps its last letters. */
+/** UNDER_ACTIONS is how much of a title's end the actions button covers when it shows, in pixels. */
+const UNDER_ACTIONS = 24;
+
+/** useCutOff is how an element's one line sits in the room it has: "cut" is longer than it, and its
+ *  end is always faded; "near" fits, but ends where the actions button comes, and is faded only
+ *  while that shows; "" is clear of both and keeps its last letters. */
 function useCutOff() {
   const [el, setEl] = useState<HTMLElement | null>(null);
-  const [cut, setCut] = useState(false);
+  const [cut, setCut] = useState<"" | "near" | "cut">("");
   useEffect(() => {
     if (!el || typeof ResizeObserver === "undefined") return;
-    const look = () => setCut(el.scrollWidth > el.clientWidth);
+    const look = () => {
+      if (el.scrollWidth > el.clientWidth) return setCut("cut");
+      const line = document.createRange();
+      line.selectNodeContents(el);
+      const end = line.getBoundingClientRect?.().right ?? 0;
+      setCut(end > el.getBoundingClientRect().right - UNDER_ACTIONS ? "near" : "");
+    };
     const box = new ResizeObserver(look);
     box.observe(el);
     // A rename or a heavier weight changes the line, not the box.
@@ -602,7 +612,7 @@ function ChatRow({
         >
           <span
             ref={titleRef}
-            data-cut={cut ? "" : undefined}
+            data-cut={cut || undefined}
             className={cn(
               // A long one runs on a little way under the marks and fades out there.
               "row-title min-w-0 flex-1 overflow-hidden whitespace-nowrap transition-colors duration-150",
