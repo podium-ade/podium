@@ -110,6 +110,7 @@ left join (
      -- A ticket's conversation is read by people who did not run its turns (0049): what a turn
      -- thought on its way is its runner's, so the preview is never one of its progress lines.
      and not (cm.role = 'progress' and mc.origin = 'linear')
+     and (cardinality(@only_ids::text[]) = 0 or cm.chat_id = any(@only_ids::text[]))
 ) m on m.chat_id = c.id and m.rn = 1
 left join linear_issues li on li.source_key = c.source_key and c.origin = 'linear'
 left join chat_rail_prefs rp on rp.chat_id = c.id and rp.login = @viewer::text
@@ -200,8 +201,107 @@ where (
       and not (rp.pref is not null and rp.pref = 'hidden' and rp.set_at >= coalesce(m.ts, c.created_at))
     )
   )
+  -- only_ids reads the rows of a page BrowseChats chose. It only ever narrows the list above.
+  and (cardinality(@only_ids::text[]) = 0 or c.id = any(@only_ids::text[]))
 order by c.id desc
 limit @page_limit::int;
+
+-- BrowseChats is the All chats page: one row per whose and source with how many chats it holds
+-- and how many the search and the assistant leave, and on every row the ids of the page asked
+-- for, most recently active first. The rows themselves are then read by ListChats (only_ids).
+--
+-- Who may see what is ListChats's rule, for its own list ("mine": section '') and the
+-- workspace's together, each chat once. Keep the two in step: a chat counted here and refused
+-- there would be a gap in the page (TestBrowseChatsListsWhatListChatsLists).
+--
+-- denied is the playbooks the caller's roles keep from them. A chat that ran one is left out
+-- before anything is counted or searched, so a count never tells of it.
+-- name: BrowseChats :many
+with seen as (
+  select c.id, c.login, c.title, c.origin, c.source_key, c.personality_id, c.routine_id,
+    c.created_at, c.general_access, rp.pref, rp.set_at,
+    chat_visible_to(c.id, c.login, @viewer::text) as visible,
+    c.login is not null and c.login = @viewer::text as owned,
+    exists (select 1 from chat_participants p where p.chat_id = c.id and p.login = @viewer::text) as spoke,
+    exists (select 1 from chat_access a where a.chat_id = c.id and a.login = @viewer::text) as given
+  from chats c
+  left join chat_rail_prefs rp on rp.chat_id = c.id and rp.login = @viewer::text
+  where c.deleted_at is null
+), listed as (
+  select s.id,
+    (case
+      when not s.owned and not s.spoke and not s.given and s.general_access = 'members' then 'workspace'
+      when not s.owned and not s.spoke and s.given then 'shared'
+      when not @include_all::bool and coalesce(s.login, '') not in ('', @viewer::text) then 'shared'
+      else 'yours'
+    end)::text as whose,
+    (case when s.routine_id is not null then 'routine' when s.origin = '' then 'web' else s.origin end)::text as source,
+    coalesce(m.ts, s.created_at) as last_at,
+    (
+      (not @filter_personality::bool or coalesce(s.personality_id, '') = @personality_id::text)
+      and (
+        @query::text = ''
+        or strpos(lower(s.title), lower(@query::text)) > 0
+        or strpos(lower(li.identifier || ' · ' || li.title), lower(@query::text)) > 0
+        -- A person chip is read as its name, as the preview shows it (PlainMentions).
+        or strpos(lower(regexp_replace(m.text, '@\[([^]\n]+)\]\(mention:[^)\s]+\)', '@\1', 'g')),
+                  lower(@query::text)) > 0
+      )
+    ) is true as matches
+  from seen s
+  left join lateral (
+    select cm.ts, cm.text
+      from chat_messages cm
+     where cm.chat_id = s.id
+       and cm.role not in ('activity', 'notice')
+       and not (cm.role = 'progress' and s.origin = 'linear')
+     order by cm.seq desc
+     limit 1
+  ) m on true
+  left join linear_issues li on li.source_key = s.source_key and s.origin = 'linear'
+  where (
+      -- Their own list, of which a Linear conversation is part only for its people, or watched.
+      ((@include_all::bool or s.visible)
+        and (s.origin <> 'linear'
+          or (not @include_all::bool
+            and s.source_key like 'linear:%'
+            and s.source_key not like 'linear:project:%'
+            and s.source_key not like 'linear:session:%'
+            and (s.spoke or exists (
+              select 1 from linear_people lp
+                join identities i on i.provider = 'linear' and i.external_id = lp.linear_user
+               where lp.source_key = s.source_key and lp.linear_user <> '' and i.login = @viewer::text
+                 and lp.via <> 'person_mentioned'))
+            and not (s.pref is not null and s.pref = 'hidden' and s.set_at >= coalesce(m.ts, s.created_at)))))
+      or (not @include_all::bool and s.pref = 'watched'
+        and (s.visible
+          or chat_role(s.id, @viewer::text) <> ''
+          or (@admin::bool and (
+                s.source_key like 'linear:%'
+                or exists (select 1 from routines r where r.chat_id = s.id and r.scope = 'system')))))
+      -- The workspace's, which they have not opened.
+      or (s.general_access = 'members' and s.origin <> 'linear' and not s.visible
+        and exists (select 1 from identities i where i.provider = 'web' and i.external_id = @viewer::text))
+    )
+    and (cardinality(@denied::text[]) = 0 or not exists (
+      select 1 from sessions se
+       where se.source_key = s.source_key
+         and (se.playbook = any(@denied::text[])
+           or exists (select 1 from delegations d where d.session_id = se.id and d.playbook = any(@denied::text[])))
+    ))
+)
+select l.whose, l.source,
+  count(*)::int                            as chats,
+  (count(*) filter (where l.matches))::int as matching,
+  (array(
+    select p.id from listed p
+     where p.matches and p.whose = @whose::text and (@source::text = '' or p.source = @source::text)
+     order by p.last_at desc, p.id desc
+     limit @page_limit::int offset @page_offset::int
+  ))::text[] as page_ids
+from listed l
+group by l.whose, l.source
+order by l.whose, l.source;
 
 -- AppendChatMessage takes the next seq for the chat by bumping chats.last_seq (0032). The
 -- update locks the chat row until the insert commits, so concurrent writers to one chat —

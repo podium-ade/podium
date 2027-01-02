@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AllChats } from "../components/agent/AllChats";
 import { ChannelsPanel } from "../components/agent/ChannelsPanel";
 import { ChatPanel } from "../components/agent/ChatPanel";
 import { GitHubAccountCard } from "../components/agent/GitHubAccountCard";
@@ -79,6 +80,8 @@ const tabs: Tab[] = [
 
 /** Screens that share this route tree but are reached from the app sidebar, not the tab bar. */
 const sidebarScreens: { path: string; element: ReactNode }[] = [
+  // Every conversation the viewer can open, in one table. Chat's own route is chat/*.
+  { path: "chats", element: <AllChats /> },
   { path: "playbooks", element: <PlaybooksPanel /> },
   { path: "playbooks/new", element: <PlaybookPage /> },
   { path: "playbooks/:name", element: <PlaybookPage /> },

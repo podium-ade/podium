@@ -142,3 +142,9 @@ func TestWithoutScopesEveryPlaybookIsEverybodys(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.MayUse("ops"))
 }
+
+func TestDeniedIsWhatMayUseRefuses(t *testing.T) {
+	scope := NewPlaybookScope([]string{"analyst", "payroll"}, []string{"analyst"}, nil)
+	assert.Equal(t, []string{"payroll"}, scope.Denied())
+	assert.Empty(t, EveryPlaybook.Denied())
+}

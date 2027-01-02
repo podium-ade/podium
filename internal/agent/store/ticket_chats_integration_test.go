@@ -14,6 +14,7 @@ import (
 // railIDs is the chat ids in login's rail, as the API asks for it.
 func railIDs(t *testing.T, s *Store, login string, all bool) map[string]Chat {
 	t.Helper()
+	browsesWhatIsListed(t, s, login, all, false)
 	rows, _, err := s.ListChats(context.Background(), login, all, 100, "", ListChatsScope{
 		ExcludeLinear: true, LinearRail: true,
 	})
@@ -118,6 +119,7 @@ func TestAWatchedTicketConversationIsInTheRail(t *testing.T) {
 	}, time.Now()))
 	rail := func(login string, admin bool) map[string]Chat {
 		t.Helper()
+		browsesWhatIsListed(t, s, login, false, admin)
 		rows, _, err := s.ListChats(ctx, login, false, 100, "", ListChatsScope{ExcludeLinear: true, LinearRail: true, Admin: admin})
 		require.NoError(t, err)
 		out := map[string]Chat{}

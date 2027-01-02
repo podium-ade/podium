@@ -44,6 +44,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "routines", label: "Routines", to: "/agent/routines", icon: "routines", desc: "Jobs an assistant does on a schedule.", keys: "schedule cron recurring routine automation timer", show: sees("routines", true) },
       { id: "reminders", label: "Reminders", to: "/agent/reminders", icon: "reminders", desc: "Things you asked to be told, once or on repeat.", keys: "remind reminder repeat recurring alarm later snooze follow up", show: sees("routines", true) },
       { id: "tasks", label: "Tasks", to: "/tasks", end: true, icon: "tasks", desc: "", keys: "jobs runs work queue", show: sees("tasks") },
+      // Every chat in one table. Not a sidebar entry of its own: the entry is here so the
+      // page keeps its group in the top bar.
+      { id: "chats", label: "Chats", to: "/agent/chats", icon: "chat", desc: "Every conversation you can open, wherever it started.", keys: "all chats conversations history shared workspace", show: () => false },
       // Hidden from the sidebar for now and maybe removed later. The entry stays so the
       // page, still reachable by URL, keeps its group in the top bar.
       { id: "sessions", label: "Sessions", to: "/agent/sessions", icon: "sessions", desc: "", keys: "history runs workspace", show: () => false },

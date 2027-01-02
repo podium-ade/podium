@@ -54,6 +54,20 @@ func (s PlaybookScope) MayUse(playbook string) bool {
 	return s.all || !slices.Contains(s.restricted, playbook) || slices.Contains(s.usable, playbook)
 }
 
+// Denied is every playbook MayUse refuses.
+func (s PlaybookScope) Denied() []string {
+	if s.all {
+		return nil
+	}
+	var out []string
+	for _, name := range s.restricted {
+		if !slices.Contains(s.usable, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // MayEdit reports whether the scope may change playbook, given permission to change
 // playbooks at all. An open playbook is anybody's who may change playbooks; a restricted one
 // is its editing roles'.
