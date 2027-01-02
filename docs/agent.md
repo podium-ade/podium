@@ -957,7 +957,8 @@ still load and mean the tool each became: `bash` is `shell`, `task` is `subagent
 the playbook is loaded or saved, with the list in the message. That is deliberate rather than forgiving: these used to be the Claude Agent SDK's names
 (`Read`, `Grep`, `Bash`), and case-folding them would have worked for the ones that happen to
 match while silently dropping the ones that do not — a playbook running without a tool it asked
-for, discovered from its behaviour. **A profile carrying the old names will not load until they
+for, discovered from its behaviour. A subagent gets the same tools as the turn that started it:
+`subagent` without `shell` is a subagent without a shell. **A profile carrying the old names will not load until they
 are lower-cased.**
 
 `secrets`, `resources`, `env` and `labels` are validated by exactly the code that validates a

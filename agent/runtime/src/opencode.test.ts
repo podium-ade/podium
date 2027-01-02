@@ -109,11 +109,16 @@ describe("writeConfig", () => {
     expect(without.has("execute")).toBe(true);
   });
 
-  it("denies what no playbook may grant to subagents too, which run on other agents' rules", () => {
-    const off = denied(write({ tools: ["subagent"] }).config.permissions as Rule[]);
-    for (const t of ["opencode_*", "generate_image", "generate_video", "classify", "automation_*"]) {
+  it("holds subagents to the playbook's tools, though they run on the harness's own agents", () => {
+    // opencode's explore and general agents allow the shell and the web themselves. Only the
+    // config's top-level rules reach them.
+    const { config, rules } = write({ tools: ["read", "subagent"], skills: ["deploy"] });
+    expect(config.permissions).toEqual(rules);
+    const off = denied(config.permissions as Rule[]);
+    for (const t of ["shell", "edit", "write", "webfetch", "websearch", "execute", "opencode_*", "classify"]) {
       expect(off.has(t)).toBe(true);
     }
+    expect(off.has("read")).toBe(false);
   });
 
   it("denies opencode's own tools, which no playbook may grant", () => {
