@@ -294,8 +294,10 @@ describe("HomePage", () => {
 
   it("lists what needs the viewer as rows that open, and closes a reminder from here", async () => {
     writeNotifications([
+      // The question is older by a stated margin: two need()s built in the same tick tie on
+      // createdAt, and one built a millisecond later sorts first, so the order is set, not hoped for.
       need(),
-      need({ id: "n2", key: "inbox:2", kind: "question", title: "Podium asks you about ENG-212", body: "Round each line item?", href: "/agent/chat/chat_q", dismissId: undefined }),
+      need({ id: "n2", key: "inbox:2", kind: "question", title: "Podium asks you about ENG-212", body: "Round each line item?", href: "/agent/chat/chat_q", createdAt: Date.now() - 120_000, dismissId: undefined }),
       need({ id: "n3", key: "chat-reply:c:1", level: "standard", kind: "reply", title: "New in “a chat”", dismissId: undefined }),
     ]);
     api.markNotificationsRead.mockResolvedValue({});
