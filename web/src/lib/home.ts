@@ -3,7 +3,7 @@ import type { Reminder, Routine, RoutineRun } from "../gen/podium/agent/v1/agent
 import type { Viewer } from "./identity";
 import { ago, type AppNotification, type NotificationKind } from "./notifications";
 import { can } from "./rbac";
-import { clockText, dayText, soon, untilText, wallTime, whereText } from "./reminders";
+import { clockText, dayText, repeatText, soon, untilText, wallTime, whereText } from "./reminders";
 import { onEvents, routinePath, runsText, waitingText } from "./routines";
 
 /**
@@ -141,6 +141,8 @@ export type Upcoming = {
   title: string;
   /** where says where a reminder is said, or how often a routine runs. */
   where: string;
+  /** repeats is what a reminder repeats on, "" for one that is said once. */
+  repeats: string;
   href: string;
   /** followUp is a reminder the assistant acts on, not only says. */
   followUp: boolean;
@@ -151,6 +153,9 @@ export type Upcoming = {
 };
 
 export type UpcomingDay = { key: string; title: string; date: string; items: Upcoming[] };
+
+/** inZone is a schedule in words, with its timezone when that is not the viewer's. */
+const inZone = (text: string, zone: string, tz: string) => (text && zone && zone !== tz ? `${text} · ${zone}` : text);
 
 /**
  * comingUp is the viewer's waiting reminders and their routines' next runs on one agenda, by
@@ -176,6 +181,7 @@ export function comingUp(
       clock: clockText(at, tz),
       title: r.note,
       where: whereText(r),
+      repeats: inZone(repeatText(r), r.timezone, tz),
       href: r.chatId ? `/agent/chat/${r.chatId}` : "/agent/reminders",
       followUp: r.mode === "followup",
       soon: soon(r.dueAt, nowMs),
@@ -194,7 +200,8 @@ export function comingUp(
       title: r.name,
       // The schedule is in the routine's own timezone and the clock is in the viewer's: where
       // the two differ, the row says so, or "10:00" sits beside "at 08:00" with no reason.
-      where: r.timezone && r.timezone !== tz ? `${runsText(r)} · ${r.timezone}` : runsText(r),
+      where: inZone(runsText(r), r.timezone, tz),
+      repeats: "",
       href: routinePath(r),
       followUp: false,
       soon: soon(r.nextRunAt, nowMs),

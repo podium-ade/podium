@@ -194,6 +194,23 @@ describe("needsYou", () => {
 });
 
 describe("comingUp", () => {
+  it("says what a reminder repeats on, and in whose clock when that is not the viewer's", () => {
+    const { days } = comingUp(
+      [
+        reminder({ id: "once" }),
+        reminder({ id: "daily", schedule: "0 9 * * *", dueAt: at("2026-11-25T09:00:00Z") }),
+        reminder({ id: "away", schedule: "0 9 * * *", timezone: "America/Toronto", dueAt: at("2026-11-25T14:00:00Z") }),
+      ],
+      [],
+      NOW,
+      "UTC",
+    );
+    const repeats = days.flatMap((d) => d.items.map((i) => i.repeats));
+    expect(repeats[0]).toBe("");
+    expect(repeats[1]).toMatch(/^Every day at 0?9/);
+    expect(repeats[2]).toBe(`${repeats[1]} · America/Toronto`);
+  });
+
   it("puts reminders and routines' next runs on one agenda, by day, soonest first", () => {
     const { days, more } = comingUp(
       [

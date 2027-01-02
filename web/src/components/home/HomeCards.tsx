@@ -349,7 +349,7 @@ function UpcomingRow({ item }: { item: Upcoming }) {
           </span>
           <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 text-muted">
             <span className="min-w-0 truncate">
-              {item.kind === "reminder" ? "Reminder" : "Routine"} · {item.where}
+              {[item.kind === "reminder" ? "Reminder" : "Routine", item.repeats, item.where].filter(Boolean).join(" · ")}
             </span>
             {item.followUp ? (
               <Badge tone="run" dot={false} className="px-1.5 py-0.5">
