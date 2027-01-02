@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Brain, RotateCw, Search, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import {
@@ -35,6 +35,7 @@ import { ConductorDown } from "./ConductorDown";
 import { MemoryEngineCard } from "./MemoryEngineCard";
 import { MemoryModelSettings } from "./MemoryModelSettings";
 import { MEMORY_SETTINGS_KEY, readMemorySettings } from "./memorySettings";
+import { useBrand } from "../../lib/brand";
 import { useViewer } from "../../lib/identity";
 import { can } from "../../lib/rbac";
 
@@ -82,23 +83,58 @@ async function readMemoryScreen(): Promise<MemoryScreen> {
  */
 export function MemoryPanel() {
   const manage = can(useViewer(), "memory", "edit");
-  // An error here is an install with no memory service, or no conductor: the panel below says
-  // which. It polls because the engine starts, stops and fails on its own time.
+  // Null is an install with no memory service. An error is no conductor, and the list below says
+  // so. It polls because the engine starts, stops and fails on its own time.
   const settings = useQuery({
     queryKey: MEMORY_SETTINGS_KEY,
     queryFn: readMemorySettings,
     refetchInterval: (q) => (q.state.data?.managed ? 2000 : false),
   });
-  if (settings.isPending) return <TableSkeleton cols={5} />;
+  // Nothing until the first read: a table's outline here is a guess at a screen that may have no
+  // table, and being wrong is a flash.
+  if (settings.isPending) return null;
   const s = settings.data;
-  if (!s?.managed) return <MemoryList manage={manage} />;
+  if (s === null) return <MemoryUnconfigured manage={manage} />;
+  // The boundary is here so that the list's first read never blanks what is already on screen,
+  // the page's title included.
+  if (!s?.managed) {
+    return (
+      <Suspense fallback={null}>
+        <MemoryList manage={manage} />
+      </Suspense>
+    );
+  }
   return (
     <div className="space-y-5">
       <MemoryEngineCard settings={s} manage={manage} />
       {/* Outside the list, so a choice half made survives the engine starting under it. */}
       <MemoryModelSettings manage={manage} />
-      {s.enabled && s.engineState === "running" ? <MemoryList manage={manage} withModel={false} /> : null}
+      {s.enabled && s.engineState === "running" ? (
+        <Suspense fallback={null}>
+          <MemoryList manage={manage} withModel={false} />
+        </Suspense>
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * An install with no memory service is not a broken page. Connecting one is a deployment change,
+ * not something done from this screen, so it says where that happens rather than listing
+ * environment variables, and only sends somebody to an administrator if they are not one.
+ */
+function MemoryUnconfigured({ manage }: { manage: boolean }) {
+  const brand = useBrand();
+  return (
+    <Empty
+      icon={Brain}
+      title="Memory isn't set up yet"
+      hint={
+        manage
+          ? `This installation has no memory service. Add one where ${brand} is deployed, then switch memory on from this page.`
+          : "Your assistants won't remember anything between conversations until it is. Ask your administrator to turn it on."
+      }
+    />
   );
 }
 
@@ -169,18 +205,7 @@ function MemoryList({ manage, withModel = true }: { manage: boolean; withModel?:
     onError: (err) => toast(errorMessage(err)),
   });
 
-  // An install with no memory service is not a broken page: the RPC says so by name. Setting it
-  // up is a host change, not something done from this screen, so it says who to ask rather than
-  // listing environment variables.
-  if (screen.data.kind === "unconfigured") {
-    return (
-      <Empty
-        icon={Brain}
-        title="Memory isn't set up yet"
-        hint="Your assistants won't remember anything between conversations until it is. Ask your administrator to turn it on."
-      />
-    );
-  }
+  if (screen.data.kind === "unconfigured") return <MemoryUnconfigured manage={manage} />;
 
   // The memory shrank under a later page: someone forgot memories elsewhere, or the engine
   // merged some. The page now starts past the end and reads back nothing while the total says
