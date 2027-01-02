@@ -373,10 +373,9 @@ export function writeConfig(cfg: Config): string {
   // models and MCP resources. They are offered as plain tools, or inside `execute` on a turn
   // that has it, and none of them is a playbook's to grant. The prefix also covers
   // `opencode_api`, the permission 2.7 checks a script's `fetch("opencode:///api/...")` by.
-  const ungranted = [`${HarnessToolPrefix}*`, ...UngrantedTools].map(
-    (action): Rule => ({ action, resource: "*", effect: "deny" }),
-  );
-  permissions.push(...ungranted);
+  for (const action of [`${HarnessToolPrefix}*`, ...UngrantedTools]) {
+    permissions.push({ action, resource: "*", effect: "deny" });
+  }
   // MCP tools are not in that list, and need no allow: `--auto` approves anything not
   // explicitly denied. The conductor decides which servers a turn gets — memory, the
   // browser, delegation, the ask and title tools, the playbook's own — and naming a server
@@ -389,9 +388,10 @@ export function writeConfig(cfg: Config): string {
     // A turn ends when the run does. An automation would run its prompt or shell command
     // later, in a server that is gone or, on a warm turn, in somebody else's next run.
     automations: false,
-    // For the subagents too, which run on the harness's own agents and not on the rules below:
-    // on 2.7 a `general` subagent could otherwise make sessions through opencode_api.
-    permissions: ungranted,
+    // The turn's rules, for every agent and not only the one below. A subagent runs on the
+    // harness's own `explore` or `general`, whose built-in rules allow the shell and the web
+    // whatever the playbook granted; rules here are applied after those, so they win.
+    permissions,
     // Read where the node mounted them, read-only, rather than copied anywhere first.
     ...(cfg.skillsDir ? { skills: [cfg.skillsDir] } : {}),
     // The todo tool is experimental in opencode 2, and off unless asked for.
