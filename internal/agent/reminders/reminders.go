@@ -1,5 +1,5 @@
 // Package reminders is the conductor's scheduler for reminders (docs/agent.md, "Reminders"):
-// something a person asked to be told once, at one moment. The leading conductor ticks; each
+// something a person asked to be told, at one moment or on a schedule. The leading conductor ticks; each
 // reminder that has come due is put in its owner's inbox, sent to them on Slack when they asked
 // for that (on the reminder, or for all of theirs), and said in the conversation it was set in
 // once that conversation is free.
@@ -15,6 +15,7 @@ import (
 
 	"github.com/podium-ade/podium/internal/agent/chat"
 	"github.com/podium-ade/podium/internal/agent/conductor"
+	"github.com/podium-ade/podium/internal/agent/schedule"
 	"github.com/podium-ade/podium/internal/agent/store"
 )
 
@@ -41,6 +42,7 @@ const (
 type Store interface {
 	ClaimDueReminders(ctx context.Context, now time.Time, lease time.Duration, limit int) ([]store.Reminder, error)
 	FinishReminder(ctx context.Context, id, status, failure string) error
+	RepeatReminder(ctx context.Context, r store.Reminder, next time.Time, said bool, failure string) error
 	ReleaseReminder(ctx context.Context, id string) error
 	NotifyReminder(ctx context.Context, r store.Reminder) (bool, error)
 	GetReminderPrefs(ctx context.Context, login string) (store.ReminderPrefs, error)
@@ -151,6 +153,9 @@ func (s *Scheduler) Tick(ctx context.Context) {
 // conversation, or after a conductor died, tells nobody twice.
 func (s *Scheduler) deliver(ctx context.Context, r store.Reminder, now time.Time) {
 	log := s.logger.With("reminder_id", r.ID, "owner", r.OwnerLogin)
+	if r.Repeats() && s.skipMissed(ctx, r, now) {
+		return
+	}
 	put, err := s.store.NotifyReminder(ctx, r)
 	if err != nil {
 		log.WarnContext(ctx, "putting a reminder in the inbox failed; trying again next tick", "error", err)
@@ -162,7 +167,7 @@ func (s *Scheduler) deliver(ctx context.Context, r store.Reminder, now time.Time
 		s.directMessage(ctx, r, log)
 	}
 	if !r.InConversation() {
-		s.finish(ctx, r, store.ReminderFired, "")
+		s.settle(ctx, r, now, store.ReminderFired, "")
 		log.InfoContext(ctx, "reminded a person", "slack_dm", dm)
 		return
 	}
@@ -199,7 +204,7 @@ func (s *Scheduler) deliver(ctx context.Context, r store.Reminder, now time.Time
 		return
 	}
 	if !followUp {
-		s.finish(ctx, r, store.ReminderFired, "")
+		s.settle(ctx, r, now, store.ReminderFired, "")
 		log.InfoContext(ctx, "reminded a person in their conversation", "chat_id", r.ChatID, "source", r.SourceKind)
 		return
 	}
@@ -270,7 +275,7 @@ func (s *Scheduler) busy(ctx context.Context, conv store.Chat) (bool, error) {
 // gives up on saying it: it is in the owner's inbox already.
 func (s *Scheduler) wait(ctx context.Context, r store.Reminder, now time.Time, why string) {
 	if now.Sub(r.DueAt) >= MaxWait {
-		s.finish(ctx, r, store.ReminderFailed, why+" for a day")
+		s.settle(ctx, r, now, store.ReminderFailed, why+" for a day")
 		return
 	}
 	s.release(ctx, r)
@@ -280,6 +285,44 @@ func (s *Scheduler) release(ctx context.Context, r store.Reminder) {
 	if err := s.store.ReleaseReminder(ctx, r.ID); err != nil {
 		// Its claim runs out on its own; the reminder is taken again then.
 		s.logger.WarnContext(ctx, "giving a reminder back failed", "reminder_id", r.ID, "error", err)
+	}
+}
+
+// skipMissed moves a repeating reminder past the times that went by unsaid, a conductor down or a
+// conversation busy, to the last of them, which the next tick delivers: a person back after a week
+// is told once. It reports whether there were any.
+func (s *Scheduler) skipMissed(ctx context.Context, r store.Reminder, now time.Time) bool {
+	sched, err := schedule.Parse(r.Schedule, r.Timezone)
+	if err != nil {
+		s.finish(ctx, r, store.ReminderFailed, "its schedule could not be read")
+		return true
+	}
+	latest := sched.Latest(r.DueAt, now)
+	if latest.IsZero() {
+		return false
+	}
+	s.repeat(ctx, r, latest, false, "")
+	return true
+}
+
+// settle is what became of a reminder this time: one that repeats goes on to its next time
+// whatever that was, and any other is over.
+func (s *Scheduler) settle(ctx context.Context, r store.Reminder, now time.Time, status, failure string) {
+	if r.Repeats() {
+		if sched, err := schedule.Parse(r.Schedule, r.Timezone); err == nil {
+			if next := sched.Next(now); !next.IsZero() {
+				s.repeat(ctx, r, next, status == store.ReminderFired, failure)
+				return
+			}
+		}
+	}
+	s.finish(ctx, r, status, failure)
+}
+
+func (s *Scheduler) repeat(ctx context.Context, r store.Reminder, next time.Time, said bool, failure string) {
+	if err := s.store.RepeatReminder(ctx, r, next, said, failure); err != nil {
+		// Its claim runs out on its own and this time is delivered again.
+		s.logger.WarnContext(ctx, "moving a repeating reminder on failed", "reminder_id", r.ID, "error", err)
 	}
 }
 

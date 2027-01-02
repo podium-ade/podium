@@ -1018,9 +1018,13 @@ type Reminder struct {
 	// status is "pending", "fired", "cancelled" or "failed".
 	Status string `protobuf:"bytes,10,opt,name=status,proto3" json:"status,omitempty"`
 	// failure is why a failed one was given up on.
-	Failure       string                 `protobuf:"bytes,11,opt,name=failure,proto3" json:"failure,omitempty"`
-	FiredAt       *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=fired_at,json=firedAt,proto3" json:"fired_at,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Failure string `protobuf:"bytes,11,opt,name=failure,proto3" json:"failure,omitempty"`
+	// fired_at is when it fired, or for one that repeats, when it last did.
+	FiredAt   *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=fired_at,json=firedAt,proto3" json:"fired_at,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// schedule is the five-field cron expression it repeats on, read in timezone; empty is once.
+	// One that repeats stays "pending", and due_at is its next time.
+	Schedule      string `protobuf:"bytes,14,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1144,6 +1148,13 @@ func (x *Reminder) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *Reminder) GetSchedule() string {
+	if x != nil {
+		return x.Schedule
+	}
+	return ""
 }
 
 type ListRemindersRequest struct {
@@ -1421,8 +1432,11 @@ type CreateReminderRequest struct {
 	Note  string                 `protobuf:"bytes,1,opt,name=note,proto3" json:"note,omitempty"`
 	DueAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=due_at,json=dueAt,proto3" json:"due_at,omitempty"`
 	// timezone is the IANA name the time is shown in; empty is UTC.
-	Timezone      string `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
-	SlackDm       bool   `protobuf:"varint,4,opt,name=slack_dm,json=slackDm,proto3" json:"slack_dm,omitempty"`
+	Timezone string `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	SlackDm  bool   `protobuf:"varint,4,opt,name=slack_dm,json=slackDm,proto3" json:"slack_dm,omitempty"`
+	// schedule makes it repeat: a five-field cron expression read in timezone, at most every 15
+	// minutes. due_at is then not read: it first fires at the schedule's next time.
+	Schedule      string `protobuf:"bytes,5,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1483,6 +1497,13 @@ func (x *CreateReminderRequest) GetSlackDm() bool {
 		return x.SlackDm
 	}
 	return false
+}
+
+func (x *CreateReminderRequest) GetSchedule() string {
+	if x != nil {
+		return x.Schedule
+	}
+	return ""
 }
 
 type CreateReminderResponse struct {
@@ -1622,7 +1643,10 @@ type RescheduleReminderRequest struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	DueAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=due_at,json=dueAt,proto3" json:"due_at,omitempty"`
 	// timezone is the IANA name the time is shown in; empty keeps the reminder's.
-	Timezone      string `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	Timezone string `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	// schedule changes what it repeats on, and due_at is then not read; empty makes it fire once,
+	// at due_at. Unset, one that repeats is moved this once and goes on as it did, in its timezone.
+	Schedule      *string `protobuf:"bytes,4,opt,name=schedule,proto3,oneof" json:"schedule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1674,6 +1698,13 @@ func (x *RescheduleReminderRequest) GetDueAt() *timestamppb.Timestamp {
 func (x *RescheduleReminderRequest) GetTimezone() string {
 	if x != nil {
 		return x.Timezone
+	}
+	return ""
+}
+
+func (x *RescheduleReminderRequest) GetSchedule() string {
+	if x != nil && x.Schedule != nil {
+		return *x.Schedule
 	}
 	return ""
 }
@@ -19772,7 +19803,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\"q\n" +
 	"\x12GetRoutineResponse\x122\n" +
 	"\aroutine\x18\x01 \x01(\v2\x18.podium.agent.v1.RoutineR\aroutine\x12'\n" +
-	"\rsubject_title\x18\x02 \x01(\tB\x02\x18\x01R\fsubjectTitle\"\xa9\x03\n" +
+	"\rsubject_title\x18\x02 \x01(\tB\x02\x18\x01R\fsubjectTitle\"\xc5\x03\n" +
 	"\bReminder\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12\x12\n" +
@@ -19790,7 +19821,8 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\afailure\x18\v \x01(\tR\afailure\x125\n" +
 	"\bfired_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\afiredAt\x129\n" +
 	"\n" +
-	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"h\n" +
+	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1a\n" +
+	"\bschedule\x18\x0e \x01(\tR\bschedule\"h\n" +
 	"\x14ListRemindersRequest\x12!\n" +
 	"\finclude_done\x18\x01 \x01(\bR\vincludeDone\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12\x14\n" +
@@ -19806,22 +19838,25 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x17SetReminderPrefsRequest\x124\n" +
 	"\x05prefs\x18\x01 \x01(\v2\x1e.podium.agent.v1.ReminderPrefsR\x05prefs\"P\n" +
 	"\x18SetReminderPrefsResponse\x124\n" +
-	"\x05prefs\x18\x01 \x01(\v2\x1e.podium.agent.v1.ReminderPrefsR\x05prefs\"\x95\x01\n" +
+	"\x05prefs\x18\x01 \x01(\v2\x1e.podium.agent.v1.ReminderPrefsR\x05prefs\"\xb1\x01\n" +
 	"\x15CreateReminderRequest\x12\x12\n" +
 	"\x04note\x18\x01 \x01(\tR\x04note\x121\n" +
 	"\x06due_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05dueAt\x12\x1a\n" +
 	"\btimezone\x18\x03 \x01(\tR\btimezone\x12\x19\n" +
-	"\bslack_dm\x18\x04 \x01(\bR\aslackDm\"O\n" +
+	"\bslack_dm\x18\x04 \x01(\bR\aslackDm\x12\x1a\n" +
+	"\bschedule\x18\x05 \x01(\tR\bschedule\"O\n" +
 	"\x16CreateReminderResponse\x125\n" +
 	"\breminder\x18\x01 \x01(\v2\x19.podium.agent.v1.ReminderR\breminder\"'\n" +
 	"\x15CancelReminderRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"O\n" +
 	"\x16CancelReminderResponse\x125\n" +
-	"\breminder\x18\x01 \x01(\v2\x19.podium.agent.v1.ReminderR\breminder\"z\n" +
+	"\breminder\x18\x01 \x01(\v2\x19.podium.agent.v1.ReminderR\breminder\"\xa8\x01\n" +
 	"\x19RescheduleReminderRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x121\n" +
 	"\x06due_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05dueAt\x12\x1a\n" +
-	"\btimezone\x18\x03 \x01(\tR\btimezone\"S\n" +
+	"\btimezone\x18\x03 \x01(\tR\btimezone\x12\x1f\n" +
+	"\bschedule\x18\x04 \x01(\tH\x00R\bschedule\x88\x01\x01B\v\n" +
+	"\t_schedule\"S\n" +
 	"\x1aRescheduleReminderResponse\x125\n" +
 	"\breminder\x18\x01 \x01(\v2\x19.podium.agent.v1.ReminderR\breminder\"a\n" +
 	"\x14CreateRoutineRequest\x123\n" +
@@ -22041,6 +22076,7 @@ func file_podium_agent_v1_agent_proto_init() {
 	if File_podium_agent_v1_agent_proto != nil {
 		return
 	}
+	file_podium_agent_v1_agent_proto_msgTypes[18].OneofWrappers = []any{}
 	file_podium_agent_v1_agent_proto_msgTypes[57].OneofWrappers = []any{}
 	file_podium_agent_v1_agent_proto_msgTypes[66].OneofWrappers = []any{}
 	file_podium_agent_v1_agent_proto_msgTypes[154].OneofWrappers = []any{

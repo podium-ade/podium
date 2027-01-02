@@ -164,6 +164,38 @@ func TestTheAssistantSetsListsMovesAndCancelsAReminder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "America/Toronto", moved.Timezone, "a move with no timezone keeps the reminder's")
 
+	// "Remind me every day at 9 to check PRs": one reminder that repeats, which one cancel ends.
+	msg, err = r.cond.CallReminderTool(ctx, token, conductor.CreateReminderTool.Name, conductor.ReminderRequest{
+		Note: "check PRs", Schedule: "0 9 * * *", Timezone: "America/Toronto",
+	})
+	require.NoError(t, err)
+	assert.Contains(t, msg, "repeats every day at 09:00 (America/Toronto), first ")
+	mine, err = st.ListReminders(ctx, testSpeaker, store.ReminderFilter{})
+	require.NoError(t, err)
+	require.Len(t, mine, 2)
+	daily := mine[0]
+	if !daily.Repeats() {
+		daily = mine[1]
+	}
+	msg, err = r.cond.CallReminderTool(ctx, token, conductor.ListRemindersTool.Name, conductor.ReminderRequest{})
+	require.NoError(t, err)
+	assert.Contains(t, msg, "repeats every day at 09:00")
+	msg, err = r.cond.CallReminderTool(ctx, token, conductor.RescheduleReminderTool.Name, conductor.ReminderRequest{ID: daily.ID, In: "1h"})
+	require.NoError(t, err)
+	assert.Contains(t, msg, "After that it repeats every day at 09:00 (America/Toronto)")
+	msg, err = r.cond.CallReminderTool(ctx, token, conductor.RescheduleReminderTool.Name, conductor.ReminderRequest{ID: daily.ID, Schedule: "0 9 * * 1-5"})
+	require.NoError(t, err)
+	assert.Contains(t, msg, "repeats weekdays at 09:00 (America/Toronto)")
+	for _, bad := range []conductor.ReminderRequest{
+		{Note: "x", Schedule: "* * * * *"}, {Note: "x", Schedule: "0 9 * * *", In: "1h"}, {Note: "x", Schedule: "0 9 * * *", FollowUp: true},
+	} {
+		_, err = r.cond.CallReminderTool(ctx, token, conductor.CreateReminderTool.Name, bad)
+		assert.ErrorIs(t, err, conductor.ErrInvalidReminderCall)
+	}
+	msg, err = r.cond.CallReminderTool(ctx, token, conductor.CancelReminderTool.Name, conductor.ReminderRequest{ID: daily.ID})
+	require.NoError(t, err)
+	assert.Contains(t, msg, "It will not be said again")
+
 	// No host runtime here: a follow-up cannot run, and the tool says so.
 	_, err = r.cond.CallReminderTool(ctx, token, conductor.CreateReminderTool.Name, conductor.ReminderRequest{
 		Note: "x", In: "1h", FollowUp: true,

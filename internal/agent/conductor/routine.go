@@ -491,7 +491,8 @@ var CreateRoutineTool = chatTool{
 	Name: "create_routine",
 	Description: "Set up a routine for the person you are talking to: a job an assistant does again on a " +
 		"schedule, with nobody present, in a chat of its own where its answers land. Use it only when they " +
-		"ask for something recurring (\"every morning\", \"each Monday\", \"keep an eye on\") and you have " +
+		"ask for recurring WORK (\"every morning summarise…\", \"keep an eye on…\"), never to be reminded of " +
+		"something, which is create_reminder however often it repeats, and when you have " +
 		"agreed what it does and when; ask first if either is unclear. instruction is the complete brief for " +
 		"ONE run, written to the assistant in the second person: what to look at, what to do, what to " +
 		"report, and to report nothing when there is nothing new — it will not see this conversation. " +

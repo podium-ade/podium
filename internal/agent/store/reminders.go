@@ -1,6 +1,6 @@
 package store
 
-// Reminders (0061): something a person asked to be told once, at one moment. The scheduler
+// Reminders (0061): something a person asked to be told, at one moment or again and again (0063). The scheduler
 // that delivers them is internal/agent/reminders; this file stores what it decides.
 
 import (
@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/podium-ade/podium/internal/agent/schedule"
 	db "github.com/podium-ade/podium/internal/agent/store/db"
 	"github.com/podium-ade/podium/internal/ids"
 )
@@ -44,19 +45,25 @@ const (
 	MaxPendingReminders = 50
 	// MaxReminderAhead is how far ahead a reminder may be set.
 	MaxReminderAhead = 366 * 24 * time.Hour
+	// MinReminderInterval is the shortest gap a repeating reminder may leave. It is a line in a
+	// conversation every time, and more often than this is noise.
+	MinReminderInterval = 15 * time.Minute
 	// reminderPastSlack is how far in the past a time may be and still be read as "now": the
 	// moment somebody asked for has usually just gone by the time the tool is called.
 	reminderPastSlack = 5 * time.Minute
 )
 
-// Reminder is one thing a person asked to be told once.
+// Reminder is one thing a person asked to be told.
 type Reminder struct {
 	ID         string
 	OwnerLogin string
 	Note       string
 	Mode       string
-	DueAt      time.Time
-	Timezone   string
+	// DueAt is when it fires, or for one that repeats, when it fires next.
+	DueAt    time.Time
+	Timezone string
+	// Schedule is the cron expression it repeats on, read in Timezone; empty is once.
+	Schedule string
 	// ChatID, SourceKind and Ref are the conversation the reminder was set in, and how to post
 	// into it; all empty for one set on the Reminders page.
 	ChatID     string
@@ -65,7 +72,9 @@ type Reminder struct {
 	// SlackDM sends the reminder as a Slack direct message too.
 	SlackDM bool
 	Status  string
+	// Failure is why it was given up on, or for one that repeats, why its last time was not said.
 	Failure string
+	// FiredAt is when it fired, or for one that repeats, when it last did.
 	FiredAt *time.Time
 	// TurnID is the turn a follow-up started.
 	TurnID    string
@@ -77,6 +86,9 @@ type Reminder struct {
 // it.
 func (r Reminder) InConversation() bool { return r.ChatID != "" }
 
+// Repeats reports whether the reminder fires again and again.
+func (r Reminder) Repeats() bool { return r.Schedule != "" }
+
 // ReminderDraft is what a new reminder says.
 type ReminderDraft struct {
 	Note string
@@ -84,6 +96,8 @@ type ReminderDraft struct {
 	Mode     string
 	DueAt    time.Time
 	Timezone string
+	// Schedule makes it repeat, first at the schedule's next time; DueAt is then not read.
+	Schedule string
 	// ChatID, SourceKind and Ref name the conversation, or are all empty.
 	ChatID     string
 	SourceKind string
@@ -101,11 +115,19 @@ func (s *Store) CreateReminder(ctx context.Context, owner string, d ReminderDraf
 	if d.Mode == "" {
 		d.Mode = ReminderNudge
 	}
+	var err error
+	if d.Schedule = strings.TrimSpace(d.Schedule); d.Schedule != "" {
+		if d.Schedule, d.DueAt, err = checkReminderSchedule(d.Schedule, d.Timezone, now); err != nil {
+			return Reminder{}, err
+		}
+	}
 	tz, err := checkReminderTime(d.DueAt, d.Timezone, now)
 	if err != nil {
 		return Reminder{}, err
 	}
 	switch {
+	case d.Schedule != "" && d.Mode == ReminderFollowUp:
+		return Reminder{}, errRepeatingFollowUp
 	case d.Note == "":
 		return Reminder{}, fmt.Errorf("%w: say what to remind them of", ErrInvalidReminder)
 	case utf8.RuneCountInString(d.Note) > MaxReminderNoteRunes:
@@ -131,12 +153,27 @@ func (s *Store) CreateReminder(ctx context.Context, owner string, d ReminderDraf
 	}
 	row, err := s.q.CreateReminder(ctx, db.CreateReminderParams{
 		ID: ids.New("rmd"), OwnerLogin: owner, Note: d.Note, Mode: d.Mode, DueAt: d.DueAt.UTC(),
-		Timezone: tz, ChatID: chatID, SourceKind: d.SourceKind, Ref: d.Ref, SlackDm: d.SlackDM,
+		Timezone: tz, ChatID: chatID, SourceKind: d.SourceKind, Ref: d.Ref, SlackDm: d.SlackDM, Schedule: d.Schedule,
 	})
 	if err != nil {
 		return Reminder{}, fmt.Errorf("create a reminder for %s: %w", owner, err)
 	}
 	return reminderFromRow(row), nil
+}
+
+// errRepeatingFollowUp is a follow-up asked to repeat: a turn every time, which is a routine.
+var errRepeatingFollowUp = fmt.Errorf("%w: a reminder that repeats is only said; work to do again and again is a routine", ErrInvalidReminder)
+
+// checkReminderSchedule reads what a reminder repeats on, and returns it with its first time.
+func checkReminderSchedule(expr, tz string, now time.Time) (string, time.Time, error) {
+	s, err := schedule.Parse(expr, tz)
+	if err == nil {
+		err = s.CheckFloor(MinReminderInterval, now)
+	}
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("%w: %s", ErrInvalidReminder, strings.TrimPrefix(err.Error(), schedule.ErrInvalid.Error()+": "))
+	}
+	return s.Expr, s.Next(now), nil
 }
 
 // checkReminderTime checks a reminder's time against now, and its timezone, which it returns
@@ -210,16 +247,37 @@ func (s *Store) CancelReminder(ctx context.Context, owner, id string) (Reminder,
 	return reminderFromRow(row), nil
 }
 
-// RescheduleReminder moves one of owner's reminders to due, in timezone tz: one still waiting,
-// or one that fired, which is a snooze and arms it again. Its last firing leaves the inbox, so
-// the next one is news. ErrNotFound is one that is not theirs, or was cancelled or failed.
-func (s *Store) RescheduleReminder(ctx context.Context, owner, id string, due time.Time, tz string, now time.Time) (Reminder, error) {
-	tz, err := checkReminderTime(due, tz, now)
+// ReminderMove is where a reminder is moved to.
+type ReminderMove struct {
+	// DueAt is the new time. For one that repeats it is the next time alone: it goes on
+	// repeating as it did after that.
+	DueAt    time.Time
+	Timezone string
+	// Schedule changes what it repeats on, and DueAt is then the schedule's next time; empty
+	// makes it fire once, at DueAt. Nil leaves it repeating, or not, as it was.
+	Schedule *string
+}
+
+// RescheduleReminder moves one of owner's reminders: one still waiting, or one that fired, which
+// is a snooze and arms it again. Its last firing leaves the inbox, so the next one is news.
+// ErrNotFound is one that is not theirs, or was cancelled or failed.
+func (s *Store) RescheduleReminder(ctx context.Context, owner, id string, m ReminderMove, now time.Time) (Reminder, error) {
+	if m.Schedule != nil && strings.TrimSpace(*m.Schedule) != "" {
+		expr, due, err := checkReminderSchedule(*m.Schedule, m.Timezone, now)
+		if err != nil {
+			return Reminder{}, err
+		}
+		m.Schedule, m.DueAt = &expr, due
+		if old, err := s.GetReminder(ctx, id); err == nil && old.OwnerLogin == owner && old.Mode == ReminderFollowUp {
+			return Reminder{}, errRepeatingFollowUp
+		}
+	}
+	tz, err := checkReminderTime(m.DueAt, m.Timezone, now)
 	if err != nil {
 		return Reminder{}, err
 	}
 	row, err := s.q.RescheduleReminder(ctx, db.RescheduleReminderParams{
-		ID: id, OwnerLogin: owner, DueAt: due.UTC(), Timezone: tz,
+		ID: id, OwnerLogin: owner, DueAt: m.DueAt.UTC(), Timezone: tz, Schedule: m.Schedule,
 	})
 	if noRows(err) {
 		return Reminder{}, fmt.Errorf("%w: no reminder %s of %s to move", ErrNotFound, id, owner)
@@ -261,6 +319,17 @@ func (s *Store) FinishReminder(ctx context.Context, id, status, failure string) 
 	return nil
 }
 
+// RepeatReminder moves r, a repeating reminder being delivered, on from the time it came due to
+// next: said, or passed over, with why if that is worth telling its owner.
+func (s *Store) RepeatReminder(ctx context.Context, r Reminder, next time.Time, said bool, failure string) error {
+	if err := s.q.RepeatReminder(ctx, db.RepeatReminderParams{
+		ID: r.ID, WasDue: r.DueAt.UTC(), NextDue: next.UTC(), Said: said, Failure: failure,
+	}); err != nil {
+		return fmt.Errorf("move reminder %s on to its next time: %w", r.ID, err)
+	}
+	return nil
+}
+
 // ReleaseReminder gives a claimed reminder back, for a later tick to deliver.
 func (s *Store) ReleaseReminder(ctx context.Context, id string) error {
 	if err := s.q.ReleaseReminder(ctx, id); err != nil {
@@ -269,15 +338,15 @@ func (s *Store) ReleaseReminder(ctx context.Context, id string) error {
 	return nil
 }
 
-// NotifyReminder puts a reminder that came due in its owner's inbox, once however often it is
-// delivered. It reports whether this call put it there.
+// NotifyReminder puts a reminder that came due in its owner's inbox, once for each time it comes
+// due however often that is delivered, and in place of the time before. It reports whether this call put it there.
 func (s *Store) NotifyReminder(ctx context.Context, r Reminder) (bool, error) {
 	var chatID *string
 	if r.ChatID != "" {
 		chatID = &r.ChatID
 	}
 	n, err := s.q.NotifyReminder(ctx, db.NotifyReminderParams{
-		Login: r.OwnerLogin, ChatID: chatID, ReminderID: r.ID, Detail: r.Note,
+		Login: r.OwnerLogin, ChatID: chatID, ReminderID: r.ID, DueAt: r.DueAt.UTC(), Detail: r.Note,
 	})
 	if err != nil {
 		return false, fmt.Errorf("put reminder %s in the inbox of %s: %w", r.ID, r.OwnerLogin, err)
@@ -304,7 +373,7 @@ func (s *Store) CountFollowUpsSince(ctx context.Context, owner string, since tim
 
 func reminderFromRow(r db.Reminder) Reminder {
 	return Reminder{
-		ID: r.ID, OwnerLogin: r.OwnerLogin, Note: r.Note, Mode: r.Mode, DueAt: r.DueAt.UTC(),
+		ID: r.ID, OwnerLogin: r.OwnerLogin, Note: r.Note, Mode: r.Mode, DueAt: r.DueAt.UTC(), Schedule: r.Schedule,
 		Timezone: r.Timezone, ChatID: deref(r.ChatID), SourceKind: r.SourceKind, Ref: r.Ref,
 		SlackDM: r.SlackDm, Status: r.Status, Failure: r.Failure, FiredAt: utcPtr(r.FiredAt), TurnID: deref(r.TurnID),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),

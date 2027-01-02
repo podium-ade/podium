@@ -244,16 +244,17 @@ type MemoryRetain struct {
 }
 
 type Notification struct {
-	ID         int64
-	Login      string
-	Kind       string
-	ChatID     *string
-	Seq        int64
-	Actor      string
-	CreatedAt  time.Time
-	ReadAt     *time.Time
-	Detail     string
-	ReminderID *string
+	ID            int64
+	Login         string
+	Kind          string
+	ChatID        *string
+	Seq           int64
+	Actor         string
+	CreatedAt     time.Time
+	ReadAt        *time.Time
+	Detail        string
+	ReminderID    *string
+	ReminderDueAt *time.Time
 }
 
 type Personality struct {
@@ -291,6 +292,7 @@ type Reminder struct {
 	TurnID       *string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	Schedule     string
 }
 
 type ReminderPref struct {

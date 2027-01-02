@@ -62,6 +62,7 @@ export interface CreateReminderArgs {
   in?: string;
   timezone?: string;
   followUp?: boolean;
+  schedule?: string;
 }
 
 /** RescheduleReminderArgs is when reschedule_reminder moves a reminder to. */
@@ -69,6 +70,7 @@ export interface RescheduleReminderArgs {
   at?: string;
   in?: string;
   timezone?: string;
+  schedule?: string;
 }
 
 /** StartedChat is the chat the conductor opened (podium.agent.v1.StartChatResponse). */

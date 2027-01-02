@@ -435,6 +435,8 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("# Reminders");
     expect(prompt).toContain("podium_create_reminder");
     expect(prompt).toContain("Set `follow_up`");
+    expect(prompt).toContain("remind me every day at 9");
+    expect(prompt).toContain("`schedule`");
     const slack = buildSystemPrompt({ ...brief, source: { ...brief.source, kind: "slack" } });
     expect(slack).toContain("can only be said, not followed up");
     expect(slack).not.toContain("Set `follow_up`");

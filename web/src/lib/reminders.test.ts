@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import type { Reminder } from "../gen/podium/agent/v1/agent_pb";
-import { agenda, clockText, dayText, quickTimes, soon, statusText, untilText, wallTime, whenText, whereText, zoneName, zonedInstant } from "./reminders";
+import { agenda, clockText, dayText, quickTimes, repeatText, soon, statusText, untilText, wallTime, whenText, whereText, zoneName, zonedInstant } from "./reminders";
 
 describe("zonedInstant", () => {
   it("reads a wall-clock time in its timezone, across daylight saving", () => {
@@ -110,5 +110,13 @@ describe("the agenda", () => {
     expect(soon(at("2026-12-27T18:59:00Z"), now.getTime())).toBe(true);
     expect(soon(at("2026-12-27T17:00:00Z"), now.getTime())).toBe(true);
     expect(soon(at("2026-12-27T19:01:00Z"), now.getTime())).toBe(false);
+  });
+});
+
+describe("repeatText", () => {
+  it("says a schedule the way the builder does, and any other as it is", () => {
+    expect(repeatText({ schedule: "" })).toBe("");
+    expect(repeatText({ schedule: "0 9 * * 1,3,5" })).toBe("Mon, Wed and Fri at 09:00");
+    expect(repeatText({ schedule: "0 9 1 1 *" })).toBe("On 0 9 1 1 *");
   });
 });

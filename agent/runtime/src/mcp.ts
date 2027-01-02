@@ -265,7 +265,8 @@ export const createRoutineTool: ToolDefinition = {
   description:
     "Set up a routine for the person you are talking to: a job an assistant does again on a " +
     "schedule, with nobody present, in a chat of its own where its answers land. Use it only when they " +
-    'ask for something recurring ("every morning", "each Monday", "keep an eye on") and you have ' +
+    'ask for recurring WORK ("every morning summarise…", "keep an eye on…"), never to be reminded of ' +
+    "something, which is create_reminder however often it repeats, and when you have " +
     "agreed what it does and when; ask first if either is unclear. instruction is the complete brief for " +
     "ONE run, written to the assistant in the second person: what to look at, what to do, what to " +
     "report, and to report nothing when there is nothing new — it will not see this conversation. " +
@@ -305,13 +306,14 @@ export const reminderTools: ToolDefinition[] = [
   {
     name: "create_reminder",
     description:
-      "Set a reminder for the person you are talking to: something they asked to be told ONCE, " +
-      'later ("remind me tomorrow at 9 to…", "ping me in an hour about…"). At that time it is said in this ' +
-      "conversation and put in their Podium inbox. Give the time as `in` (\"90m\", \"2h\", \"3d\", \"1w\") or as " +
-      "`at` with `timezone`; ask their timezone when the time of day matters and you do not know it. Set " +
+      "Set a reminder for the person you are talking to: something they asked to be TOLD, " +
+      'once ("remind me tomorrow at 9 to…", "ping me in an hour about…") or again and again ("remind me every ' +
+      'day at 9 to check PRs"). Each time it is said in this conversation and put in their Podium inbox. Give the ' +
+      'time as `in` ("90m", "2h", "3d", "1w"), as `at` with `timezone`, or, for one that repeats, as ' +
+      "`schedule` with `timezone`; ask their timezone when the time of day matters and you do not know it. Set " +
       'follow_up when they want you to DO something then ("check whether CI passed and tell me"): you are ' +
-      "started again in this conversation with the note as your instruction. Something that recurs is a " +
-      "routine, not a reminder. The tool answers with the time it is set for; say it back to them.",
+      "started again in this conversation with the note as your instruction. One that repeats is only " +
+      "said: work for you to do again and again is a routine. The tool answers with the time it is set for; say it back to them.",
     inputSchema: {
       type: "object",
       properties: {
@@ -323,17 +325,23 @@ export const reminderTools: ToolDefinition[] = [
         },
         in: {
           type: "string",
-          description: 'How long from now, e.g. "45m", "2h", "1h30m", "3d", "1w". Use this or at.',
+          description: 'How long from now, e.g. "45m", "2h", "1h30m", "3d", "1w". Give one of in, at and schedule.',
+        },
+        schedule: {
+          type: "string",
+          description:
+            'What it repeats on: five-field cron in timezone, e.g. "0 9 * * *" every day at 9, ' +
+            '"0 9 * * 1-5" weekdays, "30 16 * * 5" Fridays at 16:30. At most every 15 minutes.',
         },
         at: {
           type: "string",
           description:
             'When, as a local date and time in timezone, "2026-12-22T09:00", or with an offset, ' +
-            '"2026-12-22T09:00:00-05:00". Use this or in.',
+            '"2026-12-22T09:00:00-05:00".',
         },
         timezone: {
           type: "string",
-          description: 'IANA timezone `at` is read in and the time is said back in, e.g. "America/Toronto". Empty is UTC.',
+          description: 'IANA timezone `at` and `schedule` are read in and the time is said back in, e.g. "America/Toronto". Empty is UTC.',
         },
         follow_up: {
           type: "boolean",
@@ -354,7 +362,9 @@ export const reminderTools: ToolDefinition[] = [
   },
   {
     name: "cancel_reminder",
-    description: "Cancel one of the person's reminders that has not fired yet. Find its id with list_reminders.",
+    description: 
+      "Cancel one of the person's reminders that has not fired yet, or one that repeats, every time to " +
+      "come. Find its id with list_reminders.",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "The reminder's id, rmd_…" } },
@@ -367,14 +377,16 @@ export const reminderTools: ToolDefinition[] = [
     description:
       "Move one of the person's reminders to a new time: one still waiting, or one that already " +
       'fired, which snoozes it ("remind me again in an hour"). Find its id with list_reminders. Give the ' +
-      "time as in create_reminder.",
+      "time as in create_reminder. For one that repeats, in or at moves the next time alone and it goes on as " +
+      "before; schedule changes what it repeats on.",
     inputSchema: {
       type: "object",
       properties: {
         id: { type: "string", description: "The reminder's id, rmd_…" },
-        in: { type: "string", description: 'How long from now, e.g. "1h". Use this or at.' },
-        at: { type: "string", description: "When, as in create_reminder. Use this or in." },
-        timezone: { type: "string", description: "IANA timezone for at. Empty keeps the reminder's." },
+        in: { type: "string", description: 'How long from now, e.g. "1h".' },
+        at: { type: "string", description: "When, as in create_reminder." },
+        schedule: { type: "string", description: "What it repeats on from now on, as in create_reminder." },
+        timezone: { type: "string", description: "IANA timezone for at and schedule. Empty keeps the reminder's." },
       },
       required: ["id"],
       additionalProperties: false,
@@ -522,6 +534,7 @@ async function callTool(client: Client, params: Record<string, unknown>): Promis
           in: optionalString(args, "in"),
           timezone: optionalString(args, "timezone"),
           followUp: args.follow_up === true ? true : undefined,
+          schedule: optionalString(args, "schedule"),
         });
         return ok(message ?? "Set.");
       }
@@ -538,6 +551,7 @@ async function callTool(client: Client, params: Record<string, unknown>): Promis
           at: optionalString(args, "at"),
           in: optionalString(args, "in"),
           timezone: optionalString(args, "timezone"),
+          schedule: optionalString(args, "schedule"),
         });
         return ok(message ?? "Moved.");
       }

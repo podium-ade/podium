@@ -1,8 +1,8 @@
 -- Reminders (0061): something a person asked to be told once, at one moment.
 
 -- name: CreateReminder :one
-insert into reminders (id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm)
-values (@id, @owner_login, @note, @mode, @due_at, @timezone, sqlc.narg(chat_id), @source_kind, @ref, @slack_dm)
+insert into reminders (id, owner_login, note, mode, due_at, timezone, chat_id, source_kind, ref, slack_dm, schedule)
+values (@id, @owner_login, @note, @mode, @due_at, @timezone, sqlc.narg(chat_id), @source_kind, @ref, @slack_dm, @schedule)
 returning *;
 
 -- name: GetReminder :one
@@ -35,11 +35,16 @@ returning *;
 
 -- RescheduleReminder moves one of a person's reminders to a new time: one still to come, or one
 -- that already fired (a snooze), which is armed again. No row back means it is not theirs, or
--- it was cancelled or given up on.
+-- it was cancelled or given up on. With no schedule given, one that repeats goes on repeating as
+-- it did, in its own timezone, after the time it is moved to; with one, it repeats on that, and
+-- an empty one makes it fire once.
 -- name: RescheduleReminder :one
 update reminders
-   set due_at = @due_at, timezone = @timezone, status = 'pending', failure = '',
-       claimed_until = null, fired_at = null, updated_at = now()
+   set due_at = @due_at,
+       timezone = case when sqlc.narg(schedule)::text is null and schedule <> '' then timezone else @timezone end,
+       schedule = coalesce(sqlc.narg(schedule)::text, schedule),
+       status = 'pending', failure = '', claimed_until = null, updated_at = now(),
+       fired_at = case when coalesce(sqlc.narg(schedule)::text, schedule) <> '' then fired_at end
  where id = @id and owner_login = @owner_login and status in ('pending', 'fired')
 returning *;
 
@@ -68,6 +73,14 @@ update reminders
    set status = @status, failure = @failure, claimed_until = null, updated_at = now(),
        fired_at = case when @status::text = 'fired' then now() else fired_at end
  where id = @id and status = 'pending';
+
+-- RepeatReminder moves a repeating reminder on to its next time once this one is dealt with: said,
+-- or passed over and why. One its owner moved while it was being delivered is left as they set it.
+-- name: RepeatReminder :exec
+update reminders
+   set due_at = @next_due, failure = @failure, claimed_until = null, updated_at = now(),
+       fired_at = case when @said::bool then now() else fired_at end
+ where id = @id and status = 'pending' and schedule <> '' and due_at = @was_due;
 
 -- ReleaseReminder gives a claimed reminder back, to be delivered on a later tick.
 -- name: ReleaseReminder :exec

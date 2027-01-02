@@ -233,6 +233,58 @@ describe("RemindersPanel", () => {
     }
   });
 
+  it("sets one that repeats, with the schedule a routine is given", async () => {
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false });
+    createReminder.mockResolvedValue({ reminder: reminder({ schedule: "0 9 * * *" }) });
+    mount();
+    await userEvent.click(await screen.findByTestId("reminders-new-empty"));
+    await userEvent.type(screen.getByLabelText("Remind me to"), "check PRs");
+    await userEvent.click(screen.getByRole("radio", { name: "Repeats" }));
+    expect(screen.queryByTestId("reminder-when")).not.toBeInTheDocument();
+    expect(screen.getByTestId("schedule-summary")).toHaveTextContent("Weekdays at 09:00");
+    await userEvent.click(screen.getByRole("button", { name: "Every day" }));
+    await userEvent.click(screen.getByTestId("reminder-save"));
+    await waitFor(() => expect(createReminder).toHaveBeenCalledTimes(1));
+    expect(createReminder.mock.calls[0]![0]).toMatchObject({ note: "check PRs", schedule: "0 9 * * *", dueAt: undefined });
+    expect(await screen.findByText(/^Reminder set, first for/)).toBeInTheDocument();
+  });
+
+  it("will not save a cron expression that is not one", async () => {
+    listReminders.mockResolvedValue({ reminders: [], slackDmAvailable: false });
+    mount();
+    await userEvent.click(await screen.findByTestId("reminders-new-empty"));
+    await userEvent.type(screen.getByLabelText("Remind me to"), "check PRs");
+    await userEvent.click(screen.getByRole("radio", { name: "Repeats" }));
+    await userEvent.click(screen.getByTestId("schedule-mode-cron"));
+    await userEvent.clear(screen.getByLabelText("Cron expression"));
+    expect(screen.getByTestId("reminder-save")).toBeDisabled();
+  });
+
+  it("says what one repeats on, changes it, and ends it for good", async () => {
+    const r = reminder({ schedule: "0 9 * * *", timezone: "America/Toronto", failure: "its conversation was busy for a day" });
+    listReminders.mockResolvedValue({ reminders: [r], slackDmAvailable: false });
+    rescheduleReminder.mockResolvedValue({ reminder: r });
+    cancelReminder.mockResolvedValue({});
+    mount();
+    expect(await screen.findByTestId("reminder-repeats")).toHaveTextContent("Every day at 09:00");
+    expect(screen.getByTestId("reminder-status")).toHaveTextContent("Not said last time: its conversation was busy for a day");
+    await userEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(screen.getByRole("radio", { name: "Repeats" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Weekdays" }));
+    await userEvent.click(screen.getByTestId("reminder-save"));
+    await waitFor(() =>
+      expect(rescheduleReminder).toHaveBeenCalledWith({
+        id: r.id,
+        dueAt: undefined,
+        schedule: "0 9 * * 1-5",
+        timezone: "America/Toronto",
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /Actions for the reminder/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Cancel reminder" }));
+    expect(await screen.findByText("Reminder cancelled. It will not repeat.")).toBeInTheDocument();
+  });
+
   it("cancels one that is waiting", async () => {
     listReminders.mockResolvedValue({ reminders: [reminder()], slackDmAvailable: false });
     cancelReminder.mockResolvedValue({});
