@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { readTheme, syncTheme, toggleTheme, watchSystemTheme, type Theme } from "../lib/theme";
 
 const iconButton =
-  "grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-panel hover:text-fg md:size-9";
+  "grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg md:size-9";
 
 /**
  * ThemeToggle switches between the light and dark theme. It sits at the foot of the sidebar,

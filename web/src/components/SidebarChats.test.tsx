@@ -345,8 +345,9 @@ describe("SidebarChats", () => {
         ticket,
       );
       mount();
-      await screen.findByText("storefront #349 · Round tax per line item");
-      expect(screen.getByText("#support · Late parcels")).toBeInTheDocument();
+      await screen.findByText("storefront #349");
+      expect(rowOf("Round tax")).toHaveTextContent("storefront #349 · Round tax per line item");
+      expect(rowOf("Late parcels")).toHaveTextContent("#support · Late parcels");
       // The ticket is named after the issue, not after the chat's stored title.
       expect(rowOf("Login is flaky")).toHaveTextContent("EME-6 · Login is flaky");
     });
@@ -418,7 +419,7 @@ describe("SidebarChats", () => {
     it("says the rest when it is pointed at: where, who started it, and the last thing said", async () => {
       lists(row("c_slack", 2, { title: "Late parcels", origin: "slack", channel: "support", startedBy: "carol", login: "", preview: "Where is order 1042?" }));
       mount();
-      const link = await screen.findByText("#support · Late parcels");
+      const link = await screen.findByText(/Late parcels/);
       // The row itself is one line: the preview is not in it.
       expect(screen.getByTestId("chat-list-apps")).not.toHaveTextContent("Where is order 1042?");
       await userEvent.hover(link);
@@ -738,7 +739,7 @@ describe("SidebarChats", () => {
       setChatRailHidden.mockResolvedValue({});
       const user = userEvent.setup();
       mount("/agent/chat/c_eme6");
-      await screen.findByText("EME-6 · Login is flaky");
+      await screen.findByText(/Login is flaky/);
       await user.click(screen.getByRole("button", { name: "Actions for EME-6 Login is flaky" }));
       expect(screen.queryByTestId("chat-rename")).toBeNull();
       expect(screen.queryByTestId("chat-leave")).toBeNull();
@@ -756,7 +757,7 @@ describe("SidebarChats", () => {
     it("does not rename a ticket on a double click", async () => {
       lists(ticket);
       mount();
-      await userEvent.dblClick(await screen.findByText("EME-6 · Login is flaky"));
+      await userEvent.dblClick(await screen.findByText(/Login is flaky/));
       expect(screen.queryByTestId("chat-title-input")).toBeNull();
     });
 

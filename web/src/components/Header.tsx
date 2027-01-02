@@ -97,7 +97,7 @@ function Item({
   query: string;
   onNavigate: () => void;
   collapsed: boolean;
-  /** compact is a page inside a headed group, a size under the work pages. */
+  /** compact is a page inside a headed group: a shorter row than the work pages. */
   compact?: boolean;
   /** count is what is waiting on the viewer behind this page; zero draws nothing. */
   count?: number;
@@ -115,10 +115,10 @@ function Item({
       onClick={onNavigate}
       className={cn(
         "relative flex min-h-11 items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
-        "hover:border-border hover:bg-panel hover:text-fg",
-        compact && !collapsed && "text-sm md:min-h-9",
+        "hover:border-border hover:bg-raised hover:text-fg",
+        compact && !collapsed && "md:min-h-9",
         collapsed && "md:justify-center md:px-0",
-        isActive && "border-line-strong bg-panel font-bold text-fg hover:border-line-strong",
+        isActive && "border-line-strong bg-raised font-[720] text-fg hover:border-line-strong",
       )}
     >
       <NavIcon name={page.icon} />
@@ -182,7 +182,7 @@ function Folder({
         aria-controls={id}
         onClick={onToggle}
         className={cn(
-          "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-transparent px-3 text-left text-xs font-semibold tracking-[0.08em] text-faint uppercase md:min-h-8",
+          "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-transparent px-3 text-left text-xs font-bold tracking-[0.08em] text-muted uppercase md:min-h-8",
           "group/folder hover:text-fg",
           collapsed && "md:hidden",
         )}
@@ -237,12 +237,12 @@ function Wordmark({ collapsed, children }: { collapsed: boolean; children: React
     >
       <PodiumMark className="size-7" />
       {brand === HOUSE_NAME ? (
-        <span className={cn("min-w-0 flex-1 truncate text-lg font-bold tracking-tight text-fg", collapsed && "md:hidden")}>
+        <span className={cn("min-w-0 flex-1 truncate text-[1.35rem] font-[760] tracking-[-0.04em] text-fg", collapsed && "md:hidden")}>
           podium<span className="text-accent">.</span>
         </span>
       ) : (
         <span
-          className={cn("min-w-0 flex-1 truncate text-lg font-bold tracking-tight text-fg", collapsed && "md:hidden")}
+          className={cn("min-w-0 flex-1 truncate text-[1.2rem] font-[700] tracking-[-0.02em] text-fg", collapsed && "md:hidden")}
           title={brand}
         >
           {brand}
@@ -464,7 +464,7 @@ export function Header() {
         id="app-nav"
         aria-label="Primary application navigation"
         className={cn(
-          "z-40 flex h-full w-[280px] shrink-0 flex-col border-r border-border bg-rail text-fg",
+          "z-40 flex h-full w-[280px] shrink-0 flex-col border-r border-border bg-panel text-fg",
           collapsed && "md:w-[72px]",
           "max-md:fixed max-md:top-16 max-md:bottom-0 max-md:left-0 max-md:h-auto max-md:w-[min(300px,84vw)] max-md:shadow-[10px_0_28px_#0002]",
           navOpen ? "max-md:flex" : "max-md:hidden",
@@ -481,7 +481,7 @@ export function Header() {
               setQuery("");
               toggleCollapsed();
             }}
-            className="hidden size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-panel hover:text-fg md:grid"
+            className="hidden size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg md:grid"
           >
             <CollapseIcon className={cn(collapsed && "rotate-180")} />
           </button>
@@ -519,7 +519,7 @@ export function Header() {
               title="Search pages"
               onClick={openSearch}
               className={cn(
-                "hidden min-h-11 w-full place-items-center rounded-md border border-transparent text-soft hover:border-border hover:bg-panel hover:text-fg",
+                "hidden min-h-11 w-full place-items-center rounded-md border border-transparent text-soft hover:border-border hover:bg-raised hover:text-fg",
                 collapsed && "md:grid",
               )}
             >
@@ -572,8 +572,8 @@ export function Header() {
                   title="Back to work"
                   onClick={() => swapPanel("work")}
                   className={cn(
-                    "mb-2 flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base text-soft",
-                    "hover:border-border hover:bg-panel hover:text-fg",
+                    "mb-2 flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-semibold text-fg",
+                    "hover:border-border hover:bg-raised hover:text-fg",
                     collapsed && "md:justify-center md:px-0",
                   )}
                 >
@@ -599,8 +599,8 @@ export function Header() {
                   aria-current={pathname === "/agent/chats" ? "page" : undefined}
                   className={cn(
                     "mt-2 hidden min-h-11 place-items-center rounded-md border border-transparent border-t-border pt-2 text-soft md:grid",
-                    "hover:bg-panel hover:text-fg",
-                    pathname === "/agent/chats" && "bg-panel text-fg",
+                    "hover:bg-raised hover:text-fg",
+                    pathname === "/agent/chats" && "bg-raised text-fg",
                   )}
                 >
                   <MessagesSquare aria-hidden className="size-[18px] stroke-[1.8]" />
@@ -625,8 +625,8 @@ export function Header() {
               onClick={() => swapPanel(onSetup ? "work" : "setup")}
               className={cn(
                 "group/setup flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
-                "hover:border-border hover:bg-panel hover:text-fg",
-                onSetup && "border-border bg-panel text-fg",
+                "hover:border-border hover:bg-raised hover:text-fg",
+                onSetup && "border-border bg-raised text-fg",
                 collapsed && "md:justify-center md:px-0",
               )}
             >
@@ -688,8 +688,8 @@ function AccountMenu({ who, collapsed }: { who: Viewer | undefined; collapsed: b
         className="size-7 rounded-md border-0 bg-fg text-xs text-background"
       />
       <span className={cn("min-w-0 flex-1 text-left", collapsed && "md:hidden")}>
-        <span className="block truncate text-sm leading-[18px] text-fg">{label.text}</span>
-        <span className="block truncate text-xs leading-[14px] text-muted">{subtitle}</span>
+        <span className="block truncate text-base leading-5 font-bold text-fg">{label.text}</span>
+        <span className="block truncate text-sm leading-[18px] font-normal text-muted">{subtitle}</span>
       </span>
     </>
   );
@@ -710,8 +710,8 @@ function AccountMenu({ who, collapsed }: { who: Viewer | undefined; collapsed: b
       <DropdownMenuTrigger
         className={cn(
           "flex min-h-11 w-full items-center gap-2.5 rounded-md border border-transparent pr-3 pl-2 text-left",
-          "hover:border-border hover:bg-panel",
-          "data-[state=open]:border-border data-[state=open]:bg-panel",
+          "hover:border-border hover:bg-raised",
+          "data-[state=open]:border-border data-[state=open]:bg-raised",
           collapsed && "md:justify-center md:px-0",
         )}
         aria-label={label.text}

@@ -59,7 +59,7 @@ const SEARCH_HITS = 6;
 function SectionHead({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex min-h-11 items-center justify-between gap-2 pl-3 md:min-h-9">
-      <h2 className="text-xs font-semibold tracking-[0.08em] text-faint uppercase">{children}</h2>
+      <h2 className="text-xs font-bold tracking-[0.08em] text-muted uppercase">{children}</h2>
       {action}
     </div>
   );
@@ -230,7 +230,7 @@ export function SidebarChats({
             data-testid="chat-new"
             aria-label="New chat"
             onClick={onNavigate}
-            className="grid size-11 place-items-center rounded-md text-muted hover:bg-panel hover:text-fg md:size-9"
+            className="grid size-11 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg md:size-9"
           >
             <Plus aria-hidden className="size-4" />
           </Link>
@@ -248,18 +248,18 @@ export function SidebarChats({
         aria-current={!searching && pathname === "/agent/chats" ? "page" : undefined}
         onClick={onNavigate}
         className={cn(
-          "group/all flex min-h-11 items-center gap-2 rounded-md border border-transparent px-3 text-xs text-muted md:min-h-9",
-          "hover:border-border hover:bg-panel hover:text-fg",
-          !searching && pathname === "/agent/chats" && "border-line-strong bg-panel font-bold text-fg hover:border-line-strong",
+          "group/all flex min-h-11 items-center gap-2 rounded-md border border-transparent px-3 text-sm font-semibold text-soft md:min-h-9",
+          "hover:border-border hover:bg-raised hover:text-fg",
+          !searching && pathname === "/agent/chats" && "border-line-strong bg-raised text-fg hover:border-line-strong",
         )}
       >
         <span className="min-w-0 truncate">{searching ? "Search all chats" : "All chats"}</span>
         <ChevronRight
           aria-hidden
-          className="size-3 shrink-0 stroke-2 transition-transform duration-150 group-hover/all:translate-x-0.5 motion-reduce:transition-none"
+          className="size-3.5 shrink-0 text-muted transition-transform duration-150 group-hover/all:translate-x-0.5 motion-reduce:transition-none"
         />
         {more > 0 ? (
-          <span className="ml-auto tabular-nums">
+          <span className="ml-auto text-xs font-normal text-muted tabular-nums">
             <span className="sr-only">, </span>
             {more} more
           </span>
@@ -537,7 +537,7 @@ function ChatRow({
       className={cn(
         "group relative flex items-center rounded-md border transition-colors duration-150",
         arrived && "chat-row-in",
-        active ? "border-line-strong bg-panel" : "border-transparent hover:border-border hover:bg-panel",
+        active ? "border-line-strong bg-raised" : "border-transparent hover:border-border hover:bg-raised",
       )}
     >
       <Tooltip label={hint} side="right">
@@ -563,7 +563,9 @@ function ChatRow({
               active ? "font-bold text-fg" : unreadCount > 0 ? "font-semibold text-fg" : "text-soft group-hover:text-fg",
             )}
           >
-            {[lead, words].filter(Boolean).join(" · ")}
+            {lead ? <span className="font-semibold text-muted tabular-nums">{lead}</span> : null}
+            {lead && words ? " · " : null}
+            {words}
           </span>
           {/* What sets this chat apart, at the end of the row. The actions button takes the
               same place on hover, and these step out of its way. */}
@@ -626,7 +628,7 @@ function ChatRow({
               type="button"
               data-testid="chat-actions"
               aria-label={`Actions for ${title}`}
-              className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-raised data-[state=open]:opacity-100 max-md:size-11 max-md:opacity-100"
+              className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-panel hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-panel data-[state=open]:opacity-100 max-md:size-11 max-md:opacity-100"
             >
               <Ellipsis className="size-4" />
             </button>
