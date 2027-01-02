@@ -1562,16 +1562,16 @@ func (s *Store) RunningChatTurn(ctx context.Context, chatID string) (Turn, bool,
 // Slack thread or a pull request would otherwise be opened afresh by the conversation's next
 // message, and a delete that comes back is not a delete. ErrNotFound means it was not there or
 // not theirs: the two are the same answer so the existence of another login's chat is not
-// leaked. shared is the dev token deleting a mirrored chat nobody owns. Sessions and turns are
-// left alone — they are the audit of the work, not the transcript.
-func (s *Store) DeleteChat(ctx context.Context, id, login string, shared bool) error {
+// leaked. anyLogin is the dev token, which may delete a chat whoever owns it. Sessions and turns
+// are left alone — they are the audit of the work, not the transcript.
+func (s *Store) DeleteChat(ctx context.Context, id, login string, anyLogin bool) error {
 	if login == "" {
 		return errors.New("delete chat: a login is required")
 	}
 	if id == "" {
 		return errors.New("delete chat: an id is required")
 	}
-	n, err := s.q.DeleteChat(ctx, db.DeleteChatParams{ID: id, Login: &login, IncludeShared: shared})
+	n, err := s.q.DeleteChat(ctx, db.DeleteChatParams{ID: id, Login: &login, AnyLogin: anyLogin})
 	if err != nil {
 		return fmt.Errorf("delete chat %s: %w", id, err)
 	}
@@ -1579,7 +1579,7 @@ func (s *Store) DeleteChat(ctx context.Context, id, login string, shared bool) e
 		return nil
 	}
 	now := time.Now().UTC()
-	n, err = s.q.TombstoneChat(ctx, db.TombstoneChatParams{ID: id, Login: &login, IncludeShared: shared, DeletedAt: &now})
+	n, err = s.q.TombstoneChat(ctx, db.TombstoneChatParams{ID: id, Login: &login, AnyLogin: anyLogin, DeletedAt: &now})
 	if err != nil {
 		return fmt.Errorf("delete mirrored chat %s: %w", id, err)
 	}

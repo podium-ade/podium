@@ -580,7 +580,7 @@ write agrees.
   wherever it lives) and *Workspace* sections, who shared each one, your role, and unread
   counts — what somebody else said after your read mark, which opening the chat moves.
 - **Leave** takes you out of somebody else's chat; speaking in it again rejoins you. **Delete**
-  is the owner's alone, and never touches the Slack thread or the PR. A web chat is removed. A
+  is the owner's alone (and the dev token's), and never touches the Slack thread or the PR. A web chat is removed. A
   mirrored chat is tombstoned (`0036`): it is in nobody's lists and nobody's role reaches it,
   its owner's included, but the record stays, so the thread's next message is recorded into
   it rather than opening a new copy — deleted stays deleted — and turns from the thread still
@@ -2179,8 +2179,8 @@ Who sees a mirrored thread depends on how they reached Podium:
   nobody in Podium has spoken in is in nobody's list.
 - **The dev token** — the local transport, which has no per-user identity — sees every chat and
   every session, deleted mirrored chats included. The chat list and the Sessions screen keep web
-  turns and Slack turns in separate groups. That token may rename or delete a mirrored copy;
-  the thread itself stays in Slack.
+  turns and Slack turns in separate groups. That token may rename a mirrored copy nobody owns,
+  and delete any chat, whoever owns it; a mirrored thread itself stays in Slack.
 
 That is not a role. The proxy tells the conductor which of the two the caller is, and a browser
 cannot widen its own view. See [`security.md`](security.md).

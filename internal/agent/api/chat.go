@@ -363,17 +363,17 @@ func (s *AgentService) DeleteChat(
 	if err != nil {
 		return nil, storeError(err)
 	}
-	// A web chat is its owner's. A mirrored thread has no login until a Podium person speaks
-	// in it; only the dev token, which is who can see it then, may remove the copy. Phase 5:
-	// delete is for everyone, so it stays the owner's — somebody it was shared with, or who
-	// took part, is told to leave instead, and a chat they cannot see is not found. Deleting a
-	// mirrored chat removes Podium's record only; the Slack thread or pull request is untouched.
+	// Delete is for everyone, so it is the owner's (phase 5) — somebody it was shared with, or
+	// who took part, is told to leave instead, and a chat they cannot see is not found. The dev
+	// token owns everything it can see (chatRole), so it may delete any chat, whoever's it is.
+	// Deleting a mirrored chat removes Podium's record only; the Slack thread or pull request
+	// is untouched.
 	// A mirrored chat already deleted is gone for its owner too, and deleting it again is
 	// the dev token's alone (a no-op that keeps the tombstone).
 	if row.DeletedAt != nil && !SeesAll(ctx) {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%w: chat %s", store.ErrNotFound, chatID))
 	}
-	if row.Login != login && (!SeesAll(ctx) || row.Login != "") {
+	if row.Login != login && !SeesAll(ctx) {
 		role, err := s.chatRole(ctx, row, login)
 		if err != nil {
 			return nil, storeError(err)
@@ -388,7 +388,7 @@ func (s *AgentService) DeleteChat(
 		return nil, err
 	}
 	s.stopChatTurnWork(ctx, chatID)
-	if err := s.store.DeleteChat(ctx, chatID, login, SeesAll(ctx) && row.Login == ""); err != nil {
+	if err := s.store.DeleteChat(ctx, chatID, login, SeesAll(ctx)); err != nil {
 		return nil, storeError(err)
 	}
 	// Every screen still showing it is told, so its stream ends: a mirrored chat's tombstone,

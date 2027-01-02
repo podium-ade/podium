@@ -353,22 +353,22 @@ func (q *Queries) CreateChat(ctx context.Context, arg CreateChatParams) (Chat, e
 const deleteChat = `-- name: DeleteChat :execrows
 delete from chats where id = $1 and origin = 'web' and (
   login = $2
-  or ($3::bool and login is null)
+  or $3::bool
 )
 `
 
 type DeleteChatParams struct {
-	ID            string
-	Login         *string
-	IncludeShared bool
+	ID       string
+	Login    *string
+	AnyLogin bool
 }
 
 // DeleteChat takes the messages with the chat via ON DELETE CASCADE. The login is in the
 // query so another owner's chat cannot be removed even if the id is known; zero rows
-// means it was not there or not theirs. include_shared is the dev token removing a
-// mirrored copy. It does not let that token delete a web chat it does not own.
+// means it was not there or not theirs. any_login is the dev token, which owns every chat
+// it can see: it may delete one whoever's it is.
 func (q *Queries) DeleteChat(ctx context.Context, arg DeleteChatParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteChat, arg.ID, arg.Login, arg.IncludeShared)
+	result, err := q.db.Exec(ctx, deleteChat, arg.ID, arg.Login, arg.AnyLogin)
 	if err != nil {
 		return 0, err
 	}
@@ -1543,15 +1543,15 @@ const tombstoneChat = `-- name: TombstoneChat :execrows
 update chats set deleted_at = coalesce(deleted_at, $1)
 where id = $2 and origin <> 'web' and (
   login = $3
-  or ($4::bool and login is null)
+  or $4::bool
 )
 `
 
 type TombstoneChatParams struct {
-	DeletedAt     *time.Time
-	ID            string
-	Login         *string
-	IncludeShared bool
+	DeletedAt *time.Time
+	ID        string
+	Login     *string
+	AnyLogin  bool
 }
 
 // TombstoneChat is DeleteChat for a MIRRORED chat (0036): the row stays, so the conversation's
@@ -1563,7 +1563,7 @@ func (q *Queries) TombstoneChat(ctx context.Context, arg TombstoneChatParams) (i
 		arg.DeletedAt,
 		arg.ID,
 		arg.Login,
-		arg.IncludeShared,
+		arg.AnyLogin,
 	)
 	if err != nil {
 		return 0, err
