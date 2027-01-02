@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { create } from "@bufbuild/protobuf";
@@ -18,7 +18,7 @@ import {
 } from "../../gen/podium/agent/v1/agent_pb";
 import { ToastHost } from "../Toast";
 import { ChatPanel } from "./ChatPanel";
-import { CHAT_PAGE } from "../../hooks/useChatStream";
+import { CHAT_PAGE } from "../../lib/chatTranscript";
 import { ViewerContext, type Viewer } from "../../lib/identity";
 import { IdentityKind } from "../../gen/podium/v1/identity_pb";
 
@@ -55,11 +55,6 @@ vi.mock("../../lib/client", async () => {
     },
   };
 });
-
-/** openActions opens a chat row's menu, where rename and delete live. */
-async function openActions(title = "August numbers") {
-  await userEvent.click(await screen.findByRole("button", { name: `Actions for ${title}` }));
-}
 
 /** live is an async iterable a test can push frames into and never closes on its own,
  *  which is exactly how StreamChat behaves. */
@@ -192,7 +187,13 @@ const alice: Viewer = {
   pictureUrl: "",
 };
 
-function mount(path = "/agent/chat", viewer?: Viewer) {
+/** Where stands in for Home, and says the address a redirect or a leave arrived at. */
+function Where() {
+  const { pathname, search } = useLocation();
+  return <p data-testid="at">{pathname + search}</p>;
+}
+
+function mount(path = "/agent/chat/chat_01abc", viewer?: Viewer) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <ViewerContext.Provider value={viewer}>
@@ -201,6 +202,7 @@ function mount(path = "/agent/chat", viewer?: Viewer) {
           <MemoryRouter initialEntries={[path]}>
             <Routes>
               <Route path="/agent/chat/*" element={<ChatPanel />} />
+              <Route path="/" element={<Where />} />
             </Routes>
           </MemoryRouter>
         </ToastHost>
@@ -209,14 +211,10 @@ function mount(path = "/agent/chat", viewer?: Viewer) {
   );
 }
 
-/**
- * onArrival waits for the blank arrival after leaving a thread. An empty thread shows the same
- * greeting, so finding the text alone can grab the thread's copy just before the navigation
- * unmounts it. The title slot says which screen this is: the arrival's reads "New chat".
- */
-async function onArrival() {
-  await waitFor(() => expect(screen.getByTestId("chat-title")).toHaveTextContent("New chat"));
-  expect(screen.getByText(/Podium answers here/)).toBeInTheDocument();
+/** onHome waits until the chat screen has been left for Home, where a conversation starts. */
+async function onHome(at = "/") {
+  await waitFor(() => expect(screen.getByTestId("at")).toHaveTextContent(at));
+  expect(screen.queryByTestId("chat-composer")).toBeNull();
 }
 
 describe("ChatPanel", () => {
@@ -235,78 +233,54 @@ describe("ChatPanel", () => {
     streamChat.mockImplementation(() => live());
   });
 
-  it("opens on a blank conversation you can already ask", async () => {
-    mount();
-    expect(await screen.findByText(/Podium answers here/)).toBeInTheDocument();
-    // The playbooks are not listed: asking is how a person finds out what it can run.
-    expect(screen.queryByText("analyst")).toBeNull();
-    expect(screen.getByTestId("chat-composer")).toHaveAttribute("placeholder", "Message Podium");
-    expect(screen.getByRole("button", { name: "Why did my last task fail?" })).toBeEnabled();
-    expect(screen.getByTestId("chat-composer")).toBeEnabled();
-    expect(screen.getByTestId("chat-new")).toBeEnabled();
+  it("sends an address with no chat in it to Home, where a conversation starts", async () => {
+    const blank = mount("/agent/chat");
+    await onHome("/");
+    // Nothing is read and nothing is streamed for a chat that is not there.
     expect(streamChat).not.toHaveBeenCalled();
-    await waitFor(() =>
-      expect(listChats).toHaveBeenCalledWith({ filterPersonality: true, personalityId: "" }),
-    );
-    const assistants = screen.getByRole("navigation", { name: "Assistants" });
-    expect(within(assistants).getByRole("link", { name: "New assistant" })).toHaveAttribute(
-      "href",
-      "/agent/assistants/new",
-    );
-    expect(screen.getByRole("heading", { name: "Assistants" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Chats" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Assistant" })).toBeInTheDocument();
+    expect(listChats).not.toHaveBeenCalled();
+    blank.unmount();
+
+    // An assistant's own address lands on Home with that assistant picked.
+    const assistant = mount("/agent/chat/a/p1");
+    await onHome("/?assistant=p1");
+    assistant.unmount();
+
+    // `a` with nobody named is nobody's address.
+    mount("/agent/chat/a");
+    await onHome("/");
+    expect(screen.getByTestId("at").textContent).toBe("/");
   });
 
-  it("lists the caller's chats with a preview", async () => {
+  it("reads the viewer's whole chat list, the one the sidebar draws", async () => {
     listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
-    mount();
-    const list = await screen.findByTestId("chat-list");
-    await waitFor(() => expect(list).toHaveTextContent("August numbers"));
-    expect(list).toHaveTextContent("how many active accounts");
+    mount("/agent/chat/chat_01abc");
+    await waitFor(() => expect(listChats).toHaveBeenCalledWith({ page: { limit: 200, cursor: "" } }));
+    expect(listChats).toHaveBeenCalledWith({ section: "workspace" });
+    expect(listChats).not.toHaveBeenCalledWith(expect.objectContaining({ filterPersonality: true }));
+    // The list is the sidebar's to draw: this screen has no rail of its own.
+    expect(screen.queryByTestId("chat-list")).toBeNull();
+    expect(screen.queryByTestId("chat-new")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Assistants" })).toBeNull();
   });
 
-  it("creates a chat when the first question is sent", async () => {
-    createChat.mockResolvedValue({ chat });
-    sendChatMessage.mockResolvedValue({ message: {} });
-    mount();
-    await userEvent.type(await screen.findByTestId("chat-composer"), "how many active accounts{Enter}");
-    await waitFor(() => expect(createChat).toHaveBeenCalledWith({ title: "" }));
-    await waitFor(() =>
-      expect(sendChatMessage).toHaveBeenCalledWith({
-        chatId: "chat_01abc",
-        text: "how many active accounts",
-        agent: "",
-        model: "",
-        effort: "",
-      }),
-    );
+  it("opens a chat at its assistant's address", async () => {
+    listPersonalities.mockResolvedValue({
+      personalities: [
+        { id: "pers_01", name: "night-owl", displayName: "Night Owl", instructions: "Be brief." },
+      ],
+    });
+    listChats.mockResolvedValue({ chats: [{ ...chat, personalityId: "pers_01" }], nextCursor: "" });
+    mount("/agent/chat/a/pers_01/chat_01abc");
     await waitFor(() =>
       expect(streamChat).toHaveBeenCalledWith(
         { chatId: "chat_01abc", fromSeq: 0n, tail: CHAT_PAGE },
         expect.anything(),
       ),
     );
-  });
-
-  it("lists and opens a chat for the assistant in the address", async () => {
-    listPersonalities.mockResolvedValue({
-      personalities: [
-        { id: "pers_01", name: "night-owl", displayName: "Night Owl", instructions: "Be brief." },
-      ],
-    });
-    createChat.mockResolvedValue({ chat: { ...chat, id: "chat_02" } });
-    sendChatMessage.mockResolvedValue({ message: {} });
-    mount("/agent/chat/a/pers_01");
-    expect(await screen.findByText(/Ask Night Owl something/)).toBeInTheDocument();
-    expect(listChats).toHaveBeenCalledWith({ filterPersonality: true, personalityId: "pers_01" });
-    const nav = screen.getByRole("navigation", { name: "Assistants" });
-    expect(within(nav).getByRole("link", { name: "Night Owl" })).toHaveAttribute("aria-current", "page");
-
-    await userEvent.type(screen.getByTestId("chat-composer"), "hello{Enter}");
-    await waitFor(() =>
-      expect(createChat).toHaveBeenCalledWith({ title: "", personalityId: "pers_01" }),
-    );
+    expect(await screen.findByTestId("chat-composer")).toBeEnabled();
+    expect(screen.getByTestId("chat-title")).toHaveTextContent("August numbers");
+    expect(screen.queryByTestId("at")).toBeNull();
   });
 
   it("shows a personal assistant's model as the chat default", async () => {
@@ -327,28 +301,24 @@ describe("ChatPanel", () => {
       chats: [{ ...chat, agent: "", model: "", effort: "" }],
       nextCursor: "",
     });
-    const arrival = mount("/agent/chat/a/pers_01");
-    const trigger = await screen.findByTestId("chat-run-config");
-    await waitFor(() => expect(trigger).toHaveTextContent("grok-4.6"));
-    expect(screen.getByText(/Ask Night Owl something/)).toBeInTheDocument();
-    arrival.unmount();
-
     mount("/agent/chat/a/pers_01/chat_01abc");
     const open = await screen.findByTestId("chat-run-config");
     await waitFor(() => expect(open).toHaveTextContent("grok-4.6"));
   });
 
-  it("keeps a deleted assistant's threads and refuses a new chat", async () => {
+  it("keeps a deleted assistant's threads open", async () => {
     listPersonalities.mockResolvedValue({ personalities: [] });
     listChats.mockResolvedValue({
       chats: [{ ...chat, personalityDisplay: "Night Owl" }],
       nextCursor: "",
     });
-    mount("/agent/chat/a/pers_gone");
-    expect(await screen.findByText("That assistant was deleted.")).toBeInTheDocument();
-    expect(screen.getByTestId("chat-new")).toBeDisabled();
-    const nav = screen.getByRole("navigation", { name: "Assistants" });
-    expect(within(nav).getByText("Night Owl")).toHaveAttribute("aria-current", "page");
+    const stream = live();
+    streamChat.mockImplementation(() => stream);
+    mount("/agent/chat/a/pers_gone/chat_01abc");
+    stream.push(message(1, "user", "how many active accounts"));
+    stream.push(replayed());
+    expect(await screen.findByText("how many active accounts")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-title")).toHaveTextContent("August numbers");
   });
 
   it("says when a message is refused because the assistant was deleted", async () => {
@@ -768,7 +738,7 @@ describe("ChatPanel", () => {
 
     const box = await screen.findByTestId("chat-composer");
     expect(screen.queryByTestId("chat-playbook")).toBeNull();
-    expect(screen.getByTestId("chat-list")).not.toHaveTextContent("/analyst");
+    expect(screen.queryByText("/analyst")).toBeNull();
     await userEvent.type(box, "how many active accounts{Enter}");
 
     await waitFor(() =>
@@ -906,7 +876,7 @@ describe("ChatPanel", () => {
     expect(await screen.findByText(/the conductor is unreachable/)).toBeInTheDocument();
   });
 
-  it("closes the stream when the chat changes", async () => {
+  it("closes the stream when the chat is left for a new one", async () => {
     listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
     const signals: AbortSignal[] = [];
     streamChat.mockImplementation((_req: unknown, opts: { signal: AbortSignal }) => {
@@ -917,15 +887,25 @@ describe("ChatPanel", () => {
     await waitFor(() => expect(signals).toHaveLength(1));
     expect(signals[0].aborted).toBe(false);
 
-    // New chat leaves the thread for the blank arrival. The open stream closes, and
-    // nothing new is streamed until a question creates a chat.
-    await userEvent.click(screen.getByTestId("chat-new"));
+    // n, pressed outside the box, starts a new conversation: that is Home. The open stream
+    // closes, and nothing is created until a question is sent there.
+    (await screen.findByTestId("chat-composer")).blur();
+    await userEvent.keyboard("n");
     await waitFor(() => expect(signals[0].aborted).toBe(true));
     expect(createChat).not.toHaveBeenCalled();
-    await onArrival();
+    await onHome();
     expect(signals).toHaveLength(1);
 
     unmount();
+  });
+
+  it("types an n into the box instead of leaving the chat", async () => {
+    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
+    mount("/agent/chat/chat_01abc");
+    const box = await screen.findByTestId("chat-composer");
+    await userEvent.type(box, "n");
+    expect(box).toHaveValue("n");
+    expect(screen.queryByTestId("at")).toBeNull();
   });
 
   it("renders an answer's HTML through the sanitizer only", async () => {
@@ -957,51 +937,6 @@ describe("ChatPanel", () => {
     }
   });
 
-  it("renames a chat from the rail", async () => {
-    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
-    renameChat.mockResolvedValue({ chat: { ...chat, title: "Q3 forecast" } });
-    mount();
-
-    await openActions();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Rename August numbers" }));
-    const box = await screen.findByTestId("chat-title-input");
-    await userEvent.clear(box);
-    await userEvent.type(box, "Q3 forecast{Enter}");
-
-    await waitFor(() =>
-      expect(renameChat).toHaveBeenCalledWith({ chatId: "chat_01abc", title: "Q3 forecast" }),
-    );
-  });
-
-  it("does not rename when the title is left empty or unchanged", async () => {
-    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
-    mount();
-
-    await openActions();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Rename August numbers" }));
-    const box = await screen.findByTestId("chat-title-input");
-    await userEvent.clear(box);
-    await userEvent.type(box, "{Enter}");
-    expect(renameChat).not.toHaveBeenCalled();
-
-    await openActions();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Rename August numbers" }));
-    await userEvent.type(await screen.findByTestId("chat-title-input"), "{Enter}");
-    expect(renameChat).not.toHaveBeenCalled();
-  });
-
-  it("cancels a rename with Escape", async () => {
-    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
-    mount();
-
-    await openActions();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Rename August numbers" }));
-    await userEvent.type(await screen.findByTestId("chat-title-input"), "nope{Escape}");
-    expect(screen.queryByTestId("chat-title-input")).toBeNull();
-    expect(renameChat).not.toHaveBeenCalled();
-    expect(await screen.findByTestId("chat-list")).toHaveTextContent("August numbers");
-  });
-
   it("renames from the open chat's title", async () => {
     listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
     renameChat.mockResolvedValue({ chat: { ...chat, title: "Q3 forecast" } });
@@ -1025,88 +960,8 @@ describe("ChatPanel", () => {
     mount("/agent/chat/chat_nope");
     expect(await screen.findByText("This chat is gone")).toBeInTheDocument();
     expect(screen.queryByText(/Nothing was lost/)).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Back to chats" }));
-    expect(await screen.findByText(/Podium answers here/)).toBeInTheDocument();
-  });
-
-  it("asks before deleting, and the chat goes when it is confirmed", async () => {
-    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
-    deleteChat.mockResolvedValue({});
-    mount();
-    await openActions();
-    await userEvent.click(await screen.findByTestId("chat-delete"));
-
-    expect(screen.getByText(/The conversation goes with it/)).toBeInTheDocument();
-    expect(deleteChat).not.toHaveBeenCalled();
-
-    listChats.mockResolvedValue({ chats: [], nextCursor: "" });
-    await userEvent.click(screen.getByTestId("chat-delete-confirm"));
-
-    await waitFor(() => expect(deleteChat).toHaveBeenCalledWith({ chatId: "chat_01abc" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("August numbers deleted.");
-    await waitFor(() => expect(screen.getByTestId("chat-list")).not.toHaveTextContent("August numbers"));
-  });
-
-  it("stays marked running while a delegated task outlives the turn", async () => {
-    listChats.mockResolvedValue({
-      chats: [{ ...chat, turnRunning: false, taskRunning: true }],
-      nextCursor: "",
-    });
-    mount();
-    expect(await screen.findByText("running")).toBeInTheDocument();
-    // And a delete warns about the task, exactly as it does for a running turn.
-    await openActions();
-    await userEvent.click(await screen.findByTestId("chat-delete"));
-    expect(screen.getByText(/A task is running in this chat/)).toBeInTheDocument();
-  });
-
-  it("warns that a running task will be stopped, and only then deletes", async () => {
-    listChats.mockResolvedValue({ chats: [{ ...chat, turnRunning: true }], nextCursor: "" });
-    deleteChat.mockResolvedValue({});
-    mount();
-    await openActions();
-    await userEvent.click(await screen.findByTestId("chat-delete"));
-
-    expect(screen.getByText(/Stop the task and delete August numbers/)).toBeInTheDocument();
-    expect(screen.getByText(/A task is running in this chat/)).toBeInTheDocument();
-    expect(deleteChat).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
-    expect(deleteChat).not.toHaveBeenCalled();
-    expect(screen.getByTestId("chat-list")).toHaveTextContent("August numbers");
-
-    await openActions();
-    await userEvent.click(await screen.findByTestId("chat-delete"));
-    listChats.mockResolvedValue({ chats: [], nextCursor: "" });
-    await userEvent.click(screen.getByTestId("chat-delete-confirm"));
-
-    await waitFor(() => expect(deleteChat).toHaveBeenCalledWith({ chatId: "chat_01abc" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("August numbers deleted.");
-  });
-
-  it("keeps the chat when the confirm is declined", async () => {
-    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
-    mount();
-    await openActions();
-    await userEvent.click(await screen.findByTestId("chat-delete"));
-    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
-
-    expect(deleteChat).not.toHaveBeenCalled();
-    expect(screen.getByTestId("chat-list")).toHaveTextContent("August numbers");
-  });
-
-  it("leaves the conversation when the open chat is deleted", async () => {
-    listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
-    deleteChat.mockResolvedValue({});
-    mount("/agent/chat/chat_01abc");
-    await waitFor(() => expect(streamChat).toHaveBeenCalled());
-
-    await openActions();
-    await userEvent.click(await screen.findByTestId("chat-delete"));
-    listChats.mockResolvedValue({ chats: [], nextCursor: "" });
-    await userEvent.click(screen.getByTestId("chat-delete-confirm"));
-
-    await onArrival();
+    await userEvent.click(screen.getByRole("button", { name: "Back to Home" }));
+    await onHome();
   });
 
   it("says the conductor is down without breaking the page", async () => {
@@ -1115,7 +970,8 @@ describe("ChatPanel", () => {
     );
     mount();
     expect(await screen.findByText(/podium-agent is not reachable/)).toBeInTheDocument();
-    expect(screen.getByTestId("chat-new")).toBeInTheDocument();
+    // The conversation is still drawn under the banner: its stream is its own request.
+    expect(screen.getByTestId("chat-title")).toBeInTheDocument();
   });
 
   it("says so when the conductor does not know who is calling", async () => {
@@ -1265,24 +1121,6 @@ describe("ChatPanel", () => {
     expect(screen.getByTestId("chat-person")).toHaveAttribute("aria-label", "Ada · Linear");
   });
 
-  it("lists Linear sessions apart, after the threads and pull requests", async () => {
-    listChats.mockResolvedValue({
-      chats: [
-        { ...chat, id: "chat_linear", title: "EME-5 Test issue", origin: "linear", startedBy: "Ada" },
-        { ...chat, id: "chat_slack", title: "in the channel", origin: "slack", startedBy: "carol" },
-        chat,
-      ],
-      nextCursor: "",
-    });
-    mount();
-
-    const linear = await screen.findByTestId("chat-origin-linear");
-    expect(linear).toHaveTextContent("Linear");
-    const list = screen.getByTestId("chat-list");
-    expect(list).toHaveTextContent("EME-5 Test issue");
-    expect(list.textContent?.indexOf("Slack")).toBeLessThan(list.textContent?.indexOf("Linear") ?? -1);
-  });
-
   it("lets a participant write a conversation that lives somewhere else, one way", async () => {
     listChats.mockResolvedValue({ chats: [chat], nextCursor: "" });
     const stream = live();
@@ -1361,19 +1199,7 @@ describe("ChatPanel", () => {
     expect(screen.getByTestId("chat-composer-note")).toHaveTextContent("aren't posted to Slack");
   });
 
-  it("marks a mirrored thread in the list and says who started it", async () => {
-    listChats.mockResolvedValue({
-      chats: [{ ...chat, origin: "slack", startedBy: "alice" }],
-      nextCursor: "",
-    });
-    mount();
-
-    const list = await screen.findByTestId("chat-list");
-    await waitFor(() => expect(list).toHaveTextContent("slack"));
-    expect(list).toHaveTextContent("alice");
-  });
-
-  it("shows the Slack channel name in the list and the header", async () => {
+  it("shows the Slack channel name in the header", async () => {
     listChats.mockResolvedValue({
       chats: [{ ...chat, origin: "slack", startedBy: "alice", channel: "support" }],
       nextCursor: "",
@@ -1382,36 +1208,7 @@ describe("ChatPanel", () => {
     streamChat.mockImplementation(() => stream);
     mount("/agent/chat/chat_01abc");
 
-    const list = await screen.findByTestId("chat-list");
-    await waitFor(() => expect(list).toHaveTextContent("#support"));
-    expect(list).not.toHaveTextContent("slack");
     expect(await screen.findByTestId("chat-channel")).toHaveTextContent("#support");
-  });
-
-  it("lists web chats and slack threads apart", async () => {
-    listChats.mockResolvedValue({
-      chats: [
-        chat,
-        {
-          ...chat,
-          id: "chat_slack",
-          title: "in the channel",
-          origin: "slack",
-          startedBy: "carol",
-        },
-      ],
-      nextCursor: "",
-    });
-    mount();
-
-    const web = await screen.findByTestId("chat-origin-web");
-    const slack = await screen.findByTestId("chat-origin-slack");
-    expect(web).toHaveTextContent("Web");
-    expect(slack).toHaveTextContent("Slack");
-    const list = screen.getByTestId("chat-list");
-    expect(list).toHaveTextContent("August numbers");
-    expect(list).toHaveTextContent("in the channel");
-    expect(list.textContent?.indexOf("Web")).toBeLessThan(list.textContent?.indexOf("Slack") ?? -1);
   });
 
 });

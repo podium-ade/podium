@@ -58,6 +58,8 @@ interface ChatContextValue {
   taskId?: string;
   /** lastReply is the id of the newest assistant message: its copy button always shows. */
   lastReply?: string;
+  /** live is true once the conversation it opened on is drawn: what comes after that is new. */
+  live?: boolean;
 }
 
 const ChatContext = createContext<ChatContextValue>({ botName: "Podium", busy: false });
@@ -100,6 +102,14 @@ export function ChatThread({
   // A chat opens on its last message, in place: the view is at the bottom before it is
   // first painted, rather than painted at the top and then scrolled down.
   const hasMessages = messages.length > 0;
+  // One that was in hand when the chat opened has nothing to settle in from.
+  const [inHand] = useState(hasMessages);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!hasMessages) return;
+    const t = window.setTimeout(() => setLive(true), 0);
+    return () => window.clearTimeout(t);
+  }, [hasMessages]);
   const lastReply = messages.reduce<string | undefined>((id, m) => (m.role === "assistant" ? m.id : id), undefined);
   // A conversation reads from the top: a short one starts under the title and grows down
   // towards the composer, and scrolls once it is taller than the view. The skeleton drawn
@@ -121,7 +131,7 @@ export function ChatThread({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <ChatContext.Provider value={{ ...ctx, lastReply }}>
+      <ChatContext.Provider value={{ ...ctx, lastReply, live }}>
         <ThreadPrimitive.Root className="relative min-h-0 flex-1">
           <ThreadPrimitive.Viewport
             ref={viewport}
@@ -141,7 +151,7 @@ export function ChatThread({
                 // The transcript arrives whole, where the skeleton was, and settles in once. From
                 // part-way visible, not from nothing: the skeleton is gone the moment it lands, and
                 // a fade from nothing showed an empty frame in between.
-                hasMessages && "animate-in fade-in-40 duration-200",
+                hasMessages && !inHand && "animate-in fade-in-40 duration-200",
               )}
             >
               {top}
@@ -425,13 +435,15 @@ function HistoryEdge({ history }: { history: History }) {
 }
 
 /**
- * useEnters is whether a message fades in: only one that arrives as the newest. Decided
+ * useEnters is whether a message fades in: only one that arrives as the newest, in a
+ * conversation already on screen. The last of those it opened on was there before. Decided
  * once, when it mounts, so a message that stops being the newest does not lose its fade
  * halfway — and an older one, loaded above the reader or re-drawn, simply is there.
  */
 function useEnters() {
   const isLast = useAuiState((s) => s.message.isLast);
-  const [enters] = useState(isLast);
+  const { live } = useContext(ChatContext);
+  const [enters] = useState(isLast && live === true);
   return enters;
 }
 

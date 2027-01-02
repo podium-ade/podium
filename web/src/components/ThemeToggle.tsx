@@ -4,11 +4,11 @@ import { cn } from "@/lib/utils";
 import { readTheme, syncTheme, toggleTheme, watchSystemTheme, type Theme } from "../lib/theme";
 
 const iconButton =
-  "grid size-11 shrink-0 place-items-center rounded-md border border-border bg-panel text-fg hover:bg-raised";
+  "grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg md:size-9";
 
 /**
- * ThemeToggle switches between the light and dark theme. It sits in the top bar on a wide
- * window and in the navigation drawer on a phone, where the top bar has no room to spare.
+ * ThemeToggle switches between the light and dark theme. It sits at the foot of the sidebar,
+ * beside the account, and so in the navigation drawer on a phone.
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<Theme>(() =>

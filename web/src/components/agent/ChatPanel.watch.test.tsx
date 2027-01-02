@@ -8,6 +8,8 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { AssistantSchema, ChatFrameSchema, ChatSchema, type Chat } from "../../gen/podium/agent/v1/agent_pb";
 import { IdentityKind } from "../../gen/podium/v1/identity_pb";
 import { ViewerContext, type Viewer } from "../../lib/identity";
+import { ShellStateProvider } from "../shell";
+import { SidebarChats } from "../SidebarChats";
 import { ToastHost } from "../Toast";
 import { ChatPanel } from "./ChatPanel";
 
@@ -27,7 +29,6 @@ vi.mock("../../lib/client", async () => {
       markChatRead: async () => ({}),
       getChatSharing: async () => ({}),
       searchMembers: async () => ({ members: [] }),
-      listRoutines: async () => ({ routines: [] }),
       setChatWatched: (...a: unknown[]) => setChatWatched(...a),
     },
   };
@@ -81,7 +82,7 @@ const routineChat = row({
   routineId: "rtn_1",
 });
 
-/** Go is a link elsewhere in the app, to leave a chat by navigating. */
+/** Go leaves the open chat for one of the viewer's own, as a click on its sidebar row would. */
 function Go() {
   const navigate = useNavigate();
   return (
@@ -91,25 +92,32 @@ function Go() {
   );
 }
 
+/**
+ * The chat screen beside the app sidebar's chat list, under the shell they share: the screen
+ * tells the shell which chat is open (useShell().setViewing) and the list reads it.
+ */
 function mount(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <ToastHost>
         <ViewerContext value={me}>
-          <MemoryRouter initialEntries={[path]}>
-            <Go />
-            <Routes>
-              <Route path="/agent/chat/*" element={<ChatPanel />} />
-            </Routes>
-          </MemoryRouter>
+          <ShellStateProvider>
+            <MemoryRouter initialEntries={[path]}>
+              <Go />
+              <SidebarChats onNavigate={() => {}} />
+              <Routes>
+                <Route path="/agent/chat/*" element={<ChatPanel />} />
+              </Routes>
+            </MemoryRouter>
+          </ShellStateProvider>
         </ViewerContext>
       </ToastHost>
     </QueryClientProvider>,
   );
 }
 
-describe("the chat rail's Viewing entry and Watch", () => {
+describe("the sidebar's Viewing entry and the chat's Watch", () => {
   let watched: boolean;
   beforeEach(() => {
     watched = false;
@@ -127,7 +135,7 @@ describe("the chat rail's Viewing entry and Watch", () => {
     });
   });
 
-  it("shows a chat the rail has no row for at the top, and lets it go on navigation", async () => {
+  it("shows a chat the list has no row for at its head, and lets it go on navigation", async () => {
     const user = userEvent.setup();
     mount("/agent/chat/c_routine");
     const viewing = await screen.findByTestId("chat-viewing");
@@ -142,7 +150,7 @@ describe("the chat rail's Viewing entry and Watch", () => {
     await waitFor(() => expect(screen.queryByTestId("chat-viewing")).not.toBeInTheDocument());
   });
 
-  it("does not show one for a chat the rail already lists", async () => {
+  it("does not show one for a chat the list already has", async () => {
     mount("/agent/chat/c_mine");
     await waitFor(() => expect(screen.getByTestId("chat-list")).toHaveTextContent("Mine"));
     await waitFor(() => expect(streamChat).toHaveBeenCalled());
@@ -150,15 +158,15 @@ describe("the chat rail's Viewing entry and Watch", () => {
     expect(screen.queryByTestId("chat-watch")).not.toBeInTheDocument();
   });
 
-  it("keeps a watched chat in the rail, and Unwatch takes it out", async () => {
+  it("keeps a watched chat in the list, and Unwatch takes it out", async () => {
     const user = userEvent.setup();
     mount("/agent/chat/c_routine");
     await user.click(await screen.findByTestId("chat-watch"));
     await waitFor(() => expect(setChatWatched).toHaveBeenCalledWith({ chatId: "c_routine", watched: true }));
 
-    const list = screen.getByTestId("chat-list");
     await waitFor(() => expect(screen.queryByTestId("chat-viewing")).not.toBeInTheDocument());
-    expect(list).toHaveTextContent("Fix failing CI");
+    // A routine's chat is listed with what apps and routines bring.
+    expect(await screen.findByTestId("chat-list-apps")).toHaveTextContent("Fix failing CI");
     // The header offers Unwatch for a watched chat, and so does its row.
     expect(screen.getByTestId("chat-watch")).toHaveTextContent("Unwatch");
     await user.click(screen.getByRole("button", { name: "Actions for Fix failing CI" }));
@@ -167,17 +175,15 @@ describe("the chat rail's Viewing entry and Watch", () => {
     await waitFor(() => expect(screen.getByTestId("chat-viewing")).toBeInTheDocument());
   });
 
-  it("shows one for a chat in the rail that the search hides, with nothing to watch", async () => {
-    listChats.mockImplementation(async (req: { section?: string }) =>
-      req.section === "workspace"
-        ? { chats: [] }
-        : { chats: ["Alpha", "Beta", "Gamma", "Delta", "Mine"].map((t, i) => row({ id: i === 4 ? "c_mine" : `c_${i}`, title: t })) },
-    );
+  it("offers Watch again in the header once the row's Unwatch took the chat out", async () => {
     const user = userEvent.setup();
-    mount("/agent/chat/c_mine");
-    await user.type(await screen.findByTestId("chat-search"), "alpha");
-    const viewing = await screen.findByTestId("chat-viewing");
-    expect(viewing).toHaveTextContent("Mine");
-    expect(screen.queryByTestId("chat-watch")).not.toBeInTheDocument();
+    mount("/agent/chat/c_routine");
+    await user.click(await screen.findByTestId("chat-watch"));
+    await waitFor(() => expect(screen.getByTestId("chat-watch")).toHaveTextContent("Unwatch"));
+    await user.click(await screen.findByRole("button", { name: "Actions for Fix failing CI" }));
+    await user.click(screen.getByTestId("chat-unwatch"));
+    await waitFor(() => expect(setChatWatched).toHaveBeenLastCalledWith({ chatId: "c_routine", watched: false }));
+    await waitFor(() => expect(screen.getByTestId("chat-viewing")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("chat-watch")).toHaveTextContent(/^Watch$/), { timeout: 1500 });
   });
 });

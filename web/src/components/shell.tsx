@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState } from "react";
-import type { ReactNode } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Chat } from "../gen/podium/agent/v1/agent_pb";
 
 const COLLAPSE_KEY = "podium-relay-sidebar-collapsed";
 
@@ -8,6 +9,13 @@ type ShellState = {
   setNavOpen: (open: boolean) => void;
   collapsed: boolean;
   toggleCollapsed: () => void;
+  /**
+   * viewing is the chat open on screen, as the conversation itself describes it. The sidebar
+   * lists the viewer's own chats, and this is how it can say where they are when the open one
+   * is not among them: a chat shared with the workspace, or one an admin is reading.
+   */
+  viewing: Chat | undefined;
+  setViewing: Dispatch<SetStateAction<Chat | undefined>>;
 };
 
 const ShellContext = createContext<ShellState | null>(null);
@@ -23,6 +31,7 @@ function readCollapsed() {
 export function ShellStateProvider({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [viewing, setViewing] = useState<Chat | undefined>(undefined);
   const toggleCollapsed = useCallback(() => {
     setCollapsed((value) => {
       const next = !value;
@@ -35,7 +44,7 @@ export function ShellStateProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   return (
-    <ShellContext.Provider value={{ navOpen, setNavOpen, collapsed, toggleCollapsed }}>
+    <ShellContext.Provider value={{ navOpen, setNavOpen, collapsed, toggleCollapsed, viewing, setViewing }}>
       {children}
     </ShellContext.Provider>
   );
@@ -50,6 +59,8 @@ export function useShell(): ShellState {
       setNavOpen: () => {},
       collapsed: false,
       toggleCollapsed: () => {},
+      viewing: undefined,
+      setViewing: () => {},
     }
   );
 }

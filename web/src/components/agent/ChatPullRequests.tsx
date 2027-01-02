@@ -190,7 +190,7 @@ function BarLoading({ surface, people }: { surface: boolean; people: boolean }) 
   const faces = surface ? 1 : 0;
   return (
     <Bar>
-      <div aria-busy="true" aria-label="Loading" className="flex min-w-0 flex-1 animate-in items-center fade-in-0 duration-300">
+      <div aria-busy="true" aria-label="Loading" className="loading-hold flex min-w-0 flex-1 items-center">
         {surface ? <Skeleton className="h-6 w-40 rounded-full" style={wave(0)} /> : null}
         <span className="flex-1" />
         {people ? (

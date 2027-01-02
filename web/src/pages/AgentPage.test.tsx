@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -157,6 +157,17 @@ function sectionLabels(): string[] {
     .map((link) => (link.textContent ?? "").replace(/, unsaved$/, ""));
 }
 
+/** Home stands in for the page at "/": it says where a redirect out of /agent landed. */
+function Home() {
+  const loc = useLocation();
+  return (
+    <p data-testid="home">
+      {loc.pathname}
+      {loc.search}
+    </p>
+  );
+}
+
 function mount(path = "/agent/settings/models", who: Viewer | undefined = viewer) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -165,6 +176,7 @@ function mount(path = "/agent/settings/models", who: Viewer | undefined = viewer
         <ViewerContext value={who}>
           <MemoryRouter initialEntries={[path]}>
             <Routes>
+              <Route path="/" element={<Home />} />
               <Route path="/agent/*" element={<AgentPage />} />
               <Route path="/org/*" element={<OrgSettingsPage />} />
               <Route path="/sandboxes/*" element={<SandboxesPage />} />
@@ -265,16 +277,35 @@ describe("AgentPage", () => {
     expect(screen.queryByLabelText("Dev token")).toBeNull();
   });
 
-  it("redirects /agent to the chat screen", async () => {
-    mount("/agent");
-    expect(await screen.findByTestId("chat-new")).toBeInTheDocument();
+  // A conversation starts on Home. The addresses that used to open a blank chat lead there,
+  // an assistant's with that assistant picked.
+  it("sends /agent, and a chat address with no chat in it, to Home", async () => {
+    const cases: [string, string][] = [
+      // The index and an unknown screen go straight there; the old chat addresses by way of
+      // the chat route.
+      ["/agent", "/"],
+      ["/agent/chat", "/"],
+      ["/agent/chat/", "/"],
+      ["/agent/chat/a", "/"],
+      ["/agent/chat/a/pers_01", "/?assistant=pers_01"],
+      ["/agent/no-such-screen", "/"],
+    ];
+    for (const [from, to] of cases) {
+      const view = mount(from);
+      expect((await screen.findByTestId("home")).textContent, from).toBe(to);
+      expect(screen.queryByTestId("chat-title")).toBeNull();
+      view.unmount();
+    }
+    // Nothing of a conversation was asked for on the way.
+    expect(listChats).not.toHaveBeenCalled();
+    expect(streamChat).not.toHaveBeenCalled();
   });
 
   it("opens Memory on its own bar, not the chat screen", async () => {
     mount("/agent/memory");
     expect(await screen.findByRole("heading", { name: "Memory" })).toBeInTheDocument();
     expect(await screen.findByTestId("memory-search")).toBeInTheDocument();
-    expect(screen.queryByTestId("chat-new")).toBeNull();
+    expect(screen.queryByTestId("chat-title")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Chat" })).toBeNull();
   });
 
@@ -349,7 +380,7 @@ describe("AgentPage", () => {
     expect(await screen.findByLabelText("Display name")).toBeDisabled();
     expect(screen.getByText("Owners set this assistant.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.queryByTestId("chat-new")).toBeNull();
+    expect(screen.queryByTestId("chat-title")).toBeNull();
     expect(getProfile).toHaveBeenCalled();
     member.unmount();
 
@@ -406,9 +437,10 @@ describe("AgentPage", () => {
         effort: "",
       }),
     );
+    // Talking to it starts on Home, with this assistant picked.
     expect(await screen.findByRole("link", { name: "Talk to it" })).toHaveAttribute(
       "href",
-      "/agent/chat/a/pers_01",
+      "/?assistant=pers_01",
     );
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
@@ -450,6 +482,23 @@ describe("AgentPage", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Actions for Night Owl" }));
     expect(await screen.findByRole("menuitem", { name: "Delete assistant" })).toBeInTheDocument();
+  });
+
+  it("starts a conversation on Home from a row's Talk, with a personal assistant picked", async () => {
+    listPersonalities.mockResolvedValue({
+      personalities: [{ id: "pers_01", name: "night-owl", displayName: "Night Owl", instructions: "", agent: "", model: "", effort: "" }],
+    });
+    const user = userEvent.setup();
+    const house = mount("/agent/assistants");
+    await user.click(await screen.findByRole("button", { name: "Actions for Podium" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Talk to it" }));
+    expect((await screen.findByTestId("home")).textContent).toBe("/");
+    house.unmount();
+
+    mount("/agent/assistants");
+    await user.click(await screen.findByRole("button", { name: "Actions for Night Owl" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Talk to it" }));
+    expect((await screen.findByTestId("home")).textContent).toBe("/?assistant=pers_01");
   });
 
   it("invites a first assistant of your own when there is none", async () => {
@@ -609,9 +658,16 @@ describe("AgentPage", () => {
   });
 
   it("opens a deep link to one chat without an in-page tab row", async () => {
-    // /agent/chat/<id> is a real route. The sidebar lights Chat; this page does not.
+    // /agent/chat/<id> is a real route: the conversation, under the Chat bar. Its list is the
+    // app sidebar's, so this page draws no rail, no New chat and no tabs of its own.
+    listChats.mockResolvedValue({ chats: [{ id: "chat_01abc", title: "Refund policy wording" }], nextCursor: "" });
     mount("/agent/chat/chat_01abc");
-    expect(await screen.findByTestId("chat-new")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Chat" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("chat-title")).toHaveTextContent("Refund policy wording"));
+    expect(screen.queryByTestId("home")).toBeNull();
+    expect(listChats).toHaveBeenCalledWith({ page: { limit: 200, cursor: "" } });
+    expect(screen.queryByTestId("chat-new")).toBeNull();
+    expect(screen.queryByTestId("chat-list")).toBeNull();
     expect(screen.queryByRole("link", { name: "Chat" })).toBeNull();
   });
 

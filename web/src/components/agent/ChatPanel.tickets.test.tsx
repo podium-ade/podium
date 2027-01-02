@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import {
@@ -18,7 +17,6 @@ import { ChatPanel } from "./ChatPanel";
 
 const listChats = vi.fn();
 const streamChat = vi.fn();
-const setChatRailHidden = vi.fn();
 const markChatRead = vi.fn(async () => ({}));
 
 vi.mock("../../lib/client", async () => {
@@ -30,7 +28,6 @@ vi.mock("../../lib/client", async () => {
       listPersonalities: async () => ({ personalities: [] }),
       listPlaybooks: async () => ({ playbooks: [], assistant: create(AssistantSchema, { displayName: "Podium" }) }),
       streamChat: (...a: unknown[]) => streamChat(...a),
-      setChatRailHidden: (...a: unknown[]) => setChatRailHidden(...a),
       markChatRead: (...a: unknown[]) => markChatRead(...(a as [])),
       getChatSharing: async () => ({}),
       searchMembers: async () => ({ members: [] }),
@@ -76,7 +73,7 @@ const message = (seq: number, over: Record<string, unknown>) =>
     },
   });
 
-function mount(path = "/agent/chat") {
+function mount(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -93,48 +90,8 @@ function mount(path = "/agent/chat") {
 
 describe("ChatPanel ticket conversations", () => {
   beforeEach(() => {
-    for (const f of [listChats, streamChat, setChatRailHidden]) f.mockReset();
+    for (const f of [listChats, streamChat]) f.mockReset();
     window.localStorage.clear();
-  });
-
-  it("draws a ticket in the rail as its identifier and title, its state, and whether it waits on the reader", async () => {
-    const quiet = ticketChat({
-      id: "c_eme7",
-      title: "EME-7 Docs",
-      lastMessageAt: timestampFromDate(new Date(Date.now() - 7_200_000)),
-      linearIssue: create(ChatLinearIssueSchema, { identifier: "EME-7", title: "Docs", stateName: "Done", stateType: "completed" }),
-    });
-    listChats.mockImplementation(async (req: { section?: string }) =>
-      req.section === "workspace" ? { chats: [] } : { chats: [quiet, ticketChat()] },
-    );
-    mount();
-    const list = await screen.findByTestId("chat-list");
-    await waitFor(() => expect(list).toHaveTextContent("Login is flaky"));
-
-    const ids = within(list).getAllByTestId("chat-row-ticket").map((el) => el.textContent);
-    expect(ids).toEqual(["EME-6", "EME-7"]);
-    const states = within(list).getAllByTestId("chat-row-ticket-state");
-    expect(states[0]).toHaveTextContent("In Progress");
-    expect(states[0].querySelector("[data-tone]")).toHaveAttribute("data-tone", "started");
-    expect(states[1]).toHaveTextContent("Done");
-    expect(within(list).getAllByTestId("chat-row-waiting")).toHaveLength(1);
-    expect(within(list).getByTestId("chat-row-waiting")).toHaveTextContent("Waiting on you");
-  });
-
-  it("offers Hide, not Rename, Leave or Delete, and hides it", async () => {
-    listChats.mockImplementation(async (req: { section?: string }) =>
-      req.section === "workspace" ? { chats: [] } : { chats: [ticketChat()] },
-    );
-    setChatRailHidden.mockResolvedValue({});
-    const user = userEvent.setup();
-    mount();
-    await screen.findByText("Login is flaky");
-    await user.click(screen.getByRole("button", { name: "Actions for EME-6 Login is flaky" }));
-    expect(screen.queryByTestId("chat-rename")).toBeNull();
-    expect(screen.queryByTestId("chat-leave")).toBeNull();
-    expect(screen.queryByTestId("chat-delete")).toBeNull();
-    await user.click(screen.getByTestId("chat-hide"));
-    await waitFor(() => expect(setChatRailHidden).toHaveBeenCalledWith({ chatId: "c_eme6", hidden: true }));
   });
 
   it("folds somebody else's turn into a count of its steps and says whose it was", async () => {

@@ -1,3 +1,4 @@
+import { myChats } from "../lib/chatQueries";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -47,8 +48,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   // Every chat, for the replies that arrived while nobody was looking at them.
   const chats = useQuery({
-    queryKey: ["agent", "chats", "inbox"],
-    queryFn: () => agent.listChats({}),
+    ...myChats,
     enabled: viewer?.agentEnabled === true,
     refetchInterval: 60_000,
   });

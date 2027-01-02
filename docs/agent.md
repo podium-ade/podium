@@ -3905,9 +3905,33 @@ that can post it again — because losing an answer is the worse failure.
 
 ## Chat
 
-`/agent/chat` in the web UI is the third place a turn can start from, and the only one whose
+The chat in the web UI is the third place a turn can start from, and the only one whose
 conversation Podium itself holds: Slack has threads and Linear has issues, and a browser has
 nothing, so the `chats` and `chat_messages` tables in `podium_agent` **are** the conversation.
+
+**A conversation starts on Home** (`/`), the page Podium opens on: one box, *What should Podium
+work on?*, with the model picker, attachments and mentions of any composer. Sending creates the
+chat and opens it at `/agent/chat/<id>`. Under the box are a row of starters, which write the
+start of a message into it and send nothing, and what is waiting on the viewer: **Needs you**
+(open notifications that ask something of them), **Coming up** (reminders and routines' next
+runs on one agenda) and **Routine outcomes** (what each routine's latest run came to). With
+personal assistants the name in the heading is a picker, and `/?assistant=<id>` picks one.
+Somebody whose roles do not include routines sees only the box and *Needs you*. `/agent/chat`
+with no chat in it redirects to Home.
+
+**The chats are in the sidebar**, under the work pages, in two lists, each newest first.
+**Chats** are the conversations had in Podium itself. **Apps and routines** are the ones that
+arrive by themselves: Slack threads, pull requests, Linear issues and routines' runs, each led by
+its channel, repository and number, or ticket. They are apart so that a busy repository does not
+push the viewer's own chats out of sight. A row carries only what sets its chat apart: the mark of
+the app it lives in, the assistant it is with, that it is shared, that it is running, and that
+something in it is unread. Each list has its latest six, and always the open one. **All chats**
+(`/agent/chats`), at the head of both, is
+every conversation the viewer can open in one table, with a search, a filter for whose it is
+(*Your chats*, *Shared with you*, *Workspace*), one for the source and one for the assistant;
+its filters are in the address, so a filtered view can be linked. The sidebar's search looks
+through pages and chats together. Everything that is set up once (assistants, access, compute,
+the organization) is behind **Setup** at the foot of the sidebar.
 
 It is also the only surface answered by the **assistant** rather than by a playbook. The
 composer therefore offers exactly one choice — which model answers — and no way to pick a
@@ -3930,15 +3954,16 @@ task it delegates, and may choose several while answering once.
   every admin and owner ([The Issues view](#the-issues-view)), and in Chat for the first two only. A ticket the Linear poller saw is not mirrored: nobody is proven behind it. The first Podium person
   to speak in it becomes its owner, who can rename or delete the copy (never the thread).
   "A Podium person" is proven, never guessed: see [Who is who](#who-is-who).
-- **The chat rail is what you take part in, and what you watch.** It lists the chats you own,
+- **The chat rail is what you take part in, and what you watch.** The rail is the chat list in
+  the sidebar. It lists the chats you own,
   spoke in or were shared, and the ticket conversations whose people you are one of. Writing in a
   chat you may write in makes you a participant, so it is in your rail from then on with nothing
-  else to do. A chat you open that it has no row for on screen — a routine's chat you read as an
-  admin, a Linear issue's conversation, somebody's chat shared with every member, or one of your
-  own that the search or the source filter is hiding — is shown on its own at the top, under
+  else to do. A chat you open that is not in your list — a routine's chat you read as an
+  admin, a Linear issue's conversation, somebody's chat shared with every member — is shown on
+  its own at the top of the sidebar's chats, under
   **Viewing**, selected, with a word on what it is (*Routine*, *Linear issue*, *alice's chat*).
-  Nothing is stored for it: it is the open chat, and it goes when you open another. **Watch**, on
-  that entry or in the chat's header, keeps it in your rail for good (`SetChatWatched`); a watched
+  Nothing is stored for it: it is the open chat, and it goes when you open another. **Watch**, in
+  the chat's header, keeps it in your rail for good (`SetChatWatched`); a watched
   chat offers **Unwatch** in its row's menu and its header. Watching grants nothing: only a chat
   you may already read can be watched, and one you can no longer read drops out of your rail by
   itself. It is one rail preference with *Hide* (`chat_rail_prefs`, 0055): watching a hidden
@@ -4053,7 +4078,7 @@ decides and acts the way it would if the person had asked — delegating playboo
 needs a machine. Nothing about any one job is written into Podium.
 
 **A routine has a chat of its own.** A routine on a schedule gets it when it is made; it is listed
-under **Routines** in the chat rail (as well as on the Routines page), and is where the routine's
+in the chat rail with a routine's mark (as well as on the Routines page), and is where the routine's
 history lives. A routine on Linear or GitHub events gets one only when a run needs it: one that
 runs in each ticket's conversation never does, and one that runs in its own chat gets it on its
 first run, so saving one leaves no empty chat behind. A routine with no chat opens on a page of its own from

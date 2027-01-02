@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -7,8 +7,10 @@ import {
   ChatFrameSchema,
   ChatMessageSchema,
   type ChatFrame,
+  type ChatMessage,
 } from "../gen/podium/agent/v1/agent_pb";
-import { CHAT_PAGE, useChatStream } from "./useChatStream";
+import { CHAT_PAGE } from "../lib/chatTranscript";
+import { useChatStream } from "./useChatStream";
 
 const streamChat = vi.fn();
 const listChatMessages = vi.fn();
@@ -372,6 +374,49 @@ describe("useChatStream", () => {
       result.current.loadOlder();
       await waitFor(() => expect(result.current.messages[0].seq).toBe(9n));
       expect(result.current.olderError).toBeUndefined();
+    });
+  });
+
+  describe("with the conversation kept from last time", () => {
+    const kept = (...seqs: number[]) => ({
+      messages: seqs.map((n) => (message(n, "user", `kept ${n}`).frame as unknown as { value: ChatMessage }).value),
+      pullRequests: [],
+    });
+
+    it("draws it at once, and lets the replay take its place whole", async () => {
+      const source = feed([]);
+      streamChat.mockReturnValue(source);
+      const { result } = renderHook(() => useChatStream("chat_01abc", "", kept(1, 2)));
+      expect(result.current.replayed).toBe(true);
+      expect(result.current.messages.map((m) => m.text)).toEqual(["kept 1", "kept 2"]);
+      // The server is still asked for the newest page, not for what came after the kept one.
+      expect(streamChat.mock.calls[0][0]).toMatchObject({ fromSeq: 0n, tail: CHAT_PAGE });
+
+      // Nothing moves while the replay comes in; then it is what the server said, and only that.
+      act(() => {
+        source.push(message(2, "user", "edited"));
+        source.push(message(3, "assistant", "new"));
+      });
+      expect(result.current.messages.map((m) => m.text)).toEqual(["kept 1", "kept 2"]);
+      act(() => source.push(create(ChatFrameSchema, { frame: { case: "replayed", value: true } })));
+      await waitFor(() => expect(result.current.messages.map((m) => m.text)).toEqual(["edited", "new"]));
+
+      // From there on it follows live, as any other chat does.
+      act(() => source.push(message(4, "user", "live")));
+      await waitFor(() => expect(result.current.messages.map((m) => m.text)).toEqual(["edited", "new", "live"]));
+    });
+
+    it("keeps what a dropped replay had already brought", async () => {
+      const first = feed([]);
+      const second = feed([]);
+      streamChat.mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const { result } = renderHook(() => useChatStream("chat_01abc", "", kept(1)));
+      first.push(message(1, "user", "one"));
+      first.push(resync);
+      await waitFor(() => expect(streamChat).toHaveBeenCalledTimes(2));
+      second.push(message(2, "assistant", "two"));
+      second.push(create(ChatFrameSchema, { frame: { case: "replayed", value: true } }));
+      await waitFor(() => expect(result.current.messages.map((m) => m.text)).toEqual(["one", "two"]));
     });
   });
 });

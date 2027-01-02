@@ -380,6 +380,108 @@ html:not([data-theme="dark"]) .chat-code span {
  * message is sent they leave together before the box moves: the box must not be seen to pass
  * over the rest of the page. The box is not among them; it is what travels.
  */
+/* The sidebar's two panels trade places: Setup comes in from the right, work from the left. */
+@keyframes nav-panel-right {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes nav-panel-left {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+.nav-panel-in-right {
+  animation: nav-panel-right 220ms var(--ease-out-quint) both;
+}
+
+.nav-panel-in-left {
+  animation: nav-panel-left 220ms var(--ease-out-quint) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-panel-in-right,
+  .nav-panel-in-left {
+    animation: none;
+  }
+}
+
+/* A chat's title in the sidebar, longer than its row: it fades out under the marks at the end
+   instead of stopping at an ellipsis. Under the pointer it stops short of the actions button. */
+.row-title {
+  margin-right: -1rem;
+}
+
+/* No marks in this row: only the gap before them is free. */
+.row-title:has(+ :empty) {
+  margin-right: -0.5rem;
+}
+
+.row-title[data-cut="cut"] {
+  --end: 100%;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(var(--end) - 6rem),
+    rgb(0 0 0 / 0.45) calc(var(--end) - 3rem),
+    rgb(0 0 0 / 0.12) calc(var(--end) - 1.5rem),
+    transparent calc(var(--end) - 0.5rem)
+  );
+}
+
+/* While the actions button shows, a title that only just fits is under it too. */
+@media (min-width: 48rem) {
+  .group:is(:hover, :focus-within, :has([data-state="open"])) > a > .row-title[data-cut] {
+    --end: calc(100% - 1rem);
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(var(--end) - 6rem),
+      rgb(0 0 0 / 0.45) calc(var(--end) - 3rem),
+      rgb(0 0 0 / 0.12) calc(var(--end) - 1.5rem),
+      transparent calc(var(--end) - 0.5rem)
+    );
+  }
+}
+
+/* A placeholder for something that is usually there in a blink: it stays out of sight until the
+   wait is long enough to be worth showing. Shown at once, it came and went as a flash. */
+@keyframes loading-hold {
+  from {
+    opacity: 0;
+  }
+}
+
+.loading-hold {
+  animation: loading-hold 300ms ease-out 300ms both;
+}
+
+/* A chat that joins the sidebar's list after it was read: it drops into place, lit for a moment. */
+@keyframes chat-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    background-color: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  }
+  60% {
+    opacity: 1;
+    transform: none;
+    background-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  }
+}
+
+.chat-row-in {
+  animation: chat-row-in 900ms var(--ease-out-quint) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-row-in {
+    animation: none;
+  }
+}
+
 @keyframes home-rise {
   from {
     opacity: 0;

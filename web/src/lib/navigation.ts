@@ -38,14 +38,16 @@ export const NAV_GROUPS: NavGroup[] = [
     pages: [
       // Home is the box a conversation starts from, with what is waiting on the viewer under it.
       { id: "home", label: "Home", to: "/", end: true, icon: "home", desc: "Start something, and see what needs you.", keys: "start new ask landing overview today needs you coming up", show: sees("chat", true) },
-      { id: "chat", label: "Chat", to: "/agent/chat", icon: "chat", desc: "", keys: "conversation messages talk", show: sees("chat", true) },
+      // A conversation is not a page of the sidebar: the chats themselves are listed in it
+      // (components/SidebarChats). The entry stays so an open chat keeps its group in the top bar.
+      { id: "chat", label: "Chat", to: "/agent/chat", icon: "chat", desc: "", keys: "conversation messages talk", show: () => false },
       // Issues from an issue tracker (Linear today) are conversations of their own, too many for the chat rail.
       { id: "issues", label: "Issues", to: "/agent/issues", icon: "issues", desc: "The issues you're involved in, from your issue trackers, one conversation each.", keys: "issues linear tickets work items board delegated mentions projects", show: sees("issues", true) },
       { id: "routines", label: "Routines", to: "/agent/routines", icon: "routines", desc: "Jobs an assistant does on a schedule.", keys: "schedule cron recurring routine automation timer", show: sees("routines", true) },
       { id: "reminders", label: "Reminders", to: "/agent/reminders", icon: "reminders", desc: "Things you asked to be told, once or on repeat.", keys: "remind reminder repeat recurring alarm later snooze follow up", show: sees("routines", true) },
       { id: "tasks", label: "Tasks", to: "/tasks", end: true, icon: "tasks", desc: "", keys: "jobs runs work queue", show: sees("tasks") },
-      // Every chat in one table. Not a sidebar entry of its own: the entry is here so the
-      // page keeps its group in the top bar.
+      // Every chat in one table. The sidebar links to it from the head of its chat list, so it
+      // is not an entry of its own: this one keeps the page's group in the top bar.
       { id: "chats", label: "Chats", to: "/agent/chats", icon: "chat", desc: "Every conversation you can open, wherever it started.", keys: "all chats conversations history shared workspace", show: () => false },
       // Hidden from the sidebar for now and maybe removed later. The entry stays so the
       // page, still reachable by URL, keeps its group in the top bar.

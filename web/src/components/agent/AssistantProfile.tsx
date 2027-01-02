@@ -431,7 +431,7 @@ export function PodiumEditor({ section, readOnly }: { section: AssistantSection;
     meta: <Chip>Built-in</Chip>,
     actions: (
       <Button variant="outline" size="sm" asChild>
-        <Link to="/agent/chat" aria-label="Talk to it">
+        <Link to="/" aria-label="Talk to it">
           <MessageSquarePlus />
           <span className="hidden sm:inline">Talk to it</span>
         </Link>

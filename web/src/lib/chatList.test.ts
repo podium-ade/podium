@@ -3,20 +3,29 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ChatCountSchema, ChatSchema, type Chat } from "../gen/podium/agent/v1/agent_pb";
 import {
+  fromApps,
   HOUSE,
   NO_FILTERS,
+  SIDEBAR_CHATS,
   busy,
   chatPath,
   filterParams,
   filtered,
   filtersFrom,
   groupByOrigin,
+  homePath,
   matchesSearch,
   newestFirst,
+  openChatAt,
   originKey,
   originLabel,
   sectionKey,
+  shortName,
   shortWhen,
+  rowLead,
+  rowTitle,
+  sidebarChats,
+  sidebarMark,
   sourceCounts,
   sourceName,
   sourceOf,
@@ -181,5 +190,128 @@ describe("the All chats filters", () => {
     expect(unreadLabel(create(ChatSchema, {}))).toBe("");
     expect(unreadLabel(create(ChatSchema, { unreadCount: 3n }))).toBe("3");
     expect(unreadLabel(create(ChatSchema, { unreadCount: 240n }))).toBe("99+");
+  });
+});
+
+describe("the app sidebar's chats", () => {
+  it("reads the open chat out of the address, under an assistant or not", () => {
+    expect(openChatAt("/agent/chat/chat_01abc")).toBe("chat_01abc");
+    expect(openChatAt("/agent/chat/a/pers_scout/chat_01abc")).toBe("chat_01abc");
+    expect(openChatAt("/agent/chat/chat_01abc/")).toBe("chat_01abc");
+    // No chat is open on the bare address, on an assistant's, or on any other page.
+    expect(openChatAt("/agent/chat")).toBe("");
+    expect(openChatAt("/agent/chat/")).toBe("");
+    expect(openChatAt("/agent/chat/a/pers_scout")).toBe("");
+    expect(openChatAt("/agent/chats")).toBe("");
+    expect(openChatAt("/agent/chatter/chat_01abc")).toBe("");
+    expect(openChatAt("/")).toBe("");
+    expect(openChatAt("/tasks/chat_01abc")).toBe("");
+  });
+
+  it("lists the viewer's chats newest first, wherever each started", () => {
+    const { shown, more } = sidebarChats(CHATS, "", 20);
+    // Web chats, a shared one, a pull request, Slack threads, a routine's and an assistant's: one list.
+    expect(shown.map((c) => c.id)).toEqual(["web-new", "shared", "pr", "slack", "routine", "linked", "scout", "web-old"]);
+    expect(more).toBe(0);
+  });
+
+  it("leaves a chat the workspace shares, and the viewer never opened, to All chats", () => {
+    const { shown, more } = sidebarChats(CHATS, "", 20);
+    expect(shown.map((c) => c.id)).not.toContain("ws");
+    // It is not counted as one more of theirs, either.
+    expect(more).toBe(0);
+    expect(sidebarChats([chat("ws", 1, { accessReason: "workspace" })], "")).toEqual({ shown: [], more: 0 });
+  });
+
+  it("stops at its limit and says how many more there are", () => {
+    const many = Array.from({ length: SIDEBAR_CHATS + 5 }, (_, i) => chat(`c${i}`, i));
+    const { shown, more } = sidebarChats(many, "");
+    expect(shown).toHaveLength(SIDEBAR_CHATS);
+    expect(shown[0].id).toBe("c0");
+    expect(shown.at(-1)?.id).toBe(`c${SIDEBAR_CHATS - 1}`);
+    expect(more).toBe(5);
+
+    const three = sidebarChats(many, "", 3);
+    expect(three.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2"]);
+    expect(three.more).toBe(SIDEBAR_CHATS + 2);
+  });
+
+  it("always shows the open chat, after the newest, and does not count it twice", () => {
+    const many = Array.from({ length: 6 }, (_, i) => chat(`c${i}`, i));
+    const old = sidebarChats(many, "c5", 3);
+    expect(old.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2", "c5"]);
+    expect(old.more).toBe(2);
+    // One already in the head of the list is not repeated.
+    const recent = sidebarChats(many, "c1", 3);
+    expect(recent.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2"]);
+    expect(recent.more).toBe(3);
+    // An open chat that is not the viewer's has no row: the list does not invent one.
+    const foreign = sidebarChats([...many, chat("ws", 0, { accessReason: "workspace" })], "ws", 3);
+    expect(foreign.shown.map((c) => c.id)).toEqual(["c0", "c1", "c2"]);
+    expect(sidebarChats(many, "nope", 3).shown).toHaveLength(3);
+  });
+
+  it("does not reorder the list it was given", () => {
+    const given = [chat("old", 50), chat("new", 1)];
+    sidebarChats(given, "");
+    expect(given.map((c) => c.id)).toEqual(["old", "new"]);
+  });
+
+  it("tells a chat had here from one an app or a routine brought", () => {
+    expect(fromApps({ routineId: "", origin: "" })).toBe(false);
+    expect(fromApps({ routineId: "", origin: "web" })).toBe(false);
+    for (const origin of ["slack", "github", "linear"]) expect(fromApps({ routineId: "", origin })).toBe(true);
+    expect(fromApps({ routineId: "rt_1", origin: "web" })).toBe(true);
+  });
+
+  it("says where a row's chat is before its title, once", () => {
+    const surfaces = [{ kind: "github", label: "fernhill/storefront#349" }];
+    const pr = chat("pr", 1, { origin: "github", title: "#349: Round tax", surfaces });
+    expect([rowLead(pr), rowTitle(pr)]).toEqual(["storefront #349", "Round tax"]);
+    // A server that names no repository still gives the number, and a bare number is the whole row.
+    const bare = chat("pr", 1, { origin: "github", title: "#349" });
+    expect([rowLead(bare), rowTitle(bare)]).toEqual(["#349", ""]);
+    const slack = chat("s", 1, { origin: "slack", title: "Late parcels", channel: "#ops" });
+    expect([rowLead(slack), rowTitle(slack)]).toEqual(["#ops", "Late parcels"]);
+    const web = chat("w", 1, { origin: "web", title: "#1: my list" });
+    expect([rowLead(web), rowTitle(web)]).toEqual(["", "#1: my list"]);
+  });
+
+  it("marks a row with where its chat lives, and a web chat with nothing", () => {
+    expect(sidebarMark({ routineId: "", origin: "" })).toBe("");
+    expect(sidebarMark({ routineId: "", origin: "web" })).toBe("");
+    expect(sidebarMark({ routineId: "", origin: "slack" })).toBe("slack");
+    expect(sidebarMark({ routineId: "", origin: "github" })).toBe("github");
+    expect(sidebarMark({ routineId: "", origin: "linear" })).toBe("linear");
+    // A routine's chat is the routine's, whatever surface it was started from.
+    expect(sidebarMark({ routineId: "rt_1", origin: "" })).toBe("routine");
+    expect(sidebarMark({ routineId: "rt_1", origin: "slack" })).toBe("routine");
+  });
+
+  it("starts a conversation on Home, with the assistant picked in the address", () => {
+    expect(homePath()).toBe("/");
+    expect(homePath("")).toBe("/");
+    expect(homePath("pers_scout")).toBe("/?assistant=pers_scout");
+    // An id is data: nothing in it can add a parameter or leave the query.
+    expect(homePath("a b&x=1#frag")).toBe("/?assistant=a%20b%26x%3D1%23frag");
+    expect(new URLSearchParams(homePath("a b&x=1#frag").slice(2)).get("assistant")).toBe("a b&x=1#frag");
+  });
+
+  it("names an assistant by who it is, without the job title after it", () => {
+    expect(shortName("Ledger — Finance reviewer")).toBe("Ledger");
+    expect(shortName("Ledger – Finance reviewer")).toBe("Ledger");
+    expect(shortName("Ledger - Finance reviewer")).toBe("Ledger");
+    expect(shortName("Fern: customer support")).toBe("Fern");
+    expect(shortName("Fern (support)")).toBe("Fern");
+    expect(shortName("Scout, research")).toBe("Scout");
+    // Only the first break counts, and what is kept is trimmed.
+    expect(shortName("  Night Owl  — late shift, on call")).toBe("Night Owl");
+    // A hyphen inside a name is part of the name: only one set apart by spaces divides it.
+    expect(shortName("Jean-Luc")).toBe("Jean-Luc");
+    expect(shortName("Night Owl")).toBe("Night Owl");
+    expect(shortName("")).toBe("");
+    // A name that is nothing but what follows it is left whole rather than emptied.
+    expect(shortName("(support)")).toBe("(support)");
+    expect(shortName(": ops")).toBe(": ops");
   });
 });

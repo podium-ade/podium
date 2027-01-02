@@ -230,3 +230,93 @@ export function unreadLabel(c: Pick<Chat, "unreadCount">): string {
 export function sourceName(key: string): string {
   return key === "routine" ? "Routine" : originLabel(key);
 }
+
+/** openChatAt is the chat on screen at a path, if any: /agent/chat/:id or /agent/chat/a/:who/:id. */
+export function openChatAt(pathname: string): string {
+  if (pathname !== "/agent/chat" && !pathname.startsWith("/agent/chat/")) return "";
+  const parts = pathname.replace(/^\/agent\/chat\/?/, "").split("/").filter(Boolean);
+  return parts[0] === "a" ? (parts[2] ?? "") : (parts[0] ?? "");
+}
+
+/** SIDEBAR_CHATS is how many web chats the sidebar lists before it leaves the rest to All chats. */
+export const SIDEBAR_CHATS = 6;
+
+/** SIDEBAR_APPS is how many conversations from other apps and routines it lists under them. */
+export const SIDEBAR_APPS = 6;
+
+/**
+ * fromApps is whether a conversation began somewhere other than Podium's own chat box: a Slack
+ * thread, a pull request, a ticket, or a routine's run. The sidebar lists those apart from the
+ * chats somebody sat down to have, because they arrive by themselves and in numbers.
+ */
+export function fromApps(c: Pick<Chat, "routineId" | "origin">): boolean {
+  return sourceOf(c) !== "web";
+}
+
+/**
+ * rowLead is what a sidebar row says before its title: the channel, the repository and number,
+ * or the ticket. Empty for a chat whose title says it all.
+ */
+export function rowLead(
+  c: Pick<Chat, "origin" | "channel" | "title"> & Partial<Pick<Chat, "linearIssue" | "surfaces">>,
+): string {
+  if (c.linearIssue) return c.linearIssue.identifier;
+  if (c.origin === "slack") return c.channel ? `#${c.channel.replace(/^#/, "")}` : "";
+  if (c.origin === "github") {
+    const number = /^#\d+/.exec(c.title)?.[0] ?? "";
+    const label = c.surfaces?.find((s) => s.kind === "github")?.label ?? "";
+    const repo = /([^/#]+)#\d+$/.exec(label)?.[1] ?? "";
+    return [repo, number].filter(Boolean).join(" ");
+  }
+  return "";
+}
+
+/** rowTitle is the rest of the row: the title without what rowLead already said. */
+export function rowTitle(
+  c: Pick<Chat, "origin" | "title"> & Partial<Pick<Chat, "linearIssue">>,
+): string {
+  if (c.linearIssue) return c.linearIssue.title || c.title;
+  if (c.origin === "github") return c.title.replace(/^#\d+(?::\s*)?/, "");
+  return c.title || "Untitled chat";
+}
+
+/**
+ * sidebarChats is the head of a list of the viewer's chats, newest first, for the app sidebar:
+ * the first `limit`, and always the open one, so following a link to an old chat still shows
+ * where you are. A chat the workspace shares that the viewer never opened is not theirs yet and is left
+ * to All chats.
+ */
+export function sidebarChats<T extends Pick<Chat, "id" | "accessReason" | "lastMessageAt" | "createdAt">>(
+  chats: readonly T[],
+  active: string,
+  limit = SIDEBAR_CHATS,
+): { shown: T[]; more: number } {
+  const mine = newestFirst(chats.filter((c) => c.accessReason !== "workspace"));
+  const shown = mine.slice(0, limit);
+  const open = mine.find((c) => c.id === active);
+  if (open && !shown.includes(open)) shown.push(open);
+  return { shown, more: mine.length - shown.length };
+}
+
+/**
+ * sidebarMark is the one source mark a sidebar row carries: where the conversation lives when
+ * that is not the web, or that it is a routine's. A web chat carries none; it is the default.
+ */
+export function sidebarMark(c: Pick<Chat, "routineId" | "origin">): string {
+  const source = sourceOf(c);
+  return source === "web" ? "" : source;
+}
+
+/** homePath is Home with an assistant picked: where a conversation with it starts. */
+export function homePath(personalityId = ""): string {
+  return personalityId === "" ? "/" : `/?assistant=${encodeURIComponent(personalityId)}`;
+}
+
+/**
+ * shortName is an assistant's name without what follows it: "Ledger" of "Ledger — Finance
+ * reviewer". A sidebar row has room for who, not for the job title; its hint gives the whole name.
+ */
+export function shortName(display: string): string {
+  const head = display.split(/\s[—–-]\s|[:(,]/)[0]?.trim() ?? "";
+  return head || display;
+}
