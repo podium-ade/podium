@@ -297,7 +297,7 @@ func (s *TurnService) CreateReminder(
 ) (*connect.Response[agentv1.TurnServiceCreateReminderResponse], error) {
 	msg, err := s.reminderTool(ctx, req.Header(), conductor.CreateReminderTool.Name, conductor.ReminderRequest{
 		Note: req.Msg.GetNote(), At: req.Msg.GetAt(), In: req.Msg.GetIn(), Timezone: req.Msg.GetTimezone(),
-		FollowUp: req.Msg.GetFollowUp(),
+		FollowUp: req.Msg.GetFollowUp(), Schedule: req.Msg.GetSchedule(),
 	})
 	if err != nil {
 		return nil, err
@@ -333,6 +333,7 @@ func (s *TurnService) RescheduleReminder(
 ) (*connect.Response[agentv1.TurnServiceRescheduleReminderResponse], error) {
 	msg, err := s.reminderTool(ctx, req.Header(), conductor.RescheduleReminderTool.Name, conductor.ReminderRequest{
 		ID: req.Msg.GetId(), At: req.Msg.GetAt(), In: req.Msg.GetIn(), Timezone: req.Msg.GetTimezone(),
+		Schedule: req.Msg.GetSchedule(),
 	})
 	if err != nil {
 		return nil, err

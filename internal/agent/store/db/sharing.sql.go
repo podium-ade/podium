@@ -342,34 +342,44 @@ func (q *Queries) NotifyQuestion(ctx context.Context, arg NotifyQuestionParams) 
 	return err
 }
 
-const notifyReminder = `-- name: NotifyReminder :execrows
-insert into notifications (login, kind, chat_id, reminder_id, detail)
-values ($1, 'reminder', $2, $3::text, $4)
-on conflict (reminder_id) where kind = 'reminder' do nothing
+const notifyReminder = `-- name: NotifyReminder :one
+with put as (
+  insert into notifications (login, kind, chat_id, reminder_id, reminder_due_at, detail)
+  values ($1, 'reminder', $2, $3::text, $4::timestamptz, $5)
+  on conflict (reminder_id, reminder_due_at) where kind = 'reminder' do nothing
+  returning id
+), replaced as (
+  delete from notifications n
+   where n.reminder_id = $3::text and n.kind = 'reminder' and exists (select 1 from put)
+)
+select count(*)::int from put
 `
 
 type NotifyReminderParams struct {
 	Login      string
 	ChatID     *string
 	ReminderID string
+	DueAt      time.Time
 	Detail     string
 }
 
 // ResolveQuestions closes every open question in a conversation: it heard from somebody, in
 // Linear, in the chat or from the inbox. It returns how many it closed.
 // NotifyReminder puts a reminder that came due in its owner's inbox, once: a delivery made
-// again after a conductor died is not a second item. It reports whether it put one there.
-func (q *Queries) NotifyReminder(ctx context.Context, arg NotifyReminderParams) (int64, error) {
-	result, err := q.db.Exec(ctx, notifyReminder,
+// again after a conductor died is not a second item. One that repeats is a new item each time it
+// comes due, in place of the last: a week away is one reminder to close, not seven. It reports
+// whether it put one there.
+func (q *Queries) NotifyReminder(ctx context.Context, arg NotifyReminderParams) (int32, error) {
+	row := q.db.QueryRow(ctx, notifyReminder,
 		arg.Login,
 		arg.ChatID,
 		arg.ReminderID,
+		arg.DueAt,
 		arg.Detail,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const notifyRoutine = `-- name: NotifyRoutine :exec

@@ -88,6 +88,7 @@ func (s *AgentService) CreateReminder(
 	}
 	r, err := s.store.CreateReminder(ctx, login, store.ReminderDraft{
 		Note: req.Msg.GetNote(), DueAt: due, Timezone: req.Msg.GetTimezone(), SlackDM: req.Msg.GetSlackDm(),
+		Schedule: req.Msg.GetSchedule(),
 	}, time.Now().UTC())
 	if err != nil {
 		return nil, reminderError(err)
@@ -130,7 +131,8 @@ func (s *AgentService) RescheduleReminder(
 	if req.Msg.GetDueAt() != nil {
 		due = req.Msg.GetDueAt().AsTime()
 	}
-	r, err := s.store.RescheduleReminder(ctx, login, req.Msg.GetId(), due, tz, time.Now().UTC())
+	r, err := s.store.RescheduleReminder(ctx, login, req.Msg.GetId(),
+		store.ReminderMove{DueAt: due, Timezone: tz, Schedule: req.Msg.Schedule}, time.Now().UTC())
 	if err != nil {
 		return nil, reminderError(err)
 	}
@@ -157,7 +159,7 @@ func (s *AgentService) reminderToProto(ctx context.Context, r store.Reminder, ti
 	out := &agentv1.Reminder{
 		Id: r.ID, Note: r.Note, Mode: r.Mode, DueAt: timestamppb.New(r.DueAt), Timezone: r.Timezone,
 		ChatId: r.ChatID, SourceKind: r.SourceKind, SlackDm: r.SlackDM, Status: r.Status, Failure: r.Failure,
-		CreatedAt: timestamppb.New(r.CreatedAt),
+		CreatedAt: timestamppb.New(r.CreatedAt), Schedule: r.Schedule,
 	}
 	if r.FiredAt != nil {
 		out.FiredAt = timestamppb.New(*r.FiredAt)

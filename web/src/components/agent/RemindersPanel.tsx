@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, Bot, Globe2, CalendarClock, MessageSquare, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { AlarmClock, Bot, Globe2, CalendarClock, MessageSquare, MoreHorizontal, Plus, Repeat, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import type { Reminder } from "../../gen/podium/agent/v1/agent_pb";
 import { agent, errorMessage, isAgentUnreachable } from "../../lib/client";
 import { browserZone } from "../../lib/routines";
+import { checkCron, DEFAULT_REPEAT, toCron } from "../../lib/schedule";
+import { SEGMENT } from "../../lib/segment";
 import { cn } from "../../lib/utils";
 import {
   agenda,
@@ -13,6 +15,7 @@ import {
   dayText,
   pending,
   quickTimes,
+  repeatText,
   soon,
   remindersKey,
   untilText,
@@ -34,9 +37,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { ConductorDown } from "./ConductorDown";
 import { ReminderChannels } from "./ReminderChannels";
 import { OriginMark } from "./OriginMark";
+import { ScheduleField } from "./ScheduleField";
 import { TimezonePicker } from "./TimezonePicker";
 
 /** useNow is the time, moved on every half minute: "in 3 minutes" moves, and so does today. */
@@ -97,9 +102,9 @@ export function RemindersPanel() {
   };
   const cancel = useMutation({
     mutationFn: (r: Reminder) => agent.cancelReminder({ id: r.id }),
-    onSuccess: async () => {
+    onSuccess: async (_, r) => {
       await refresh();
-      toast("Reminder cancelled.", "ok");
+      toast(r.schedule ? "Reminder cancelled. It will not repeat." : "Reminder cancelled.", "ok");
     },
     // Cancelled in another tab, or fired meanwhile: say so, and show the list as it is now.
     onError: async (err) => {
@@ -117,7 +122,7 @@ export function RemindersPanel() {
   return (
     <PageFrame
       title="Reminders"
-      lead="Things you asked to be told once. Ask an assistant in any chat, Slack thread or Linear issue (“remind me tomorrow at 9 to check the release”) and it is said there; or set one here for your inbox."
+      lead="Things you asked to be told, once or on repeat. Ask an assistant in any chat, Slack thread or Linear issue (“remind me every weekday at 9 to check PRs”) and it is said there; or set one here for your inbox."
       actions={
         <Button size="sm" data-testid="reminders-new" onClick={() => setCreating(true)}>
           <Plus />
@@ -213,16 +218,17 @@ export function RemindersPanel() {
           slackAvailable={list.data?.slackDmAvailable ?? false}
           slackAlways={list.data?.prefs?.slackDm ?? false}
           onClose={() => setCreating(false)}
-          onSave={async ({ note, due, timezone, slackDm }) => {
+          onSave={async ({ note, due, schedule, timezone, slackDm }) => {
             const res = await agent.createReminder({
               note,
-              dueAt: timestampFromDate(due),
+              dueAt: due ? timestampFromDate(due) : undefined,
+              schedule,
               timezone,
               slackDm,
             });
             setCreating(false);
             await refresh();
-            toast(`Reminder set for ${whenText(res.reminder?.dueAt, timezone)}.`, "ok");
+            toast(`Reminder set${schedule ? ", first" : ""} for ${whenText(res.reminder?.dueAt, timezone)}.`, "ok");
           }}
         />
       ) : null}
@@ -232,11 +238,16 @@ export function RemindersPanel() {
           moving={moving}
           slackAvailable={false}
           onClose={() => setMoving(null)}
-          onSave={async ({ due, timezone }) => {
-            const res = await agent.rescheduleReminder({ id: moving.id, dueAt: timestampFromDate(due), timezone });
+          onSave={async ({ due, schedule, timezone }) => {
+            const res = await agent.rescheduleReminder({
+              id: moving.id,
+              dueAt: due ? timestampFromDate(due) : undefined,
+              schedule,
+              timezone,
+            });
             setMoving(null);
             await refresh();
-            toast(`Reminder moved to ${whenText(res.reminder?.dueAt, timezone)}.`, "ok");
+            toast(`Reminder ${schedule ? "changed; next" : "moved to"} ${whenText(res.reminder?.dueAt, timezone)}.`, "ok");
           }}
         />
       ) : null}
@@ -325,6 +336,22 @@ function Where({ reminder: r, slackAlways = false }: { reminder: Reminder; slack
   );
 }
 
+/** Repeats says what a reminder repeats on, for one that does. */
+function Repeats({ reminder: r }: { reminder: Reminder }) {
+  const text = repeatText(r);
+  if (!text) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-soft"
+      data-testid="reminder-repeats"
+      title={r.firedAt ? `Last said ${whenText(r.firedAt, r.timezone || "UTC")}` : undefined}
+    >
+      <Repeat className="size-3.5 shrink-0" aria-hidden />
+      {text}
+    </span>
+  );
+}
+
 /** FollowUp marks a reminder the assistant acts on when it comes due, not only says. */
 function FollowUp() {
   return (
@@ -380,6 +407,7 @@ function ReminderRow({
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <OriginMark origin={originOf(r)} />
           <Where reminder={r} slackAlways={slackAlways} />
+          <Repeats reminder={r} />
           {r.mode === "followup" ? <FollowUp /> : null}
           {elsewhere ? (
             <span
@@ -392,6 +420,11 @@ function ReminderRow({
             </span>
           ) : null}
         </div>
+        {r.failure ? (
+          <p className="m-0 text-xs text-warn" data-testid="reminder-status">
+            Not said last time: {r.failure}
+          </p>
+        ) : null}
       </div>
       <div className="col-start-2 flex items-center gap-2 sm:col-start-auto sm:justify-end">
         {next ? (
@@ -404,7 +437,7 @@ function ReminderRow({
         <span className="flex-1 sm:hidden" />
         <Button size="sm" variant="outline" disabled={busy} onClick={onMove}>
           <CalendarClock />
-          Move
+          {r.schedule ? "Change" : "Move"}
         </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -460,6 +493,7 @@ function PastRow({ reminder: r, zone }: { reminder: Reminder; zone: string }) {
         />
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <Where reminder={r} />
+          <Repeats reminder={r} />
           {r.mode === "followup" ? <FollowUp /> : null}
         </div>
         {r.failure ? (
@@ -477,11 +511,13 @@ function PastRow({ reminder: r, zone }: { reminder: Reminder; zone: string }) {
 
 const pastLabel: Record<string, string> = { fired: "said", cancelled: "cancelled", failed: "not said" };
 
-type ReminderDraft = { note: string; due: Date; timezone: string; slackDm: boolean };
+/** A draft fires once at due, or, with a schedule, repeats on it and has no due. */
+type ReminderDraft = { note: string; due?: Date; schedule: string; timezone: string; slackDm: boolean };
 
 /**
- * ReminderDialog sets a reminder for the inbox, or, given moving, moves one to a new time. The
- * time is a wall-clock time read in the chosen timezone.
+ * ReminderDialog sets a reminder for the inbox, or, given moving, changes when one is. Once is a
+ * wall-clock time; Repeats is the schedule a routine is given. Either is read in the chosen
+ * timezone. A follow-up starts the assistant, so it is never offered a repeat.
  */
 function ReminderDialog({
   moving,
@@ -505,19 +541,27 @@ function ReminderDialog({
   const [wall, setWall] = useState(() =>
     moving?.dueAt ? wallTime(timestampDate(moving.dueAt), moving.timezone || "UTC") : quickTimes(opened, browserZone())[0]!.wall,
   );
+  const [repeats, setRepeats] = useState(!!moving?.schedule);
+  const [schedule, setSchedule] = useState(moving?.schedule || toCron(DEFAULT_REPEAT));
   const [slackDm, setSlackDm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const due = zonedInstant(wall, timezone);
-  const problem = !moving && note.trim() === "" ? "Say what to remind you of." : due === null ? "Choose a date and time." : "";
+  const problem = !moving && note.trim() === "" ? "Say what to remind you of." : repeats ? checkCron(schedule) : due === null ? "Choose a date and time." : "";
 
   const save = async () => {
-    if (problem || !due) return;
+    if (problem) return;
     setSaving(true);
     setError("");
     try {
-      await onSave({ note: note.trim(), due, timezone, slackDm });
+      await onSave({
+        note: note.trim(),
+        due: repeats ? undefined : (due ?? undefined),
+        schedule: repeats ? schedule.trim() : "",
+        timezone,
+        slackDm,
+      });
     } catch (err) {
       setError(sentence(errorMessage(err)));
     } finally {
@@ -529,11 +573,11 @@ function ReminderDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>{moving ? "Move reminder" : "New reminder"}</DialogTitle>
+          <DialogTitle>{moving ? (moving.schedule ? "Change reminder" : "Move reminder") : "New reminder"}</DialogTitle>
           <DialogDescription>
             {moving
-              ? whereText(moving) + ". It fires once, at the new time."
-              : "It goes to your inbox at that time. To have it said in a conversation, ask an assistant there instead."}
+              ? `${whereText(moving)}. ${repeats ? "It repeats until you cancel it." : "It fires once, at the new time."}`
+              : `It goes to your inbox ${repeats ? "each time, until you cancel it" : "at that time"}. To have it said in a conversation, ask an assistant there instead.`}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -561,31 +605,51 @@ function ReminderDialog({
               />
             </div>
           )}
-          <div className="grid gap-1.5">
-            <label htmlFor={ids.when} className="text-sm font-medium">
-              When
-            </label>
-            <Input
-              id={ids.when}
-              data-testid="reminder-when"
-              type="datetime-local"
-              value={wall}
-              onChange={(e) => setWall(e.target.value)}
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {quickTimes(opened, timezone).map((q) => (
-                <Button key={q.label} type="button" variant="outline" size="xs" onClick={() => setWall(q.wall)}>
-                  {q.label}
-                </Button>
-              ))}
+          {moving?.mode === "followup" ? null : (
+            <ToggleGroup
+              type="single"
+              value={repeats ? "repeats" : "once"}
+              aria-label="Once or repeating"
+              onValueChange={(v) => v && setRepeats(v === "repeats")}
+              className={cn("grid w-full grid-cols-2", SEGMENT.track)}
+            >
+              <ToggleGroupItem value="once" data-testid="reminder-once" className={cn("h-8 text-sm", SEGMENT.item)}>
+                Once
+              </ToggleGroupItem>
+              <ToggleGroupItem value="repeats" data-testid="reminder-repeat" className={cn("h-8 text-sm", SEGMENT.item)}>
+                Repeats
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
+          {repeats ? (
+            <ScheduleField value={schedule} onChange={setSchedule} />
+          ) : (
+            <div className="grid gap-1.5">
+              <label htmlFor={ids.when} className="text-sm font-medium">
+                When
+              </label>
+              <Input
+                id={ids.when}
+                data-testid="reminder-when"
+                type="datetime-local"
+                value={wall}
+                onChange={(e) => setWall(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {quickTimes(opened, timezone).map((q) => (
+                  <Button key={q.label} type="button" variant="outline" size="xs" onClick={() => setWall(q.wall)}>
+                    {q.label}
+                  </Button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
           <div className="grid gap-1.5">
             <label htmlFor={ids.zone} className="text-sm font-medium">
               Timezone
             </label>
             <TimezonePicker id={ids.zone} data-testid="reminder-timezone" value={timezone} onChange={setTimezone} />
-            {due ? (
+            {due && !repeats ? (
               <p className="m-0 flex items-center gap-1.5 text-sm text-soft" data-testid="reminder-due">
                 <AlarmClock className="size-3.5 shrink-0 text-muted" aria-hidden />
                 <span>
@@ -629,7 +693,7 @@ function ReminderDialog({
               Close
             </Button>
             <Button type="submit" data-testid="reminder-save" disabled={saving || problem !== ""} title={problem || undefined}>
-              {saving ? "Saving…" : moving ? "Move reminder" : "Set reminder"}
+              {saving ? "Saving…" : moving ? (repeats || moving.schedule ? "Save changes" : "Move reminder") : "Set reminder"}
             </Button>
           </DialogFooter>
         </form>

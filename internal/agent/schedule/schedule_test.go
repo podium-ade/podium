@@ -1,4 +1,4 @@
-package routines
+package schedule
 
 import (
 	"testing"
@@ -13,12 +13,12 @@ func TestParseRefusesWhatCannotRun(t *testing.T) {
 		{"", "UTC", "required"},
 		{"not cron", "UTC", "not a cron expression"},
 		{"0 9 * * *", "Mars/Olympus", "not a timezone"},
-		{"TZ=UTC 0 9 * * *", "UTC", "set the timezone on the routine"},
+		{"TZ=UTC 0 9 * * *", "UTC", "give the timezone on its own"},
 		{"@every 5m", "UTC", "rather than @every"},
 		{"0 0 30 2 *", "UTC", "never runs"},
 	} {
 		_, err := Parse(tc.expr, tc.tz)
-		require.ErrorIs(t, err, ErrInvalidSchedule, tc.expr)
+		require.ErrorIs(t, err, ErrInvalid, tc.expr)
 		assert.ErrorContains(t, err, tc.want, tc.expr)
 	}
 }
@@ -76,7 +76,7 @@ func TestCheckFloorLooksAtTheTightestGap(t *testing.T) {
 	} {
 		s, err := Parse(tc.expr, "UTC")
 		require.NoError(t, err, tc.expr)
-		err = s.CheckFloor(MinPersonalInterval, now)
+		err = s.CheckFloor(15*time.Minute, now)
 		if tc.ok {
 			assert.NoError(t, err, tc.expr)
 		} else {
@@ -98,4 +98,13 @@ func TestDescribeSaysTheCommonShapesInWords(t *testing.T) {
 	} {
 		assert.Equal(t, want, Describe(expr), expr)
 	}
+}
+
+func TestLatestIsTheLastTimeMissed(t *testing.T) {
+	s, err := Parse("0 9 * * *", "America/Toronto")
+	require.NoError(t, err)
+	fri := time.Date(2027, 3, 12, 14, 0, 0, 0, time.UTC) // 09:00 EST
+	assert.True(t, s.Latest(fri, fri.Add(23*time.Hour)).IsZero(), "none missed yet")
+	// Clocks go forward on the 14th: 09:00 is an hour earlier in UTC.
+	assert.Equal(t, time.Date(2027, 3, 15, 13, 0, 0, 0, time.UTC), s.Latest(fri, fri.AddDate(0, 0, 3)))
 }

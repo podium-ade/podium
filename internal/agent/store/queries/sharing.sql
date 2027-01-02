@@ -99,11 +99,20 @@ on conflict (chat_id, login) where kind = 'question' and read_at is null do upda
 -- ResolveQuestions closes every open question in a conversation: it heard from somebody, in
 -- Linear, in the chat or from the inbox. It returns how many it closed.
 -- NotifyReminder puts a reminder that came due in its owner's inbox, once: a delivery made
--- again after a conductor died is not a second item. It reports whether it put one there.
--- name: NotifyReminder :execrows
-insert into notifications (login, kind, chat_id, reminder_id, detail)
-values (@login, 'reminder', sqlc.narg(chat_id), @reminder_id::text, @detail)
-on conflict (reminder_id) where kind = 'reminder' do nothing;
+-- again after a conductor died is not a second item. One that repeats is a new item each time it
+-- comes due, in place of the last: a week away is one reminder to close, not seven. It reports
+-- whether it put one there.
+-- name: NotifyReminder :one
+with put as (
+  insert into notifications (login, kind, chat_id, reminder_id, reminder_due_at, detail)
+  values (@login, 'reminder', sqlc.narg(chat_id), @reminder_id::text, @due_at::timestamptz, @detail)
+  on conflict (reminder_id, reminder_due_at) where kind = 'reminder' do nothing
+  returning id
+), replaced as (
+  delete from notifications n
+   where n.reminder_id = @reminder_id::text and n.kind = 'reminder' and exists (select 1 from put)
+)
+select count(*)::int from put;
 
 -- name: ResolveQuestions :execrows
 update notifications set read_at = now()

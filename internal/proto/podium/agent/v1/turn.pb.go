@@ -32,7 +32,10 @@ type TurnServiceCreateReminderRequest struct {
 	// timezone is an IANA name; empty is UTC.
 	Timezone string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"`
 	// follow_up starts the assistant again on the note when it comes due.
-	FollowUp      bool `protobuf:"varint,5,opt,name=follow_up,json=followUp,proto3" json:"follow_up,omitempty"`
+	FollowUp bool `protobuf:"varint,5,opt,name=follow_up,json=followUp,proto3" json:"follow_up,omitempty"`
+	// schedule makes it repeat: a five-field cron expression in timezone. Exactly one of at, in
+	// and schedule.
+	Schedule      string `protobuf:"bytes,6,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -100,6 +103,13 @@ func (x *TurnServiceCreateReminderRequest) GetFollowUp() bool {
 		return x.FollowUp
 	}
 	return false
+}
+
+func (x *TurnServiceCreateReminderRequest) GetSchedule() string {
+	if x != nil {
+		return x.Schedule
+	}
+	return ""
 }
 
 type TurnServiceCreateReminderResponse struct {
@@ -320,7 +330,9 @@ type TurnServiceRescheduleReminderRequest struct {
 	At    string                 `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
 	In    string                 `protobuf:"bytes,3,opt,name=in,proto3" json:"in,omitempty"`
 	// timezone is an IANA name; empty keeps the reminder's.
-	Timezone      string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	Timezone string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	// schedule changes what it repeats on; at or in moves one that repeats this once.
+	Schedule      string `protobuf:"bytes,5,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -379,6 +391,13 @@ func (x *TurnServiceRescheduleReminderRequest) GetIn() string {
 func (x *TurnServiceRescheduleReminderRequest) GetTimezone() string {
 	if x != nil {
 		return x.Timezone
+	}
+	return ""
+}
+
+func (x *TurnServiceRescheduleReminderRequest) GetSchedule() string {
+	if x != nil {
+		return x.Schedule
 	}
 	return ""
 }
@@ -1639,13 +1658,14 @@ var File_podium_agent_v1_turn_proto protoreflect.FileDescriptor
 
 const file_podium_agent_v1_turn_proto_rawDesc = "" +
 	"\n" +
-	"\x1apodium/agent/v1/turn.proto\x12\x0fpodium.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8f\x01\n" +
+	"\x1apodium/agent/v1/turn.proto\x12\x0fpodium.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xab\x01\n" +
 	" TurnServiceCreateReminderRequest\x12\x12\n" +
 	"\x04note\x18\x01 \x01(\tR\x04note\x12\x0e\n" +
 	"\x02at\x18\x02 \x01(\tR\x02at\x12\x0e\n" +
 	"\x02in\x18\x03 \x01(\tR\x02in\x12\x1a\n" +
 	"\btimezone\x18\x04 \x01(\tR\btimezone\x12\x1b\n" +
-	"\tfollow_up\x18\x05 \x01(\bR\bfollowUp\"=\n" +
+	"\tfollow_up\x18\x05 \x01(\bR\bfollowUp\x12\x1a\n" +
+	"\bschedule\x18\x06 \x01(\tR\bschedule\"=\n" +
 	"!TurnServiceCreateReminderResponse\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\"!\n" +
 	"\x1fTurnServiceListRemindersRequest\"<\n" +
@@ -1654,12 +1674,13 @@ const file_podium_agent_v1_turn_proto_rawDesc = "" +
 	" TurnServiceCancelReminderRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"=\n" +
 	"!TurnServiceCancelReminderResponse\x12\x18\n" +
-	"\amessage\x18\x01 \x01(\tR\amessage\"r\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"\x8e\x01\n" +
 	"$TurnServiceRescheduleReminderRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x0e\n" +
 	"\x02at\x18\x02 \x01(\tR\x02at\x12\x0e\n" +
 	"\x02in\x18\x03 \x01(\tR\x02in\x12\x1a\n" +
-	"\btimezone\x18\x04 \x01(\tR\btimezone\"A\n" +
+	"\btimezone\x18\x04 \x01(\tR\btimezone\x12\x1a\n" +
+	"\bschedule\x18\x05 \x01(\tR\bschedule\"A\n" +
 	"%TurnServiceRescheduleReminderResponse\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\"\xa5\x01\n" +
 	"\x1fTurnServiceCreateRoutineRequest\x12\x12\n" +

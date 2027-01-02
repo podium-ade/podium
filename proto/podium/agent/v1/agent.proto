@@ -549,8 +549,12 @@ message Reminder {
   string status = 10;
   // failure is why a failed one was given up on.
   string failure = 11;
+  // fired_at is when it fired, or for one that repeats, when it last did.
   google.protobuf.Timestamp fired_at = 12;
   google.protobuf.Timestamp created_at = 13;
+  // schedule is the five-field cron expression it repeats on, read in timezone; empty is once.
+  // One that repeats stays "pending", and due_at is its next time.
+  string schedule = 14;
 }
 
 message ListRemindersRequest {
@@ -594,6 +598,9 @@ message CreateReminderRequest {
   // timezone is the IANA name the time is shown in; empty is UTC.
   string timezone = 3;
   bool slack_dm = 4;
+  // schedule makes it repeat: a five-field cron expression read in timezone, at most every 15
+  // minutes. due_at is then not read: it first fires at the schedule's next time.
+  string schedule = 5;
 }
 
 message CreateReminderResponse {
@@ -613,6 +620,9 @@ message RescheduleReminderRequest {
   google.protobuf.Timestamp due_at = 2;
   // timezone is the IANA name the time is shown in; empty keeps the reminder's.
   string timezone = 3;
+  // schedule changes what it repeats on, and due_at is then not read; empty makes it fire once,
+  // at due_at. Unset, one that repeats is moved this once and goes on as it did, in its timezone.
+  optional string schedule = 4;
 }
 
 message RescheduleReminderResponse {

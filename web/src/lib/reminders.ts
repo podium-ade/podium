@@ -1,5 +1,6 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import type { Reminder } from "../gen/podium/agent/v1/agent_pb";
+import { describe, fromCron } from "./schedule";
 
 /** remindersKey is the viewer's reminders, all of them, as the Reminders page reads them. */
 export const remindersKey = ["agent", "reminders"] as const;
@@ -9,6 +10,13 @@ export const chatRemindersKey = (chatId: string) => ["agent", "reminders", "chat
 
 /** pending is whether a reminder has yet to fire. */
 export const pending = (r: Pick<Reminder, "status">) => r.status === "pending";
+
+/** repeatText is what a reminder repeats on, in words ("Every day at 09:00"), or "" for once. */
+export function repeatText(r: Pick<Reminder, "schedule">): string {
+  if (!r.schedule) return "";
+  const read = fromCron(r.schedule);
+  return read ? describe(read) : `On ${r.schedule}`;
+}
 
 /** zoneOffsetMs is how far tz is ahead of UTC at the instant ms. */
 function zoneOffsetMs(ms: number, tz: string): number {

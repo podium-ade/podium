@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podium-ade/podium/internal/agent/schedule"
 	"github.com/podium-ade/podium/internal/agent/store"
 )
 
@@ -38,28 +39,34 @@ type ReminderRequest struct {
 	In       string
 	Timezone string
 	FollowUp bool
+	// Schedule is the cron expression it repeats on: one of At, In and Schedule.
+	Schedule string
 }
 
 // CreateReminderTool is create_reminder as an MCP tool.
 var CreateReminderTool = chatTool{
 	Name: "create_reminder",
-	Description: "Set a reminder for the person you are talking to: something they asked to be told ONCE, " +
-		"later (\"remind me tomorrow at 9 to…\", \"ping me in an hour about…\"). At that time it is said in this " +
-		"conversation and put in their Podium inbox. Give the time as `in` (\"90m\", \"2h\", \"3d\", \"1w\") or as " +
-		"`at` with `timezone`; ask their timezone when the time of day matters and you do not know it. Set " +
+	Description: "Set a reminder for the person you are talking to: something they asked to be TOLD, " +
+		"once (\"remind me tomorrow at 9 to…\", \"ping me in an hour about…\") or again and again (\"remind me every " +
+		"day at 9 to check PRs\"). Each time it is said in this conversation and put in their Podium inbox. Give the " +
+		"time as `in` (\"90m\", \"2h\", \"3d\", \"1w\"), as `at` with `timezone`, or, for one that repeats, as " +
+		"`schedule` with `timezone`; ask their timezone when the time of day matters and you do not know it. Set " +
 		"follow_up when they want you to DO something then (\"check whether CI passed and tell me\"): you are " +
-		"started again in this conversation with the note as your instruction. Something that recurs is a " +
-		"routine, not a reminder. The tool answers with the time it is set for; say it back to them.",
+		"started again in this conversation with the note as your instruction. One that repeats is only " +
+		"said: work for you to do again and again is a routine. The tool answers with the time it is set for; say it back to them.",
 	InputSchema: map[string]any{
 		"type": "object",
 		"properties": map[string]any{
 			"note": map[string]any{"type": "string", "description": "What to remind them of, in their words. For a " +
 				"follow-up, the whole instruction for what to do then: you will not have this turn's context."},
 			"in": map[string]any{"type": "string", "description": "How long from now, e.g. \"45m\", \"2h\", \"1h30m\", " +
-				"\"3d\", \"1w\". Use this or at."},
+				"\"3d\", \"1w\". Give one of in, at and schedule."},
+			"schedule": map[string]any{"type": "string", "description": "What it repeats on: five-field cron in " +
+				"timezone, e.g. \"0 9 * * *\" every day at 9, \"0 9 * * 1-5\" weekdays, \"30 16 * * 5\" Fridays at " +
+				"16:30. At most every 15 minutes."},
 			"at": map[string]any{"type": "string", "description": "When, as a local date and time in timezone, " +
-				"\"2026-12-22T09:00\", or with an offset, \"2026-12-22T09:00:00-05:00\". Use this or in."},
-			"timezone": map[string]any{"type": "string", "description": "IANA timezone `at` is read in and the " +
+				"\"2026-12-22T09:00\", or with an offset, \"2026-12-22T09:00:00-05:00\"."},
+			"timezone": map[string]any{"type": "string", "description": "IANA timezone `at` and `schedule` are read in and the " +
 				"time is said back in, e.g. \"America/Toronto\". Empty is UTC."},
 			"follow_up": map[string]any{"type": "boolean", "description": "Start you again then, to act on the " +
 				"note, instead of only saying it. Not available in a Slack thread."},
@@ -80,8 +87,9 @@ var ListRemindersTool = chatTool{
 
 // CancelReminderTool is cancel_reminder as an MCP tool.
 var CancelReminderTool = chatTool{
-	Name:        "cancel_reminder",
-	Description: "Cancel one of the person's reminders that has not fired yet. Find its id with list_reminders.",
+	Name: "cancel_reminder",
+	Description: "Cancel one of the person's reminders that has not fired yet, or one that repeats, every time to " +
+		"come. Find its id with list_reminders.",
 	InputSchema: map[string]any{
 		"type":                 "object",
 		"properties":           map[string]any{"id": map[string]any{"type": "string", "description": "The reminder's id, rmd_…"}},
@@ -95,14 +103,16 @@ var RescheduleReminderTool = chatTool{
 	Name: "reschedule_reminder",
 	Description: "Move one of the person's reminders to a new time: one still waiting, or one that already " +
 		"fired, which snoozes it (\"remind me again in an hour\"). Find its id with list_reminders. Give the " +
-		"time as in create_reminder.",
+		"time as in create_reminder. For one that repeats, in or at moves the next time alone and it goes on as " +
+		"before; schedule changes what it repeats on.",
 	InputSchema: map[string]any{
 		"type": "object",
 		"properties": map[string]any{
 			"id":       map[string]any{"type": "string", "description": "The reminder's id, rmd_…"},
-			"in":       map[string]any{"type": "string", "description": "How long from now, e.g. \"1h\". Use this or at."},
-			"at":       map[string]any{"type": "string", "description": "When, as in create_reminder. Use this or in."},
-			"timezone": map[string]any{"type": "string", "description": "IANA timezone for at. Empty keeps the reminder's."},
+			"in":       map[string]any{"type": "string", "description": "How long from now, e.g. \"1h\"."},
+			"at":       map[string]any{"type": "string", "description": "When, as in create_reminder."},
+			"schedule": map[string]any{"type": "string", "description": "What it repeats on from now on, as in create_reminder."},
+			"timezone": map[string]any{"type": "string", "description": "IANA timezone for at and schedule. Empty keeps the reminder's."},
 		},
 		"required":             []string{"id"},
 		"additionalProperties": false,
@@ -126,7 +136,7 @@ func IsReminderTool(name string) bool {
 func ReminderArgs(args map[string]any) (ReminderRequest, error) {
 	var req ReminderRequest
 	for key, dst := range map[string]*string{
-		"id": &req.ID, "note": &req.Note, "at": &req.At, "in": &req.In, "timezone": &req.Timezone,
+		"id": &req.ID, "note": &req.Note, "at": &req.At, "in": &req.In, "timezone": &req.Timezone, "schedule": &req.Schedule,
 	} {
 		switch v := args[key].(type) {
 		case nil:
@@ -225,9 +235,13 @@ func (c *Conductor) CreateReminder(ctx context.Context, token string, req Remind
 		return "", fmt.Errorf("%w: note is required: what to remind them of", ErrInvalidReminderCall)
 	}
 	now := time.Now().UTC()
-	due, tz, err := ReminderTime(req.At, req.In, req.Timezone, "", now)
+	due, tz, err := reminderWhen(req, "", now)
 	if err != nil {
 		return "", err
+	}
+	if req.Schedule != "" && req.FollowUp {
+		return "", fmt.Errorf("%w: a reminder that repeats is only said, never followed up; work to do again and again is "+
+			"a routine, which they can set up in a web chat or on the Routines page", ErrInvalidReminderCall)
 	}
 	mode := store.ReminderNudge
 	if req.FollowUp {
@@ -238,7 +252,7 @@ func (c *Conductor) CreateReminder(ctx context.Context, token string, req Remind
 		mode = store.ReminderFollowUp
 	}
 	r, err := c.store.CreateReminder(ctx, p.login, store.ReminderDraft{
-		Note: req.Note, Mode: mode, DueAt: due, Timezone: tz,
+		Note: req.Note, Mode: mode, DueAt: due, Timezone: tz, Schedule: req.Schedule,
 		ChatID: p.chat.ID, SourceKind: p.kind, Ref: p.ref,
 	}, now)
 	if errors.Is(err, store.ErrInvalidReminder) {
@@ -246,6 +260,13 @@ func (c *Conductor) CreateReminder(ctx context.Context, token string, req Remind
 	}
 	if err != nil {
 		return "", err
+	}
+	if r.Repeats() {
+		return fmt.Sprintf("Set reminder %s, which repeats %s (%s), first %s (%s): %q.\nEach time it will be said in this "+
+			"conversation and put in their Podium inbox.\n\nTell them when it repeats and when it is first. They can see, "+
+			"change or cancel it on the Reminders page (%s), or ask you.",
+			r.ID, schedule.Describe(r.Schedule), r.Timezone, sayWhen(r.DueAt, r.Timezone), inWords(r.DueAt.Sub(now)), r.Note,
+			c.remindersPage()), nil
 	}
 	then := "it will be said in this conversation and put in their Podium inbox"
 	if mode == store.ReminderFollowUp {
@@ -283,7 +304,7 @@ func (c *Conductor) ListReminders(ctx context.Context, token string) (string, er
 		b.WriteString("\nWaiting:\n")
 		for _, r := range waiting {
 			fmt.Fprintf(&b, "- %s · %s (%s) · %s · %q%s\n", r.ID, sayWhen(r.DueAt, r.Timezone),
-				inWords(r.DueAt.Sub(now)), r.Mode, r.Note, where(r, p.chat.ID))
+				inWords(r.DueAt.Sub(now)), r.Mode+repeating(r), r.Note, where(r, p.chat.ID))
 		}
 	}
 	if len(done) > 0 {
@@ -311,6 +332,10 @@ func (c *Conductor) CancelReminder(ctx context.Context, token, id string) (strin
 	if err != nil {
 		return "", err
 	}
+	if r.Repeats() {
+		return fmt.Sprintf("Cancelled reminder %s (%q, which repeated %s). It will not be said again.",
+			r.ID, r.Note, schedule.Describe(r.Schedule)), nil
+	}
 	return fmt.Sprintf("Cancelled reminder %s (%q, which was for %s).", r.ID, r.Note, sayWhen(r.DueAt, r.Timezone)), nil
 }
 
@@ -328,11 +353,15 @@ func (c *Conductor) RescheduleReminder(ctx context.Context, token string, req Re
 		return "", fmt.Errorf("%w: they have no reminder %s; list_reminders has their ids", ErrInvalidReminderCall, req.ID)
 	}
 	now := time.Now().UTC()
-	due, tz, err := ReminderTime(req.At, req.In, req.Timezone, old.Timezone, now)
+	due, tz, err := reminderWhen(req, old.Timezone, now)
 	if err != nil {
 		return "", err
 	}
-	r, err := c.store.RescheduleReminder(ctx, p.login, req.ID, due, tz, now)
+	move := store.ReminderMove{DueAt: due, Timezone: tz}
+	if req.Schedule != "" {
+		move.Schedule = &req.Schedule
+	}
+	r, err := c.store.RescheduleReminder(ctx, p.login, req.ID, move, now)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return "", fmt.Errorf("%w: reminder %s was cancelled or given up on; set a new one instead", ErrInvalidReminderCall, req.ID)
@@ -341,8 +370,39 @@ func (c *Conductor) RescheduleReminder(ctx context.Context, token string, req Re
 	case err != nil:
 		return "", err
 	}
-	return fmt.Sprintf("Moved reminder %s (%q) to %s (%s). Tell them.", r.ID, r.Note,
-		sayWhen(r.DueAt, r.Timezone), inWords(r.DueAt.Sub(now))), nil
+	msg := fmt.Sprintf("Moved reminder %s (%q) to %s (%s).", r.ID, r.Note, sayWhen(r.DueAt, r.Timezone), inWords(r.DueAt.Sub(now)))
+	if r.Repeats() {
+		msg += fmt.Sprintf(" After that it repeats %s (%s).", schedule.Describe(r.Schedule), r.Timezone)
+	}
+	return msg + " Tell them.", nil
+}
+
+// repeating says, in a list, what a reminder repeats on and when it was last said.
+func repeating(r store.Reminder) string {
+	if !r.Repeats() {
+		return ""
+	}
+	s := " · repeats " + schedule.Describe(r.Schedule)
+	if r.FiredAt != nil {
+		s += ", last said " + sayWhen(*r.FiredAt, r.Timezone)
+	}
+	return s
+}
+
+// reminderWhen reads when a reminder is for: at or in, or for one that repeats, nothing yet but
+// the timezone, as the store works out its first time.
+func reminderWhen(req ReminderRequest, fallback string, now time.Time) (time.Time, string, error) {
+	if req.Schedule == "" {
+		return ReminderTime(req.At, req.In, req.Timezone, fallback, now)
+	}
+	if req.At != "" || req.In != "" {
+		return time.Time{}, "", fmt.Errorf("%w: give one of at, in and schedule", ErrInvalidReminderCall)
+	}
+	tz := req.Timezone
+	if tz == "" {
+		tz = fallback
+	}
+	return time.Time{}, tz, nil
 }
 
 func (c *Conductor) remindersPage() string {
@@ -451,5 +511,5 @@ func ReminderTime(at, in, tz, fallback string, now time.Time) (time.Time, string
 		}
 		return time.Time{}, "", fmt.Errorf("%w: at is a date and time such as \"2026-12-22T09:00\", not %q", ErrInvalidReminderCall, at)
 	}
-	return time.Time{}, "", fmt.Errorf("%w: say when, with at or in", ErrInvalidReminderCall)
+	return time.Time{}, "", fmt.Errorf("%w: say when, with at, in or schedule", ErrInvalidReminderCall)
 }

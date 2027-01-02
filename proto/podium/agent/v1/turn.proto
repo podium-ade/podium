@@ -75,6 +75,9 @@ message TurnServiceCreateReminderRequest {
   string timezone = 4;
   // follow_up starts the assistant again on the note when it comes due.
   bool follow_up = 5;
+  // schedule makes it repeat: a five-field cron expression in timezone. Exactly one of at, in
+  // and schedule.
+  string schedule = 6;
 }
 
 message TurnServiceCreateReminderResponse {
@@ -101,6 +104,8 @@ message TurnServiceRescheduleReminderRequest {
   string in = 3;
   // timezone is an IANA name; empty keeps the reminder's.
   string timezone = 4;
+  // schedule changes what it repeats on; at or in moves one that repeats this once.
+  string schedule = 5;
 }
 
 message TurnServiceRescheduleReminderResponse {

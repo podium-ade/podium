@@ -22,7 +22,8 @@ type fakeStore struct {
 	mu        sync.Mutex
 	reminders map[string]store.Reminder
 	claimed   map[string]time.Time // id → claimed until
-	inbox     map[string]int       // reminder id → items, at most one as the unique index keeps it
+	inbox     map[string]int       // reminder id → items put there, one for each time it came due
+	notified  map[string]time.Time // reminder id → the time its last item was for
 	chats     map[string]store.Chat
 	sessions  map[string]string // source key → session id
 	busy      map[string]bool   // session id
@@ -64,7 +65,8 @@ func (f *fakeStore) GetRoutineLimits(context.Context) (store.RoutineLimits, erro
 func newFakeStore() *fakeStore {
 	return &fakeStore{
 		reminders: map[string]store.Reminder{}, claimed: map[string]time.Time{}, inbox: map[string]int{},
-		chats: map[string]store.Chat{}, sessions: map[string]string{}, busy: map[string]bool{},
+		notified: map[string]time.Time{},
+		chats:    map[string]store.Chat{}, sessions: map[string]string{}, busy: map[string]bool{},
 		followUps: map[string]int{}, spent: map[string]float64{}, limits: store.DefaultRoutineLimits,
 		prefs: map[string]store.ReminderPrefs{},
 	}
@@ -118,6 +120,23 @@ func (f *fakeStore) FinishReminder(_ context.Context, id, status, failure string
 	return nil
 }
 
+func (f *fakeStore) RepeatReminder(_ context.Context, r store.Reminder, next time.Time, said bool, failure string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cur := f.reminders[r.ID]
+	if cur.Status != store.ReminderPending || !cur.DueAt.Equal(r.DueAt) {
+		return nil
+	}
+	if said {
+		at := r.DueAt
+		cur.FiredAt = &at
+	}
+	cur.DueAt, cur.Failure = next, failure
+	f.reminders[r.ID] = cur
+	delete(f.claimed, r.ID)
+	return nil
+}
+
 func (f *fakeStore) ReleaseReminder(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -132,10 +151,11 @@ func (f *fakeStore) NotifyReminder(_ context.Context, r store.Reminder) (bool, e
 		f.failNext = nil
 		return false, err
 	}
-	if f.inbox[r.ID] > 0 {
+	if at, ok := f.notified[r.ID]; ok && at.Equal(r.DueAt) {
 		return false, nil
 	}
-	f.inbox[r.ID] = 1
+	f.notified[r.ID] = r.DueAt
+	f.inbox[r.ID]++
 	return true, nil
 }
 
@@ -519,4 +539,76 @@ func TestAFollowUpThatCannotStartIsNotTriedAgain(t *testing.T) {
 	r.tick()
 	assert.Len(t, r.poster.said, 1)
 	assert.Empty(t, r.followUps.runs)
+}
+
+func TestARepeatingReminderIsSaidEachTimeAndGoesOn(t *testing.T) {
+	r := newRig(t)
+	r.now = time.Date(2027, 1, 2, 14, 0, 5, 0, time.UTC)
+	rem := r.inChat("rmd_1", time.Date(2027, 1, 2, 14, 0, 0, 0, time.UTC))
+	rem.Schedule, rem.Timezone, rem.SlackDM = "0 9 * * *", "America/Toronto", true
+	r.store.add(rem)
+	r.tick()
+	r.tick()
+	require.Len(t, r.poster.said, 1)
+	got := r.store.get("rmd_1")
+	assert.Equal(t, store.ReminderPending, got.Status)
+	assert.Equal(t, time.Date(2027, 1, 3, 14, 0, 0, 0, time.UTC), got.DueAt)
+
+	r.now = got.DueAt
+	r.tick()
+	assert.Len(t, r.poster.said, 2)
+	assert.Equal(t, 2, r.store.inbox["rmd_1"])
+	assert.Len(t, r.slack.sent, 2, "a direct message each time")
+	assert.Empty(t, r.followUps.runs, "no turn is ever started")
+}
+
+func TestARepeatingReminderMissedForDaysIsSaidOnce(t *testing.T) {
+	r := newRig(t)
+	due := time.Date(2027, 1, 2, 14, 0, 0, 0, time.UTC)
+	rem := r.inChat("rmd_1", due)
+	rem.Schedule, rem.Timezone = "0 9 * * *", "America/Toronto"
+	r.store.add(rem)
+	r.now = due.AddDate(0, 0, 3).Add(2 * time.Hour)
+	for range 4 {
+		r.tick()
+	}
+	require.Len(t, r.poster.said, 1)
+	assert.Contains(t, r.poster.said[0].text, "(This was for Tue 5 Jan 09:00 EST, 2 hours ago.)")
+	assert.Equal(t, 1, r.store.inbox["rmd_1"])
+	assert.Equal(t, due.AddDate(0, 0, 4), r.store.get("rmd_1").DueAt)
+}
+
+func TestARepeatingReminderInABusyConversationDoesNotPileUp(t *testing.T) {
+	r := newRig(t)
+	due := time.Date(2027, 1, 2, 14, 0, 0, 0, time.UTC)
+	rem := r.inChat("rmd_1", due)
+	rem.Schedule = "0 * * * *"
+	r.store.add(rem)
+	r.store.setBusy("sess_rmd_1", true)
+	for i := range 12 {
+		r.now = due.Add(time.Duration(i) * 15 * time.Minute)
+		r.tick()
+		r.tick()
+	}
+	assert.Empty(t, r.poster.said)
+	assert.Equal(t, 3, r.store.inbox["rmd_1"], "in the inbox every hour all the same")
+	r.store.setBusy("sess_rmd_1", false)
+	r.tick()
+	assert.Len(t, r.poster.said, 1, "and said once when it is free")
+	assert.Equal(t, store.ReminderPending, r.store.get("rmd_1").Status)
+}
+
+func TestARepeatingReminderGivenUpOnGoesOnNextTime(t *testing.T) {
+	r := newRig(t)
+	due := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC) // a Friday
+	rem := r.inChat("rmd_1", due)
+	rem.Schedule = "0 9 * * 5"
+	r.store.add(rem)
+	r.store.setBusy("sess_rmd_1", true)
+	r.now = due.Add(MaxWait)
+	r.tick()
+	got := r.store.get("rmd_1")
+	assert.Equal(t, store.ReminderPending, got.Status)
+	assert.Equal(t, due.AddDate(0, 0, 7), got.DueAt)
+	assert.Equal(t, "its conversation was busy for a day", got.Failure)
 }

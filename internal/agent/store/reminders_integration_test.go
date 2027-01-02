@@ -153,7 +153,7 @@ func TestAReminderIsCancelledAndSnoozedOnlyByItsOwner(t *testing.T) {
 
 	_, err = s.CancelReminder(ctx, "bo@acme.com", r.ID)
 	assert.ErrorIs(t, err, ErrNotFound)
-	_, err = s.RescheduleReminder(ctx, "bo@acme.com", r.ID, now.Add(time.Hour), "", now)
+	_, err = s.RescheduleReminder(ctx, "bo@acme.com", r.ID, ReminderMove{DueAt: now.Add(time.Hour)}, now)
 	assert.ErrorIs(t, err, ErrNotFound)
 
 	// It fires, and is snoozed an hour: armed again, and out of the inbox until it fires again.
@@ -164,7 +164,7 @@ func TestAReminderIsCancelledAndSnoozedOnlyByItsOwner(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, s.FinishReminder(ctx, r.ID, ReminderFired, ""))
 
-	snoozed, err := s.RescheduleReminder(ctx, "ana@acme.com", r.ID, now.Add(time.Hour), "Europe/Madrid", now)
+	snoozed, err := s.RescheduleReminder(ctx, "ana@acme.com", r.ID, ReminderMove{DueAt: now.Add(time.Hour), Timezone: "Europe/Madrid"}, now)
 	require.NoError(t, err)
 	assert.Equal(t, ReminderPending, snoozed.Status)
 	assert.Nil(t, snoozed.FiredAt)
@@ -188,7 +188,7 @@ func TestAReminderIsCancelledAndSnoozedOnlyByItsOwner(t *testing.T) {
 	assert.Equal(t, ReminderCancelled, cancelled.Status)
 	_, err = s.CancelReminder(ctx, "ana@acme.com", r2.ID)
 	assert.ErrorIs(t, err, ErrNotFound)
-	_, err = s.RescheduleReminder(ctx, "ana@acme.com", r2.ID, now.Add(2*time.Hour), "", now)
+	_, err = s.RescheduleReminder(ctx, "ana@acme.com", r2.ID, ReminderMove{DueAt: now.Add(2 * time.Hour)}, now)
 	assert.ErrorIs(t, err, ErrNotFound)
 
 	pending, err := s.ListReminders(ctx, "ana@acme.com", ReminderFilter{Limit: 10})
@@ -333,4 +333,94 @@ func TestRemindersThatAreOverAreListedMostRecentlySettledFirst(t *testing.T) {
 	require.Len(t, list, 2)
 	assert.Equal(t, []string{"soon", "next week"}, []string{list[0].Note, list[1].Note},
 		"what just fired comes before what was cancelled earlier, whatever each was due")
+}
+
+func TestARepeatingReminderIsOneRowAndOneInboxItemAtATime(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Date(2027, 1, 1, 20, 0, 0, 0, time.UTC)
+	r, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{
+		Note: "check PRs", Schedule: " 0  9 * * * ", Timezone: "America/Toronto",
+	}, now)
+	require.NoError(t, err)
+	assert.Equal(t, "0 9 * * *", r.Schedule)
+	first := time.Date(2027, 1, 2, 14, 0, 0, 0, time.UTC)
+	assert.Equal(t, first, r.DueAt, "first at 09:00 in Toronto")
+
+	inbox := func() []Notification {
+		ns, err := s.ListNotifications(ctx, "ana@acme.com", false, 10)
+		require.NoError(t, err)
+		return ns
+	}
+	put, err := s.NotifyReminder(ctx, r)
+	require.NoError(t, err)
+	assert.True(t, put)
+	put, err = s.NotifyReminder(ctx, r)
+	require.NoError(t, err)
+	assert.False(t, put, "the same time, delivered again")
+	require.Len(t, inbox(), 1)
+	old := inbox()[0].ID
+
+	require.NoError(t, s.RepeatReminder(ctx, r, first.AddDate(0, 0, 1), true, ""))
+	r, err = s.GetReminder(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ReminderPending, r.Status, "still waiting, for tomorrow")
+	assert.Equal(t, first.AddDate(0, 0, 1), r.DueAt)
+	require.NotNil(t, r.FiredAt)
+
+	put, err = s.NotifyReminder(ctx, r)
+	require.NoError(t, err)
+	assert.True(t, put, "the next day is news")
+	require.Len(t, inbox(), 1, "in place of the day before, unread or not")
+	assert.NotEqual(t, old, inbox()[0].ID)
+
+	// Moved this once: the series, and the timezone it is read in, stay.
+	later := now.Add(48 * time.Hour)
+	moved, err := s.RescheduleReminder(ctx, "ana@acme.com", r.ID, ReminderMove{DueAt: later, Timezone: "Asia/Tokyo"}, now)
+	require.NoError(t, err)
+	assert.Equal(t, later, moved.DueAt)
+	assert.Equal(t, "0 9 * * *", moved.Schedule)
+	assert.Equal(t, "America/Toronto", moved.Timezone)
+	// A delivery that began before the move does not undo it.
+	require.NoError(t, s.RepeatReminder(ctx, r, first.AddDate(0, 0, 5), true, ""))
+	r, err = s.GetReminder(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, later, r.DueAt)
+
+	weekly := "30 16 * * 5"
+	moved, err = s.RescheduleReminder(ctx, "ana@acme.com", r.ID, ReminderMove{Schedule: &weekly, Timezone: "Asia/Tokyo"}, now)
+	require.NoError(t, err)
+	assert.Equal(t, weekly, moved.Schedule)
+	assert.Equal(t, "Asia/Tokyo", moved.Timezone)
+	assert.Equal(t, time.Date(2027, 1, 8, 7, 30, 0, 0, time.UTC), moved.DueAt)
+	once := ""
+	moved, err = s.RescheduleReminder(ctx, "ana@acme.com", r.ID, ReminderMove{DueAt: later, Schedule: &once}, now)
+	require.NoError(t, err)
+	assert.False(t, moved.Repeats())
+
+	_, err = s.CancelReminder(ctx, "ana@acme.com", r.ID)
+	require.NoError(t, err)
+}
+
+func TestAReminderRefusesAScheduleItWillNotKeep(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	chat, err := s.CreateChat(ctx, "ana@acme.com", "release")
+	require.NoError(t, err)
+	for _, expr := range []string{"*/5 * * * *", "every day", "0 9 31 2 *"} {
+		_, err := s.CreateReminder(ctx, "ana@acme.com", ReminderDraft{Note: "x", Schedule: expr}, now)
+		require.ErrorIs(t, err, ErrInvalidReminder, expr)
+		assert.NotContains(t, err.Error(), "invalid schedule", "one prefix is enough")
+	}
+	in := ReminderDraft{Note: "x", Mode: ReminderFollowUp, ChatID: chat.ID, SourceKind: "chat", Ref: chat.ID}
+	in.Schedule = "0 9 * * *"
+	_, err = s.CreateReminder(ctx, "ana@acme.com", in, now)
+	require.ErrorIs(t, err, ErrInvalidReminder)
+	in.Schedule, in.DueAt = "", now.Add(time.Hour)
+	r, err := s.CreateReminder(ctx, "ana@acme.com", in, now)
+	require.NoError(t, err)
+	daily := "0 9 * * *"
+	_, err = s.RescheduleReminder(ctx, "ana@acme.com", r.ID, ReminderMove{Schedule: &daily}, now)
+	require.ErrorIs(t, err, ErrInvalidReminder)
 }

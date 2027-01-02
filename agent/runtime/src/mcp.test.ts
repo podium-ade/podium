@@ -339,6 +339,18 @@ describe("reminder tools", () => {
     });
   });
 
+  it("pass on what a reminder repeats on", async () => {
+    const client = stubClient();
+    const h = newHandler(client, { reminders: true });
+    const schedule = "0 9 * * *";
+    await h("tools/call", { name: "create_reminder", arguments: { note: "check PRs", schedule, timezone: "America/Toronto" } });
+    expect(client.createReminder).toHaveBeenCalledWith(
+      expect.objectContaining({ note: "check PRs", schedule, timezone: "America/Toronto" }),
+    );
+    await h("tools/call", { name: "reschedule_reminder", arguments: { id: "rmd_1", schedule } });
+    expect(client.rescheduleReminder).toHaveBeenCalledWith("rmd_1", expect.objectContaining({ schedule }));
+  });
+
   it("refuse a reminder with no note", async () => {
     await expect(
       newHandler(stubClient(), { reminders: true })("tools/call", { name: "create_reminder", arguments: { in: "1h" } }),

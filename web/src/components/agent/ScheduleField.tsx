@@ -20,6 +20,7 @@ import {
   type Kind,
   type Repeat,
 } from "../../lib/schedule";
+import { SEGMENT } from "../../lib/segment";
 import { Input } from "../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
@@ -43,17 +44,11 @@ const DAY_CHIPS: { day: Day; short: string; name: string }[] = [
   { day: 6, short: "S", name: "Saturday" },
 ];
 
-/** SEGMENT is a toggle group as a segmented control: a recessed track, the chosen segment raised out of it. */
-const SEGMENT = {
-  track: "border-border bg-raised",
-  item: "text-muted data-[state=on]:bg-panel data-[state=on]:font-semibold data-[state=on]:text-fg data-[state=on]:shadow-xs",
-};
-
 /** SLOTS are the times listed, every 15 minutes, as a calendar's time list offers them; any other is typed. */
 const SLOTS: string[] = Array.from({ length: 96 }, (_, i) => hhmm(Math.floor(i / 4), (i % 4) * 15));
 
 /**
- * ScheduleField is when a routine runs. Repeat builds the schedule the way a calendar's
+ * ScheduleField is when a routine runs, or a reminder that repeats is said. Repeat builds the schedule the way a calendar's
  * recurrence does — how often, on which days, at what time — and says it in a sentence;
  * Cron takes an expression for anything Repeat cannot say. Its value is always the cron
  * expression the server stores.
