@@ -56,6 +56,27 @@ const MAX_CHAT_TITLE = 80;
 /** SEARCH_HITS is how many matching chats the sidebar's search lists before All chats takes over. */
 const SEARCH_HITS = 6;
 
+/** useCutOff is whether an element's one line is longer than the room it has: only then is its end
+ *  faded, so a title that fits keeps its last letters. */
+function useCutOff() {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const look = () => setCut(el.scrollWidth > el.clientWidth);
+    const box = new ResizeObserver(look);
+    box.observe(el);
+    // A rename or a heavier weight changes the line, not the box.
+    const line = new MutationObserver(look);
+    line.observe(el, { characterData: true, childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return () => {
+      box.disconnect();
+      line.disconnect();
+    };
+  }, [el]);
+  return [setEl, cut] as const;
+}
+
 /** AIM_MS is how long the pointer rests on a row before its conversation is read ahead. */
 const AIM_MS = 60;
 
@@ -408,6 +429,7 @@ function ChatRow({
   // Renaming swaps the row for an input. `renaming` keeps the closing menu from taking the focus
   // from it; `refocus` gives it back to the row when the keyboard ends the rename.
   const renaming = useRef(false);
+  const [titleRef, cut] = useCutOff();
   // Resting on a row for a moment is aiming at it; passing over it on the way to another is not.
   const aiming = useRef(0);
   const aim = () => {
@@ -579,8 +601,11 @@ function ChatRow({
           )}
         >
           <span
+            ref={titleRef}
+            data-cut={cut ? "" : undefined}
             className={cn(
-              "min-w-0 flex-1 truncate transition-colors duration-150",
+              // A long one runs on a little way under the marks and fades out there.
+              "row-title min-w-0 flex-1 overflow-hidden whitespace-nowrap transition-colors duration-150",
               active ? "font-bold text-fg" : unreadCount > 0 ? "font-semibold text-fg" : "text-soft group-hover:text-fg",
             )}
           >
@@ -592,7 +617,7 @@ function ChatRow({
               same place on hover, and these step out of its way. */}
           <span
             className={cn(
-              "flex shrink-0 items-center gap-1.5 transition-opacity duration-150",
+              "relative flex shrink-0 items-center gap-1.5 transition-opacity duration-150",
               menu &&
                 "md:group-focus-within:opacity-0 md:group-hover:opacity-0 md:group-has-[[data-state=open]]:opacity-0",
             )}

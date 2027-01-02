@@ -410,6 +410,34 @@ html:not([data-theme="dark"]) .chat-code span {
   }
 }
 
+/* A chat's title in the sidebar, longer than its row: it fades out under the marks at the end
+   instead of stopping at an ellipsis. Under the pointer it stops short of the actions button. */
+.row-title {
+  margin-right: -1rem;
+}
+
+/* No marks in this row: only the gap before them is free. */
+.row-title:has(+ :empty) {
+  margin-right: -0.5rem;
+}
+
+.row-title[data-cut] {
+  --end: 100%;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(var(--end) - 6rem),
+    rgb(0 0 0 / 0.45) calc(var(--end) - 3rem),
+    rgb(0 0 0 / 0.12) calc(var(--end) - 1.5rem),
+    transparent calc(var(--end) - 0.5rem)
+  );
+}
+
+@media (min-width: 48rem) {
+  .group:is(:hover, :focus-within) > a > .row-title[data-cut] {
+    --end: calc(100% - 1rem);
+  }
+}
+
 /* A placeholder for something that is usually there in a blink: it stays out of sight until the
    wait is long enough to be worth showing. Shown at once, it came and went as a flash. */
 @keyframes loading-hold {
