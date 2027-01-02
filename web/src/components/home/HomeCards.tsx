@@ -159,7 +159,8 @@ function Chevron() {
 /**
  * NeedsYou is what is waiting on the viewer: a reminder that came due, a question an assistant
  * asked them, a routine that was paused, a mention. Each row is one link to where it is dealt
- * with. A reminder can also be closed here, since reading it is all it asks.
+ * with. A reminder can also be closed here, since reading it is all it asks, and so can a question
+ * that is answered in Slack or on GitHub.
  */
 export function NeedsYou({ order }: { order: number }) {
   const rows = useNotificationList();
@@ -229,10 +230,10 @@ function NeedRow({ need }: { need: Need }) {
       </Link>
       {dismissId ? (
         <span className="flex items-center pr-3">
-          <Tooltip label="Dismiss this reminder">
+          <Tooltip label={`Dismiss this ${look.word.toLowerCase()}`}>
             <button
               type="button"
-              aria-label={`Dismiss the reminder: ${need.title}`}
+              aria-label={`Dismiss the ${look.word.toLowerCase()}: ${need.title}`}
               disabled={dismiss.isPending || dismiss.isSuccess}
               onClick={() => dismiss.mutate(dismissId)}
               className="grid size-11 place-items-center rounded-md text-muted transition-colors duration-150 hover:bg-raised hover:text-fg sm:size-9"

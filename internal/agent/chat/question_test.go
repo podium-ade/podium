@@ -17,6 +17,14 @@ type questionStore struct {
 	*fakeStore
 	qmu    sync.Mutex
 	issues map[string]store.LinearIssue
+	// inbox is whom a question is open for, by chat.
+	inbox map[string]string
+}
+
+func (q *questionStore) HasOpenQuestion(_ context.Context, chatID, login string) (bool, error) {
+	q.qmu.Lock()
+	defer q.qmu.Unlock()
+	return q.inbox[chatID] == login, nil
 }
 
 func (q *questionStore) GetLinearIssue(_ context.Context, key string) (store.LinearIssue, error) {
@@ -103,4 +111,26 @@ func TestOnlyATicketsConversationTakesAnAnswerUnnamed(t *testing.T) {
 	res, err = src.SendMessage(context.Background(), SendRequest{ChatID: "chat_2", Login: "alice", Text: "eu-west"})
 	require.NoError(t, err)
 	assert.False(t, res.Addressed)
+}
+
+// In a web chat with several people in it, the asked person answers without naming Podium too.
+// Said while something else is running there, it waits its turn like any message for Podium.
+func TestTheAskedPersonAnswersASharedChatsQuestionWithoutNamingPodium(t *testing.T) {
+	st := &questionStore{fakeStore: newFakeStore(), inbox: map[string]string{"chat_1": "alice"}}
+	c := st.add("chat_1", "alice")
+	c.Multiplayer = true
+	c.SourceKey = store.ChatSourceKey("chat_1")
+	st.chats["chat_1"] = c
+	st.participants["chat_1"] = []string{"alice", "bob"}
+	src := newSource(t, st)
+	ctx := context.Background()
+
+	res, err := src.SendMessage(ctx, SendRequest{ChatID: "chat_1", Login: "bob", Text: "main, I think"})
+	require.NoError(t, err)
+	assert.False(t, res.Addressed)
+
+	res, err = src.SendMessage(ctx, SendRequest{ChatID: "chat_1", Login: "alice", Text: "main"})
+	require.NoError(t, err)
+	assert.True(t, res.Addressed)
+	assert.Equal(t, "alice", drainEvent(t, src).Login)
 }

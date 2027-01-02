@@ -53,9 +53,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     refetchInterval: 60_000,
   });
 
-  // The conductor's inbox: shares, mentions, paused routines and questions asked in a Linear
-  // ticket's conversation. Polled more often than the rest, because "Dana shared a chat with
-  // you" and a question are what somebody is waiting on.
+  // The conductor's inbox: shares, mentions, paused routines and questions an assistant waits
+  // on. Polled more often than the rest, because "Dana shared a chat with you" and a question
+  // are what somebody is waiting on.
   const desktop = useDesktopNotifications();
   const inbox = useQuery({
     queryKey: ["agent", "notifications"],
@@ -122,11 +122,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     writeChatSeen(seen);
     const open = openChatId(window.location.pathname);
     const now = Date.now();
+    const rows = inbox.data?.notifications ?? [];
+    const asking = new Set(rows.filter((n) => n.kind === "question" && !n.read).map((n) => n.chatId));
     const current = [
       ...alertsFromProviders(settings.data.providers, now, "global"),
       ...alertsFromProviders(settings.data.personal, now, "personal"),
-      ...alertsFromChats(list, seen, open),
-      ...alertsFromInbox(inbox.data?.notifications ?? [], open),
+      ...alertsFromChats(list, seen, open, asking),
+      ...alertsFromInbox(rows, open),
     ];
     const stored = readNotifications();
     const merged = mergeNotifications(stored, current, Date.now());

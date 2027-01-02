@@ -196,6 +196,7 @@ func (r *turnRun) cancelAbandoned(ctx context.Context, cause error) {
 func (r *turnRun) finish(ctx context.Context, status string) {
 	r.c.clearAwaiting(r.sess.ID, r.turn.TaskID)
 	r.c.clearWarm(r.sess.ID, r.turn.TaskID)
+	r.c.dropQuestion(ctx, r.sess.ID, r.sess.SourceKey, r.turn.TaskID)
 	var numTurns *int
 	var cost *float64
 	if r.acct != nil {

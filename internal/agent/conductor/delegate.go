@@ -1390,6 +1390,7 @@ func (r *delegationRun) settle(ctx context.Context, task *podiumv1.Task) {
 
 func (r *delegationRun) finish(ctx context.Context, status string) {
 	r.c.clearAwaiting(r.dlg.SessionID, r.dlg.TaskID)
+	r.c.dropQuestion(ctx, r.dlg.SessionID, "", r.dlg.TaskID)
 	answer := r.answer()
 	var numTurns *int
 	var cost *float64

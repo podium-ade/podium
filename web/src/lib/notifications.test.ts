@@ -126,6 +126,8 @@ describe("alertsFromChats", () => {
   it("leaves out the chat on screen, one still answering, and one never seen", () => {
     const seen = { a: 1_000, b: 1_000 };
     expect(alertsFromChats([chat("a", 2_000)], seen, "a")).toEqual([]);
+    // Its newest message is a question, which the inbox already has.
+    expect(alertsFromChats([chat("a", 2_000)], seen, "", new Set(["a"]))).toEqual([]);
     expect(alertsFromChats([chat("b", 2_000, { turnRunning: true })], seen, "")).toEqual([]);
     expect(alertsFromChats([chat("c", 2_000)], seen, "")).toEqual([]);
   });
@@ -216,7 +218,22 @@ describe("alertsFromInbox", () => {
 
   it("falls back to the chat's title for a question whose ticket the webhooks never named", () => {
     const row = create(NotificationSchema, { id: 13n, kind: "question", chatId: "chat_p", chatTitle: "Q4 launch" });
-    expect(alertsFromInbox([row], "")[0]?.title).toBe("Podium asks you about “Q4 launch”");
+    expect(alertsFromInbox([row], "")[0]?.title).toBe("Podium asks you in “Q4 launch”");
+  });
+
+  it("answers a web chat's question here, and a Slack or GitHub one where it was asked", () => {
+    const at = (chatOrigin: string) =>
+      alertsFromInbox(
+        [create(NotificationSchema, { id: 14n, kind: "question", chatId: "chat_w", chatTitle: "Ship it", detail: "Which branch?", chatOrigin })],
+        "",
+      )[0];
+    expect(at("web")).toMatchObject({
+      title: "Podium asks you in “Ship it”", reply: { chatId: "chat_w", notificationId: "14", issue: false },
+    });
+    expect(at("linear")?.reply?.issue).toBe(true);
+    expect(at("slack")).toMatchObject({ title: "Podium asks you in Slack, in “Ship it”", dismissId: "14" });
+    expect(at("slack")?.reply).toBeUndefined();
+    expect(at("github")?.title).toBe("Podium asks you on GitHub, in “Ship it”");
   });
 
   it("is one row per question: the next poll updates it, and the answer resolves it", () => {

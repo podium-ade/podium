@@ -2549,6 +2549,12 @@ is answered replaces its text — and it closes when the conversation hears from
 answer from the inbox, from the chat, or in Linear. Opening the chat and *mark all read* leave it
 open; **Dismiss** closes it without answering.
 
+A question in any other conversation lands there the same way. In a web chat it is answered in the
+bell or in the chat, and in one with several people in it the asked person need not name Podium. A
+question in a Slack thread or on a pull request is answered there; the item says so and links the
+conversation. Outside Linear the item also closes when the task that asked ends, since nothing is
+waiting for the answer by then.
+
 **Linear from a chat is the person's own Linear MCP server.** Podium gives the assistant no Linear
 tools of its own. A turn that reads or changes tickets — "what's on my plate", "move ENG-12 to In
 Review", "label every untriaged bug in Mobile" — uses the `linear` MCP server ([`mcp_servers:`](#mcp_servers--tools-that-are-somebody-elses-api)):

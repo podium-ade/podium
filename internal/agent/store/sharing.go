@@ -257,8 +257,8 @@ func (s *Store) MarkChatRead(ctx context.Context, chatID, login string, seq uint
 const (
 	NotifyShare   = "share"
 	NotifyMention = "mention"
-	// NotifyQuestion is a question the assistant asked in a Linear ticket's conversation,
-	// in the inbox of the person it is asked of until the conversation hears from somebody.
+	// NotifyQuestion is a question the assistant asked in a conversation, in the inbox of the
+	// person it is asked of until the conversation hears from somebody.
 	NotifyQuestion = "question"
 	// NotifyReminder is a reminder of the person's that came due (reminders.go). It is the
 	// one kind that may have no chat: a reminder set on the Reminders page.
@@ -271,8 +271,10 @@ type Notification struct {
 	Kind      string
 	ChatID    string
 	ChatTitle string
-	Seq       uint64
-	Actor     string
+	// ChatOrigin is where the conversation lives (Origin*), empty with no chat.
+	ChatOrigin string
+	Seq        uint64
+	Actor      string
 	// Detail is what a routine notice says happened, a question's text, or a reminder's note.
 	Detail string
 	// ReminderID is the reminder a reminder notice is of; empty for every other kind.
@@ -297,7 +299,7 @@ func (s *Store) ListNotifications(ctx context.Context, login string, unreadOnly 
 	out := make([]Notification, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Notification{
-			ID: r.ID, Kind: r.Kind, ChatID: r.ChatID, ChatTitle: r.ChatTitle, Seq: uint64(r.Seq),
+			ID: r.ID, Kind: r.Kind, ChatID: r.ChatID, ChatTitle: r.ChatTitle, ChatOrigin: r.ChatOrigin, Seq: uint64(r.Seq),
 			Actor: r.Actor, Detail: r.Detail, ReminderID: r.ReminderID, CreatedAt: r.CreatedAt.UTC(), Read: r.ReadAt != nil,
 			LinearIdentifier: r.LinearIdentifier, LinearTitle: r.LinearTitle,
 		})
@@ -327,8 +329,17 @@ func (s *Store) NotifyQuestion(ctx context.Context, login, chatID string, seq ui
 	return nil
 }
 
+// HasOpenQuestion is whether a question in chatID still waits on login.
+func (s *Store) HasOpenQuestion(ctx context.Context, chatID, login string) (bool, error) {
+	open, err := s.q.HasOpenQuestion(ctx, db.HasOpenQuestionParams{ChatID: chatID, Login: login})
+	if err != nil {
+		return false, fmt.Errorf("read whether chat %s waits on %s: %w", chatID, login, err)
+	}
+	return open, nil
+}
+
 // ResolveQuestions closes every open question in the conversation sourceKey names: it heard
-// from somebody. It returns how many it closed.
+// from somebody, or the task that asked ended. It returns how many it closed.
 func (s *Store) ResolveQuestions(ctx context.Context, sourceKey string) (int64, error) {
 	if sourceKey == "" {
 		return 0, nil

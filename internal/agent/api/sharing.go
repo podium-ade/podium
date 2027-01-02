@@ -578,7 +578,7 @@ func (s *AgentService) ListNotifications(
 	out := make([]*agentv1.Notification, 0, len(rows))
 	for _, n := range rows {
 		out = append(out, &agentv1.Notification{
-			Id: n.ID, Kind: n.Kind, ChatId: n.ChatID, ChatTitle: n.ChatTitle, Seq: n.Seq,
+			Id: n.ID, Kind: n.Kind, ChatId: n.ChatID, ChatTitle: n.ChatTitle, ChatOrigin: n.ChatOrigin, Seq: n.Seq,
 			Actor: n.Actor, Detail: n.Detail, CreatedAt: timestamppb.New(n.CreatedAt), Read: n.Read,
 			LinearIdentifier: n.LinearIdentifier, LinearTitle: n.LinearTitle, ReminderId: n.ReminderID,
 		})

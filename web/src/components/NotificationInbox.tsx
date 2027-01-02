@@ -131,7 +131,7 @@ function NotificationRow({ row }: { row: AppNotification }) {
         {!resolved && row.reply ? (
           <QuestionReply reply={row.reply} href={row.href} action={row.action} />
         ) : !resolved && row.dismissId ? (
-          <ReminderActions dismissId={row.dismissId} href={row.href} action={row.action} />
+          <DismissActions dismissId={row.dismissId} href={row.href} action={row.action} />
         ) : resolved || !row.href || !row.action ? null : (
           <Button asChild size="sm" className="mt-2">
             <Link to={row.href}>{row.action}</Link>
@@ -143,10 +143,11 @@ function NotificationRow({ row }: { row: AppNotification }) {
 }
 
 /**
- * ReminderActions closes a reminder that came due: Dismiss marks its inbox row read, which
- * resolves it in every browser. One set in a conversation also opens it.
+ * DismissActions closes what nothing else here would: a reminder that came due, or a question
+ * answered in Slack or on GitHub. Dismiss marks its inbox row read, which resolves it in every
+ * browser. One with a conversation also opens it.
  */
-function ReminderActions({ dismissId, href, action }: { dismissId: string; href: string; action: string }) {
+function DismissActions({ dismissId, href, action }: { dismissId: string; href: string; action: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const dismiss = useMutation({
@@ -175,9 +176,9 @@ function ReminderActions({ dismissId, href, action }: { dismissId: string; href:
 }
 
 /**
- * QuestionReply answers a question the assistant asked in a Linear ticket's conversation without
- * leaving the inbox. The answer is sent to that conversation exactly as the chat's own box sends
- * it: it is posted to the issue as the viewer's comment and goes to the task waiting on it. The
+ * QuestionReply answers a question the assistant asked in a conversation without leaving the
+ * inbox. The answer is sent to that conversation exactly as the chat's own box sends it, and goes
+ * to the task waiting on it; in a Linear ticket's it is also posted to the issue as theirs. The
  * row closes when the conversation hears the answer, from here or anywhere else; until the next
  * poll says so, it says the answer went.
  */
@@ -194,7 +195,7 @@ function QuestionReply({ reply, href, action }: { reply: NotificationReply; href
     onSuccess: () => {
       setSent(true);
       setText("");
-      toast("Answer sent. It is posted to the issue as yours.", "ok");
+      toast(reply.issue ? "Answer sent. It is posted to the issue as yours." : "Answer sent.", "ok");
       void refresh();
     },
     onError: (err) => toast(errorMessage(err)),

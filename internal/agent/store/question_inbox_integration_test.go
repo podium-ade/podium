@@ -47,7 +47,13 @@ func TestAQuestionInATicketsConversationIsOneInboxItemUntilAnswered(t *testing.T
 	assert.Equal(t, "Which region is slow?", got[0].Detail)
 	assert.Equal(t, "EME-12", got[0].LinearIdentifier)
 	assert.Equal(t, "Export is slow", got[0].LinearTitle)
+	assert.Equal(t, OriginLinear, got[0].ChatOrigin)
 	first := got[0].ID
+	for login, want := range map[string]bool{"ada@acme.com": true, "bob@acme.com": false} {
+		open, err := s.HasOpenQuestion(ctx, chat.ID, login)
+		require.NoError(t, err)
+		assert.Equal(t, want, open, login)
+	}
 
 	// Deduped: the same question, or the next, is the same item with the newest text.
 	require.NoError(t, s.NotifyQuestion(ctx, "ada@acme.com", chat.ID, 0, "", "Which region is slow?"))
@@ -81,6 +87,9 @@ func TestAQuestionInATicketsConversationIsOneInboxItemUntilAnswered(t *testing.T
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, n)
 	assert.Empty(t, openQuestions(t, s, "ada@acme.com"))
+	open, err := s.HasOpenQuestion(ctx, chat.ID, "ada@acme.com")
+	require.NoError(t, err)
+	assert.False(t, open)
 	n, err = s.ResolveQuestions(ctx, key)
 	require.NoError(t, err)
 	assert.EqualValues(t, 0, n, "nothing left to close")
