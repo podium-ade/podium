@@ -16,6 +16,7 @@ them your change is actually in, and leaving the rest alone.
 |---|---|---|
 | Go under `cmd/` or `internal/` | `make build` | restart the affected services |
 | `web/` | `make build` — the UI is embedded in the server binary | restart `podium-server` |
+| `agent/runtime/src/`, when turns run on the host (`PODIUM_AGENT_HOST_RUNTIME` is set) | `make agent-runtime-dist` — `make build` does not | nothing: the next turn reads it |
 | `agent/runtime/src/` or either runtime Dockerfile | the images (§3) | retag the profile (§4), restart `podium-agent` |
 | a playbook or profile file in the profile directory | nothing | restart `podium-agent` (§4 says why) |
 | `deploy/run-host.sh`, `deploy/.env` | nothing | it is read on the next `stack-up` |
@@ -44,6 +45,16 @@ make build
 `make build` runs the web build and embeds it, so a UI change needs nothing else. The launcher
 starts whatever `PODIUM_BIN_DIR` in `deploy/.env` points at — check that it is this checkout
 before wondering why a rebuild changed nothing.
+
+**It does not build the assistant's runtime.** With `PODIUM_AGENT_HOST_RUNTIME` set, chats are
+answered by `agent/runtime/dist`, which holds the prompt and the tools' descriptions. After taking
+code, build that too, or the new conductor goes on answering with the old prompt:
+
+```sh
+make agent-runtime-dist
+```
+
+`stack-up` and `run-host.sh status` warn when it is older than its source.
 
 ## 3. The runtime images
 
