@@ -476,7 +476,7 @@ function OutcomeRow({
             ) : null}
           </span>
           {o.summary || o.routine ? (
-            <span className="mt-1.5 line-clamp-2 block text-sm leading-5 text-soft [overflow-wrap:anywhere]">
+            <span className="mt-1.5 line-clamp-2 text-sm leading-5 text-soft [overflow-wrap:anywhere]">
               {o.routine ? <span className="text-muted">{o.routine}{o.summary ? " · " : ""}</span> : null}
               {o.summary}
             </span>
