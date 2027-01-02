@@ -8,7 +8,6 @@ import { useViewer } from "../lib/identity";
 import { pageCategory } from "../lib/navigation";
 import { NotificationBell } from "./NotificationBell";
 import { useShell } from "./shell";
-import { ThemeToggle } from "./ThemeToggle";
 
 const PageActionsContext = createContext<HTMLDivElement | null>(null);
 
@@ -26,14 +25,14 @@ export function PageActions({ children }: { children: ReactNode }) {
 }
 
 /**
- * PageFrame is the product top bar: the page title, its group, its actions, the theme
- * switch, and the notifications bell, on one 64px row. The body scrolls underneath,
+ * PageFrame is the product top bar: the page title, its group, its actions and the
+ * notifications bell, on one 64px row. The body scrolls underneath,
  * except a bleed page (the chat), which keeps the height that remains.
  *
  * A narrow pane (a phone, or a tablet beside the sidebar) has no room for all of that on one
  * row: the title would be squeezed to nothing and the actions pushed off the edge. There the
  * bar keeps the title and the bell on top and drops the state and the actions to a second
- * row, and the theme switch lives in the navigation drawer instead.
+ * row.
  */
 export function PageFrame({
   title,
@@ -140,7 +139,6 @@ export function PageFrame({
             </div>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2 @2xl:ml-0">
-            <ThemeToggle className="hidden md:grid" />
             {who?.agentEnabled ? <NotificationBell /> : null}
           </div>
         </header>

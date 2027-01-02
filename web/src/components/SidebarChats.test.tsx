@@ -141,7 +141,7 @@ describe("SidebarChats", () => {
   });
 
   describe("the list", () => {
-    it("is one list, newest first, wherever each chat started", async () => {
+    it("keeps the chats had here apart from the ones apps and routines bring, each newest first", async () => {
       lists(
         row("c_web_old", 50, { title: "Refund policy wording" }),
         row("c_pr", 10, { title: "#349: Round tax per line item", origin: "github", login: "" }),
@@ -154,13 +154,16 @@ describe("SidebarChats", () => {
       await screen.findByText("Checkout tests failing");
       expect(rows().map((a) => a.getAttribute("href"))).toEqual([
         "/agent/chat/c_web_new",
+        "/agent/chat/a/pers_scout/c_scout",
+        "/agent/chat/c_web_old",
         "/agent/chat/c_slack",
         "/agent/chat/c_pr",
-        "/agent/chat/a/pers_scout/c_scout",
         "/agent/chat/c_routine",
-        "/agent/chat/c_web_old",
       ]);
-      // One list: no heading per source, and nothing to fold or page through.
+      const apps = screen.getByRole("region", { name: "Apps and routines" });
+      expect(within(apps).getAllByTestId("chat-row")).toHaveLength(3);
+      expect(within(screen.getByTestId("chat-list")).getAllByTestId("chat-row")).toHaveLength(3);
+      // Two lists and no more: no heading per source, and nothing to fold or page through.
       expect(screen.getByRole("heading", { name: "Chats" })).toBeInTheDocument();
       expect(screen.queryByTestId("chat-origin-web")).toBeNull();
       expect(screen.queryByRole("radiogroup")).toBeNull();
@@ -178,31 +181,46 @@ describe("SidebarChats", () => {
       expect(rows().map((a) => a.textContent)).toEqual(["Just made", "Spoken in"]);
     });
 
-    it("stops at twelve and leaves the rest to All chats", async () => {
+    it("does not let a busy app push the viewer's own chats out", async () => {
+      lists(
+        ...Array.from({ length: 30 }, (_, i) => row(`c_pr${i}`, i + 1, { title: `#${i}: Bump`, origin: "github", login: "" })),
+        row("c_mine", 500, { title: "Refund policy wording" }),
+      );
+      mount();
+      await screen.findByText("Refund policy wording");
+      expect(within(screen.getByTestId("chat-list")).getAllByTestId("chat-row")).toHaveLength(1);
+      expect(within(screen.getByTestId("chat-list-apps")).getAllByTestId("chat-row")).toHaveLength(6);
+    });
+
+    it("has no second list without a chat for it, and says so when only the first is empty", async () => {
+      lists(august);
+      const only = mount();
+      await screen.findByText("August numbers");
+      expect(screen.queryByRole("region", { name: "Apps and routines" })).toBeNull();
+      only.unmount();
+
+      lists(ticket);
+      mount();
+      expect(await screen.findByText(/No chats yet/)).toBeInTheDocument();
+      expect(within(screen.getByTestId("chat-list-apps")).getAllByTestId("chat-row")).toHaveLength(1);
+    });
+
+    it("stops at six and leaves the rest to All chats", async () => {
       lists(...Array.from({ length: 16 }, (_, i) => row(`c_${i}`, i + 1, { title: `Chat ${i}` })));
       mount();
       await screen.findByText("Chat 0");
-      expect(rows()).toHaveLength(12);
-      expect(rows().at(-1)).toHaveTextContent("Chat 11");
-      expect(screen.queryByText("Chat 12")).toBeNull();
-      expect(screen.getByTestId("chat-all")).toHaveTextContent("4 more");
+      expect(rows()).toHaveLength(6);
+      expect(rows().at(-1)).toHaveTextContent("Chat 5");
+      expect(screen.queryByText("Chat 6")).toBeNull();
     });
 
     it("always shows the open chat, however old it is", async () => {
       lists(...Array.from({ length: 16 }, (_, i) => row(`c_${i}`, i + 1, { title: `Chat ${i}` })));
       mount("/agent/chat/c_14");
       await screen.findByText("Chat 0");
-      expect(rows()).toHaveLength(13);
+      expect(rows()).toHaveLength(7);
       expect(rows().at(-1)).toHaveTextContent("Chat 14");
       expect(rows().at(-1)).toHaveAttribute("aria-current", "page");
-      expect(screen.getByTestId("chat-all")).toHaveTextContent("3 more");
-    });
-
-    it("says nothing about more when every chat fits", async () => {
-      lists(august, row("c_2", 5, { title: "Another" }));
-      mount();
-      await screen.findByText("August numbers");
-      expect(screen.getByTestId("chat-all")).not.toHaveTextContent("more");
     });
 
     it("leaves out a chat the workspace shares that the viewer has not opened", async () => {
@@ -315,15 +333,21 @@ describe("SidebarChats", () => {
       expect(within(rowOf("Login is flaky")).getByTestId("chat-row-mark")).toHaveAccessibleName("From Linear");
     });
 
-    it("sets a pull request's number and a ticket's identifier apart from its words", async () => {
-      lists(row("c_pr", 3, { title: "#349: Round tax per line item", origin: "github", login: "" }), ticket);
+    it("leads with the repository and number, the channel, or the ticket", async () => {
+      lists(
+        row("c_pr", 3, {
+          title: "#349: Round tax per line item",
+          origin: "github",
+          login: "",
+          surfaces: [{ kind: "github", label: "fernhill/storefront#349" }],
+        }),
+        row("c_slack", 4, { title: "Late parcels", origin: "slack", channel: "support", login: "" }),
+        ticket,
+      );
       mount();
-      const pr = await screen.findByText("#349");
-      expect(pr).toHaveClass("tabular-nums");
-      expect(rowOf("Round tax")).toHaveTextContent("#349 Round tax per line item");
-      expect(rowOf("Round tax")).not.toHaveTextContent("#349:");
+      await screen.findByText("storefront #349 · Round tax per line item");
+      expect(screen.getByText("#support · Late parcels")).toBeInTheDocument();
       // The ticket is named after the issue, not after the chat's stored title.
-      expect(screen.getByTestId("chat-row-ticket")).toHaveTextContent("EME-6");
       expect(rowOf("Login is flaky")).toHaveTextContent("EME-6 · Login is flaky");
     });
 
@@ -363,7 +387,7 @@ describe("SidebarChats", () => {
       expect(who).toHaveAttribute("title", "Ledger — Finance reviewer");
     });
 
-    it("counts what is unread, except in the chat that is open", async () => {
+    it("marks what is unread, except in the chat that is open", async () => {
       lists(
         row("c_a", 1, { title: "Mine", unreadCount: 2n }),
         row("c_b", 2, { title: "Busy", unreadCount: 250n }),
@@ -373,8 +397,8 @@ describe("SidebarChats", () => {
       mount("/agent/chat/c_open");
       await screen.findByText("Mine");
       expect(screen.getAllByTestId("chat-row-unread")).toHaveLength(2);
-      expect(within(rowOf("Mine")).getByTestId("chat-row-unread")).toHaveTextContent("2 unread");
-      expect(within(rowOf("Busy")).getByTestId("chat-row-unread")).toHaveTextContent("99+ unread");
+      expect(within(rowOf("Mine")).getByTestId("chat-row-unread")).toHaveAccessibleName("2 unread");
+      expect(within(rowOf("Busy")).getByTestId("chat-row-unread")).toHaveAccessibleName("99+ unread");
       expect(within(rowOf("Open")).queryByTestId("chat-row-unread")).toBeNull();
     });
 
@@ -394,9 +418,9 @@ describe("SidebarChats", () => {
     it("says the rest when it is pointed at: where, who started it, and the last thing said", async () => {
       lists(row("c_slack", 2, { title: "Late parcels", origin: "slack", channel: "support", startedBy: "carol", login: "", preview: "Where is order 1042?" }));
       mount();
-      const link = await screen.findByText("Late parcels");
+      const link = await screen.findByText("#support · Late parcels");
       // The row itself is one line: the preview is not in it.
-      expect(screen.getByTestId("chat-list")).not.toHaveTextContent("Where is order 1042?");
+      expect(screen.getByTestId("chat-list-apps")).not.toHaveTextContent("Where is order 1042?");
       await userEvent.hover(link);
       const tip = await screen.findByRole("tooltip");
       expect(tip).toHaveTextContent("Slack · #support · started by carol");
@@ -714,7 +738,7 @@ describe("SidebarChats", () => {
       setChatRailHidden.mockResolvedValue({});
       const user = userEvent.setup();
       mount("/agent/chat/c_eme6");
-      await screen.findByText("Login is flaky");
+      await screen.findByText("EME-6 · Login is flaky");
       await user.click(screen.getByRole("button", { name: "Actions for EME-6 Login is flaky" }));
       expect(screen.queryByTestId("chat-rename")).toBeNull();
       expect(screen.queryByTestId("chat-leave")).toBeNull();
@@ -732,7 +756,7 @@ describe("SidebarChats", () => {
     it("does not rename a ticket on a double click", async () => {
       lists(ticket);
       mount();
-      await userEvent.dblClick(await screen.findByText("Login is flaky"));
+      await userEvent.dblClick(await screen.findByText("EME-6 · Login is flaky"));
       expect(screen.queryByTestId("chat-title-input")).toBeNull();
     });
 

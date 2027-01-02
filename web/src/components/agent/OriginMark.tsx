@@ -1,6 +1,7 @@
 import { Building2, Inbox, Repeat, Users } from "lucide-react";
 import linear from "../../assets/marks/linear.svg";
 import slack from "../../assets/marks/slack.svg";
+import { cn } from "../../lib/utils";
 
 /**
  * OriginMark is the sign of where a list of chats lives, on a 22px tile inverted against the
@@ -9,12 +10,18 @@ import slack from "../../assets/marks/slack.svg";
  * and GitHub are drawn here, in currentColor, for that reason; Slack and Linear keep their
  * own colours, which read on either tile. The source's name is always beside it or in the
  * tooltip, so it has no label.
+ *
+ * `quiet` is the sidebar's: a 20px white tile with a hairline, the same in both themes, so a
+ * column of them does not outweigh the titles beside it.
  */
-export function OriginMark({ origin }: { origin: string }) {
+export function OriginMark({ origin, quiet = false }: { origin: string; quiet?: boolean }) {
   return (
     <span
       aria-hidden
-      className="grid size-[22px] shrink-0 place-items-center rounded-sm bg-fg text-raised"
+      className={cn(
+        "grid shrink-0 place-items-center rounded-sm",
+        quiet ? "size-5 border border-line-strong bg-white text-[#19232d]" : "size-[22px] bg-fg text-raised",
+      )}
     >
       <Glyph origin={origin} />
     </span>

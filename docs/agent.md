@@ -3919,11 +3919,14 @@ personal assistants the name in the heading is a picker, and `/?assistant=<id>` 
 Somebody whose roles do not include routines sees only the box and *Needs you*. `/agent/chat`
 with no chat in it redirects to Home.
 
-**The chats are in the sidebar**, under the work pages: the viewer's conversations in one list,
-newest first, wherever each started. A row carries only what sets its chat apart: the mark of
-where it lives when that is not the web (Slack, GitHub, Linear, a routine), the assistant it is
-with, that it is shared, that it is running, and what is unread. The sidebar lists the latest
-twelve, and always the open one. **All chats** (`/agent/chats`), at the head of that list, is
+**The chats are in the sidebar**, under the work pages, in two lists, each newest first.
+**Chats** are the conversations had in Podium itself. **Apps and routines** are the ones that
+arrive by themselves: Slack threads, pull requests, Linear issues and routines' runs, each led by
+its channel, repository and number, or ticket. They are apart so that a busy repository does not
+push the viewer's own chats out of sight. A row carries only what sets its chat apart: the mark of
+the app it lives in, the assistant it is with, that it is shared, that it is running, and that
+something in it is unread. Each list has its latest six, and always the open one. **All chats**
+(`/agent/chats`), at the head of both, is
 every conversation the viewer can open in one table, with a search, a filter for whose it is
 (*Your chats*, *Shared with you*, *Workspace*), one for the source and one for the assistant;
 its filters are in the address, so a filtered view can be linked. The sidebar's search looks

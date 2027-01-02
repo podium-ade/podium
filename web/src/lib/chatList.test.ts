@@ -3,6 +3,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ChatCountSchema, ChatSchema, type Chat } from "../gen/podium/agent/v1/agent_pb";
 import {
+  fromApps,
   HOUSE,
   NO_FILTERS,
   SIDEBAR_CHATS,
@@ -21,6 +22,8 @@ import {
   sectionKey,
   shortName,
   shortWhen,
+  rowLead,
+  rowTitle,
   sidebarChats,
   sidebarMark,
   sourceCounts,
@@ -206,14 +209,14 @@ describe("the app sidebar's chats", () => {
   });
 
   it("lists the viewer's chats newest first, wherever each started", () => {
-    const { shown, more } = sidebarChats(CHATS, "");
+    const { shown, more } = sidebarChats(CHATS, "", 20);
     // Web chats, a shared one, a pull request, Slack threads, a routine's and an assistant's: one list.
     expect(shown.map((c) => c.id)).toEqual(["web-new", "shared", "pr", "slack", "routine", "linked", "scout", "web-old"]);
     expect(more).toBe(0);
   });
 
   it("leaves a chat the workspace shares, and the viewer never opened, to All chats", () => {
-    const { shown, more } = sidebarChats(CHATS, "");
+    const { shown, more } = sidebarChats(CHATS, "", 20);
     expect(shown.map((c) => c.id)).not.toContain("ws");
     // It is not counted as one more of theirs, either.
     expect(more).toBe(0);
@@ -252,6 +255,26 @@ describe("the app sidebar's chats", () => {
     const given = [chat("old", 50), chat("new", 1)];
     sidebarChats(given, "");
     expect(given.map((c) => c.id)).toEqual(["old", "new"]);
+  });
+
+  it("tells a chat had here from one an app or a routine brought", () => {
+    expect(fromApps({ routineId: "", origin: "" })).toBe(false);
+    expect(fromApps({ routineId: "", origin: "web" })).toBe(false);
+    for (const origin of ["slack", "github", "linear"]) expect(fromApps({ routineId: "", origin })).toBe(true);
+    expect(fromApps({ routineId: "rt_1", origin: "web" })).toBe(true);
+  });
+
+  it("says where a row's chat is before its title, once", () => {
+    const surfaces = [{ kind: "github", label: "fernhill/storefront#349" }];
+    const pr = chat("pr", 1, { origin: "github", title: "#349: Round tax", surfaces });
+    expect([rowLead(pr), rowTitle(pr)]).toEqual(["storefront #349", "Round tax"]);
+    // A server that names no repository still gives the number, and a bare number is the whole row.
+    const bare = chat("pr", 1, { origin: "github", title: "#349" });
+    expect([rowLead(bare), rowTitle(bare)]).toEqual(["#349", ""]);
+    const slack = chat("s", 1, { origin: "slack", title: "Late parcels", channel: "#ops" });
+    expect([rowLead(slack), rowTitle(slack)]).toEqual(["#ops", "Late parcels"]);
+    const web = chat("w", 1, { origin: "web", title: "#1: my list" });
+    expect([rowLead(web), rowTitle(web)]).toEqual(["", "#1: my list"]);
   });
 
   it("marks a row with where its chat lives, and a web chat with nothing", () => {

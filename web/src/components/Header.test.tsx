@@ -215,18 +215,30 @@ describe("Header", () => {
 
     await openSetup();
     expect(panel()).toHaveAttribute("data-nav-panel", "setup");
-    // Setup replaces the work pages and the chats; its own way in steps aside.
+    // Setup replaces the work pages and the chats; its own way in stays, pressed.
     expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Chats" })).toBeNull();
-    expect(screen.queryByTestId("nav-setup")).toBeNull();
+    expect(screen.getByTestId("nav-setup")).toHaveAttribute("aria-pressed", "true");
     // Opening a panel goes nowhere.
     expect(screen.getByTestId("where")).toHaveTextContent("/");
 
     await backToWork();
     expect(panel()).toHaveAttribute("data-nav-panel", "work");
     expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
-    expect(screen.getByTestId("nav-setup")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-setup")).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
+
+    // The same button goes back, too.
+    await openSetup();
+    await openSetup();
+    expect(panel()).toHaveAttribute("data-nav-panel", "work");
+    expect(screen.getByTestId("nav-setup")).toHaveFocus();
+  });
+
+  it("carries the theme switch at its foot, and the role under a person's name", () => {
+    mount({ ...human, roles: [RoleAdmin] });
+    expect(screen.getByRole("button", { name: /Switch to (dark|light) theme/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bob" })).toHaveTextContent("Admin");
   });
 
   it("slides a panel in only once one has replaced the other", async () => {

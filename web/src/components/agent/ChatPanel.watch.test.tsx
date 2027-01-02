@@ -164,9 +164,9 @@ describe("the sidebar's Viewing entry and the chat's Watch", () => {
     await user.click(await screen.findByTestId("chat-watch"));
     await waitFor(() => expect(setChatWatched).toHaveBeenCalledWith({ chatId: "c_routine", watched: true }));
 
-    const list = screen.getByTestId("chat-list");
     await waitFor(() => expect(screen.queryByTestId("chat-viewing")).not.toBeInTheDocument());
-    expect(list).toHaveTextContent("Fix failing CI");
+    // A routine's chat is listed with what apps and routines bring.
+    expect(await screen.findByTestId("chat-list-apps")).toHaveTextContent("Fix failing CI");
     // The header offers Unwatch for a watched chat, and so does its row.
     expect(screen.getByTestId("chat-watch")).toHaveTextContent("Unwatch");
     await user.click(screen.getByRole("button", { name: "Actions for Fix failing CI" }));

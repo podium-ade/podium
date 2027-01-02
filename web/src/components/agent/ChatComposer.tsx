@@ -36,7 +36,6 @@ import {
 } from "../../lib/mentions";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
-import { Kbd } from "../ui/kbd";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "../ui/sheet";
 import { Tooltip } from "../ui/tooltip";
 import { AgentPicker } from "./AgentPicker";
@@ -503,14 +502,6 @@ export function ChatComposer({
             />
 
             <div className="ml-auto flex items-center gap-2">
-              {/* By the composer's width, not the window's: beside the desktop the composer is narrow on a wide screen. */}
-              <p className="hidden items-center gap-1 text-2xs text-faint @[40rem]:flex">
-                <Kbd>Enter</Kbd> sends
-                <span className="px-0.5">·</span>
-                <Kbd>Shift</Kbd>
-                <Kbd>Enter</Kbd> newline
-              </p>
-
               {running && onStop ? (
                 <Tooltip label="Stop the answer">
                   <Button

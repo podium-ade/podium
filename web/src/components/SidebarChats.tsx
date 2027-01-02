@@ -1,15 +1,19 @@
 import { myChats } from "../lib/chatQueries";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Ellipsis, EyeOff, LogOut, MessagesSquare, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ChevronRight, Ellipsis, EyeOff, LogOut, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import type { Chat } from "../gen/podium/agent/v1/agent_pb";
 import {
   chatPath,
+  fromApps,
   matchesSearch,
   newestFirst,
   openChatAt,
+  rowLead,
+  rowTitle,
   shortName,
+  SIDEBAR_APPS,
   sidebarChats,
   sidebarMark,
   sourceName,
@@ -22,7 +26,6 @@ import { can } from "../lib/rbac";
 import { canWrite, roleOf, sharedByLabel, unread } from "../lib/sharing";
 import { cn } from "../lib/utils";
 import { OriginMark } from "./agent/OriginMark";
-import { TicketTitle } from "./agent/chat/Ticket";
 import { ViewingEntry } from "./agent/chat/ViewingEntry";
 import { useShell } from "./shell";
 import { Skeleton } from "./Skeleton";
@@ -52,12 +55,21 @@ const MAX_CHAT_TITLE = 80;
 /** SEARCH_HITS is how many matching chats the sidebar's search lists before All chats takes over. */
 const SEARCH_HITS = 6;
 
-const row =
-  "flex min-h-11 items-center gap-2 rounded-md border border-transparent px-3 text-sm md:min-h-9";
+/** SectionHead names a list of chats, with room for one action at its end. */
+function SectionHead({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-2 pl-3 md:min-h-9">
+      <h2 className="text-xs font-semibold tracking-[0.08em] text-faint uppercase">{children}</h2>
+      {action}
+    </div>
+  );
+}
 
 /**
- * SidebarChats is the viewer's conversations in the app sidebar: one list, newest first,
- * wherever each started, with All chats above it for the rest and for finding one.
+ * SidebarChats is the viewer's conversations in the app sidebar, in two lists, each newest
+ * first. **Chats** are the ones had here, in Podium's own box. **Apps and routines** are the ones
+ * that arrive by themselves: Slack threads, pull requests, tickets and routines' runs. Together
+ * they would be one list of whichever app is busiest. All chats, above both, has every one.
  *
  * It is every chat of theirs across every assistant, because the sidebar is the same on every
  * page. A row says what sets its chat apart and nothing else: where it lives when that is not
@@ -170,9 +182,12 @@ export function SidebarChats({
   const list = chats.data?.chats ?? [];
   const searching = query !== "";
   const hits = searching ? newestFirst(list.filter((c) => matchesSearch(c, query))) : [];
-  const { shown, more } = searching
-    ? { shown: hits.slice(0, SEARCH_HITS), more: Math.max(0, hits.length - SEARCH_HITS) }
-    : sidebarChats(list, active);
+  // A search looks for one conversation, wherever it is: its matches are one list.
+  const shown = searching
+    ? hits.slice(0, SEARCH_HITS)
+    : sidebarChats(list.filter((c) => !fromApps(c)), active).shown;
+  const apps = searching ? [] : sidebarChats(list.filter(fromApps), active, SIDEBAR_APPS).shown;
+  const more = Math.max(0, hits.length - SEARCH_HITS);
   const all = searching ? `/agent/chats?q=${encodeURIComponent(query)}` : "/agent/chats";
   // The open chat has no row when it is not one of the viewer's: the conversation says what
   // it is, and the list says so at its head.
@@ -181,10 +196,33 @@ export function SidebarChats({
   const deleteStopsTask = pendingDelete?.turnRunning === true || pendingDelete?.taskRunning === true;
   const viewerLogin = viewer?.login ?? "";
 
+  const chatRow = (c: Chat) => (
+    <ChatRow
+      key={c.id}
+      chat={c}
+      active={c.id === active}
+      arrived={known !== null && !known.has(c.id)}
+      viewerLogin={viewerLogin}
+      deleting={remove.isPending && remove.variables?.id === c.id}
+      onNavigate={onNavigate}
+      onRename={(title) => rename.mutateAsync({ id: c.id, title }).then(() => undefined)}
+      onArrived={() => settled(c.id)}
+      onDelete={(from) => {
+        deleteFrom.current = from;
+        setPendingDelete(c);
+        setDeleteOpen(true);
+      }}
+      onLeave={() => leave.mutate(c)}
+      onHide={() => hide.mutate(c)}
+      onUnwatch={() => unwatch.mutate(c)}
+    />
+  );
+
   return (
-    <section aria-label="Chats" className="mt-3 flex min-h-0 flex-col border-t border-border pt-2">
-      <div className="flex min-h-11 items-center justify-between gap-2 pr-1 pl-3 md:min-h-10">
-        <h2 className="text-xs font-bold tracking-[0.08em] text-muted uppercase">Chats</h2>
+    <>
+    <section aria-label="Chats" className="mt-3 flex flex-col gap-0.5">
+      <SectionHead
+        action={
         <Tooltip label="New chat">
           <Link
             to="/"
@@ -192,12 +230,15 @@ export function SidebarChats({
             data-testid="chat-new"
             aria-label="New chat"
             onClick={onNavigate}
-            className="grid size-11 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg md:size-8"
+            className="grid size-11 place-items-center rounded-md text-muted hover:bg-panel hover:text-fg md:size-9"
           >
             <Plus aria-hidden className="size-4" />
           </Link>
         </Tooltip>
-      </div>
+        }
+      >
+        Chats
+      </SectionHead>
 
       <Link
         ref={allRef}
@@ -207,26 +248,25 @@ export function SidebarChats({
         aria-current={!searching && pathname === "/agent/chats" ? "page" : undefined}
         onClick={onNavigate}
         className={cn(
-          row,
-          "group/all font-semibold text-soft hover:border-border hover:bg-raised hover:text-fg",
-          !searching && pathname === "/agent/chats" && "border-line-strong bg-raised text-fg hover:border-line-strong",
+          "group/all flex min-h-11 items-center gap-2 rounded-md border border-transparent px-3 text-xs text-muted md:min-h-9",
+          "hover:border-border hover:bg-panel hover:text-fg",
+          !searching && pathname === "/agent/chats" && "border-line-strong bg-panel font-bold text-fg hover:border-line-strong",
         )}
       >
-        <MessagesSquare aria-hidden className="size-4 shrink-0 text-muted" />
-        <span className="min-w-0 flex-1 truncate">{searching ? "Search all chats" : "All chats"}</span>
+        <span className="min-w-0 truncate">{searching ? "Search all chats" : "All chats"}</span>
+        <ChevronRight
+          aria-hidden
+          className="size-3 shrink-0 stroke-2 transition-transform duration-150 group-hover/all:translate-x-0.5 motion-reduce:transition-none"
+        />
         {more > 0 ? (
-          <span className="text-xs font-normal text-muted tabular-nums">
+          <span className="ml-auto tabular-nums">
             <span className="sr-only">, </span>
             {more} more
           </span>
         ) : null}
-        <ChevronRight
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted transition-transform duration-150 group-hover/all:translate-x-0.5 motion-reduce:transition-none"
-        />
       </Link>
 
-      <ul data-testid="chat-list" className="mt-0.5 flex flex-col gap-0.5">
+      <ul data-testid="chat-list" className="flex flex-col gap-0.5">
         {chats.isPending
           ? Array.from({ length: 5 }, (_, i) => (
               <li key={i} className="flex h-9 items-center px-3" aria-hidden>
@@ -243,28 +283,18 @@ export function SidebarChats({
             {searching ? "None of your chats match." : "No chats yet. Start one from Home and it appears here."}
           </li>
         ) : null}
-        {shown.map((c) => (
-          <ChatRow
-            key={c.id}
-            chat={c}
-            active={c.id === active}
-            arrived={known !== null && !known.has(c.id)}
-            viewerLogin={viewerLogin}
-            deleting={remove.isPending && remove.variables?.id === c.id}
-            onNavigate={onNavigate}
-            onRename={(title) => rename.mutateAsync({ id: c.id, title }).then(() => undefined)}
-            onArrived={() => settled(c.id)}
-            onDelete={(from) => {
-              deleteFrom.current = from;
-              setPendingDelete(c);
-              setDeleteOpen(true);
-            }}
-            onLeave={() => leave.mutate(c)}
-            onHide={() => hide.mutate(c)}
-            onUnwatch={() => unwatch.mutate(c)}
-          />
-        ))}
+        {shown.map(chatRow)}
       </ul>
+    </section>
+
+    {apps.length > 0 ? (
+      <section aria-label="Apps and routines" className="mt-3 flex flex-col gap-0.5">
+        <SectionHead>Apps and routines</SectionHead>
+        <ul data-testid="chat-list-apps" className="flex flex-col gap-0.5">
+          {apps.map(chatRow)}
+        </ul>
+      </section>
+    ) : null}
 
       <Dialog
         open={deleteOpen}
@@ -327,7 +357,7 @@ export function SidebarChats({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   );
 }
 
@@ -470,8 +500,8 @@ function ChatRow({
   const running = chat.turnRunning || chat.taskRunning;
   const mark = sidebarMark(chat);
   const shared = sharedByLabel(chat) || (chat.sharedWithMe ? `shared by ${chat.login}` : "");
-  // A pull request's title leads with its number: the handle people say out loud, set apart.
-  const pr = chat.origin === "github" ? /^#(\d+)(?::\s*(.+))?$/.exec(chat.title) : null;
+  const lead = rowLead(chat);
+  const words = rowTitle(chat);
   const title = chat.title || "Untitled chat";
   const where = chat.channel ? `#${chat.channel}` : "";
   const hint = (
@@ -507,7 +537,7 @@ function ChatRow({
       className={cn(
         "group relative flex items-center rounded-md border transition-colors duration-150",
         arrived && "chat-row-in",
-        active ? "border-line-strong bg-raised" : "border-transparent hover:border-border hover:bg-raised",
+        active ? "border-line-strong bg-panel" : "border-transparent hover:border-border hover:bg-panel",
       )}
     >
       <Tooltip label={hint} side="right">
@@ -533,15 +563,7 @@ function ChatRow({
               active ? "font-bold text-fg" : unreadCount > 0 ? "font-semibold text-fg" : "text-soft group-hover:text-fg",
             )}
           >
-            {ticket ? (
-              <TicketTitle ticket={ticket} fallback={title} />
-            ) : pr && pr[2] ? (
-              <>
-                <span className="font-semibold text-muted tabular-nums">#{pr[1]}</span> {pr[2]}
-              </>
-            ) : (
-              title
-            )}
+            {[lead, words].filter(Boolean).join(" · ")}
           </span>
           {/* What sets this chat apart, at the end of the row. The actions button takes the
               same place on hover, and these step out of its way. */}
@@ -556,7 +578,7 @@ function ChatRow({
               <span
                 data-testid="chat-row-assistant"
                 title={chat.personalityDisplay}
-                className="max-w-16 truncate text-xs text-muted"
+                className="max-w-20 truncate text-xs text-muted"
               >
                 {shortName(chat.personalityDisplay)}
               </span>
@@ -568,7 +590,7 @@ function ChatRow({
             ) : null}
             {mark ? (
               <span data-testid="chat-row-mark" role="img" aria-label={`From ${sourceName(mark)}`}>
-                <OriginMark origin={mark} />
+                <OriginMark origin={mark} quiet />
               </span>
             ) : null}
             {ticket?.waitingOnMe ? (
@@ -576,23 +598,22 @@ function ChatRow({
                 data-testid="chat-row-waiting"
                 role="img"
                 aria-label="Waiting on you"
-                className="size-2 rounded-full bg-warn"
+                className="size-1.5 rounded-full bg-warn"
               />
             ) : null}
             {running ? (
-              <span role="img" aria-label="Running" className="relative inline-flex size-2">
+              <span role="img" aria-label="Running" className="relative inline-flex size-1.5">
                 <span aria-hidden className="absolute inline-flex size-full animate-ping rounded-full bg-run opacity-60" />
-                <span aria-hidden className="relative inline-flex size-2 rounded-full bg-run" />
+                <span aria-hidden className="relative inline-flex size-1.5 rounded-full bg-run" />
               </span>
             ) : null}
             {unreadCount > 0 ? (
               <span
                 data-testid="chat-row-unread"
-                className="min-w-5 rounded-sm bg-accent px-1.5 text-center text-2xs leading-4 font-semibold text-accent-ink tabular-nums"
-              >
-                {unreadCount > 99 ? "99+" : unreadCount}
-                <span className="sr-only"> unread</span>
-              </span>
+                role="img"
+                aria-label={`${unreadCount > 99 ? "99+" : unreadCount} unread`}
+                className="size-[7px] rounded-[1px] bg-fg"
+              />
             ) : null}
           </span>
         </Link>
@@ -605,7 +626,7 @@ function ChatRow({
               type="button"
               data-testid="chat-actions"
               aria-label={`Actions for ${title}`}
-              className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-panel hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-panel data-[state=open]:opacity-100 max-md:size-11 max-md:opacity-100"
+              className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-raised data-[state=open]:opacity-100 max-md:size-11 max-md:opacity-100"
             >
               <Ellipsis className="size-4" />
             </button>

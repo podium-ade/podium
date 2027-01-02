@@ -13,7 +13,7 @@ import { flushSync } from "react-dom";
 import { ArrowLeft, ChevronDown, ChevronRight, LogOut, MessagesSquare, SlidersHorizontal, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
-import { can } from "../lib/rbac";
+import { can, canonicalRole, roleLabel } from "../lib/rbac";
 import { IdentityKind } from "../gen/podium/v1/identity_pb";
 import { useViewer, viewerLabel, type Viewer } from "../lib/identity";
 import { useNotificationList } from "../hooks/useNotifications";
@@ -89,6 +89,7 @@ function Item({
   query,
   onNavigate,
   collapsed,
+  compact = false,
   count = 0,
   countLabel = "",
 }: {
@@ -96,6 +97,8 @@ function Item({
   query: string;
   onNavigate: () => void;
   collapsed: boolean;
+  /** compact is a page inside a headed group, a size under the work pages. */
+  compact?: boolean;
   /** count is what is waiting on the viewer behind this page; zero draws nothing. */
   count?: number;
   countLabel?: string;
@@ -112,9 +115,10 @@ function Item({
       onClick={onNavigate}
       className={cn(
         "relative flex min-h-11 items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
-        "hover:border-border hover:bg-raised hover:text-fg",
+        "hover:border-border hover:bg-panel hover:text-fg",
+        compact && !collapsed && "text-sm md:min-h-9",
         collapsed && "md:justify-center md:px-0",
-        isActive && "border-line-strong bg-raised font-[720] text-fg hover:border-line-strong hover:bg-raised hover:text-fg",
+        isActive && "border-line-strong bg-panel font-bold text-fg hover:border-line-strong",
       )}
     >
       <NavIcon name={page.icon} />
@@ -126,9 +130,9 @@ function Item({
           data-testid={`nav-count-${page.id}`}
           aria-hidden
           className={cn(
-            "min-w-5 rounded-sm bg-accent px-1.5 text-center text-2xs leading-4 font-semibold text-accent-ink tabular-nums",
+            "grid h-5 min-w-5 place-items-center rounded-sm bg-run-bg px-2 text-xs font-semibold text-run tabular-nums",
             // A collapsed sidebar has no room for a number beside the icon: it rides its corner.
-            collapsed && "md:absolute md:top-1 md:right-0.5 md:min-w-4 md:px-1",
+            collapsed && "md:absolute md:top-1 md:right-0.5 md:h-4 md:min-w-4 md:px-1 md:text-2xs",
           )}
         >
           {count > 99 ? "99+" : count}
@@ -168,7 +172,7 @@ function Folder({
     <div
       data-nav-group={group.id}
       className={cn(
-        "mt-1 first:mt-0",
+        "mt-2 first:mt-0",
         collapsed && "md:mt-2 md:border-t md:border-border md:pt-2 md:first:mt-0 md:first:border-t-0 md:first:pt-0",
       )}
     >
@@ -178,8 +182,8 @@ function Folder({
         aria-controls={id}
         onClick={onToggle}
         className={cn(
-          "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-transparent px-3 text-left text-xs font-bold tracking-[0.08em] text-muted uppercase md:min-h-10",
-          "hover:border-border hover:bg-raised hover:text-fg",
+          "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-transparent px-3 text-left text-xs font-semibold tracking-[0.08em] text-faint uppercase md:min-h-8",
+          "group/folder hover:text-fg",
           collapsed && "md:hidden",
         )}
       >
@@ -187,8 +191,9 @@ function Folder({
         <ChevronDown
           aria-hidden
           className={cn(
-            "size-4 shrink-0 stroke-[1.8] transition-transform duration-150 ease-out motion-reduce:transition-none",
-            !open && "-rotate-90",
+            "size-3.5 shrink-0 stroke-2 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none",
+            // An open group is a plain heading until it is pointed at; a closed one says so.
+            open ? "md:opacity-0 md:group-hover/folder:opacity-100 md:group-focus-visible/folder:opacity-100" : "-rotate-90",
           )}
         />
       </button>
@@ -221,28 +226,29 @@ const shortcutLabel =
  * Wordmark is the product's name beside its mark. Podium's own is set lowercase with an accent
  * dot; a renamed deployment ("Acme AI") is written as its admin typed it.
  */
-function Wordmark({ collapsed }: { collapsed: boolean }) {
+function Wordmark({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
   const brand = useBrand();
   return (
     <div
       className={cn(
-        "flex h-16 shrink-0 items-center border-b border-border bg-panel px-4 text-[1.35rem] tracking-[-0.04em]",
-        collapsed && "md:justify-center md:px-0",
+        "flex h-16 shrink-0 items-center gap-2.5 pr-2 pl-4",
+        collapsed && "md:h-auto md:flex-col md:gap-2 md:px-0 md:pt-4 md:pb-2",
       )}
     >
-      <PodiumMark className="size-9" />
+      <PodiumMark className="size-7" />
       {brand === HOUSE_NAME ? (
-        <span className={cn("ml-3 text-[1.35rem] font-[760] text-fg", collapsed && "md:hidden")}>
+        <span className={cn("min-w-0 flex-1 truncate text-lg font-bold tracking-tight text-fg", collapsed && "md:hidden")}>
           podium<span className="text-accent">.</span>
         </span>
       ) : (
         <span
-          className={cn("ml-3 min-w-0 truncate text-[1.2rem] font-[700] tracking-[-0.02em] text-fg", collapsed && "md:hidden")}
+          className={cn("min-w-0 flex-1 truncate text-lg font-bold tracking-tight text-fg", collapsed && "md:hidden")}
           title={brand}
         >
           {brand}
         </span>
       )}
+      {children}
     </div>
   );
 }
@@ -427,6 +433,7 @@ export function Header() {
       query={q}
       onNavigate={navigated}
       collapsed={collapsed}
+      compact={groupOf(page.to) !== WORK}
       count={page.id === "reminders" ? due : 0}
       countLabel="due"
     />
@@ -457,16 +464,31 @@ export function Header() {
         id="app-nav"
         aria-label="Primary application navigation"
         className={cn(
-          "z-40 flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-panel text-fg",
+          "z-40 flex h-full w-[280px] shrink-0 flex-col border-r border-border bg-rail text-fg",
           collapsed && "md:w-[72px]",
-          "max-md:fixed max-md:top-16 max-md:bottom-0 max-md:left-0 max-md:h-auto max-md:w-[min(280px,84vw)] max-md:shadow-[10px_0_28px_#0002]",
+          "max-md:fixed max-md:top-16 max-md:bottom-0 max-md:left-0 max-md:h-auto max-md:w-[min(300px,84vw)] max-md:shadow-[10px_0_28px_#0002]",
           navOpen ? "max-md:flex" : "max-md:hidden",
         )}
       >
-        <Wordmark collapsed={collapsed} />
+        <Wordmark collapsed={collapsed}>
+          <button
+            type="button"
+            aria-pressed={collapsed}
+            aria-controls="app-nav"
+            aria-label={collapseLabel}
+            title={collapseLabel}
+            onClick={() => {
+              setQuery("");
+              toggleCollapsed();
+            }}
+            className="hidden size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-panel hover:text-fg md:grid"
+          >
+            <CollapseIcon className={cn(collapsed && "rotate-180")} />
+          </button>
+        </Wordmark>
 
         {who ? (
-          <div role="search" className="px-2 pt-3">
+          <div role="search" className="px-2 pb-0.5">
             <div className={cn("relative", collapsed && "md:hidden")}>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
               <label className="sr-only" htmlFor="nav-search">
@@ -476,7 +498,8 @@ export function Header() {
                 ref={inputRef}
                 id="nav-search"
                 type="search"
-                placeholder="Search"
+                placeholder={chatty ? "Search chats and pages" : "Search pages"}
+                title={`Search (${shortcutLabel})`}
                 autoComplete="off"
                 spellCheck={false}
                 aria-controls="app-nav-list"
@@ -484,17 +507,11 @@ export function Header() {
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onSearchKey}
                 className={cn(
-                  "peer block min-h-11 w-full rounded-md border border-border bg-background pr-16 pl-10 text-sm text-fg placeholder:text-muted",
-                  "hover:border-line-strong focus-visible:border-line-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "peer block min-h-11 w-full rounded-md border border-line-strong bg-panel pr-3 pl-10 text-sm text-fg placeholder:text-muted",
+                  "hover:border-muted focus-visible:border-line-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   "[&::-webkit-search-cancel-button]:appearance-none",
                 )}
               />
-              <kbd
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded-sm md:block border border-border bg-raised px-1.5 font-mono text-xs leading-5 font-semibold whitespace-nowrap text-muted peer-[:not(:placeholder-shown)]:hidden"
-              >
-                {shortcutLabel}
-              </kbd>
             </div>
             <button
               type="button"
@@ -502,7 +519,7 @@ export function Header() {
               title="Search pages"
               onClick={openSearch}
               className={cn(
-                "hidden min-h-11 w-full place-items-center rounded-md border border-transparent text-soft hover:border-border hover:bg-raised hover:text-fg",
+                "hidden min-h-11 w-full place-items-center rounded-md border border-transparent text-soft hover:border-border hover:bg-panel hover:text-fg",
                 collapsed && "md:grid",
               )}
             >
@@ -518,7 +535,7 @@ export function Header() {
           onKeyDown={onListKey}
           onClickCapture={onListClick}
           onDoubleClickCapture={onListClick}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-1.5 pb-3"
         >
           {q ? (
             // A search looks through both panels at once, and through the chats.
@@ -555,8 +572,8 @@ export function Header() {
                   title="Back to work"
                   onClick={() => swapPanel("work")}
                   className={cn(
-                    "mb-2 flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-semibold text-fg",
-                    "hover:border-border hover:bg-raised",
+                    "mb-2 flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base text-soft",
+                    "hover:border-border hover:bg-panel hover:text-fg",
                     collapsed && "md:justify-center md:px-0",
                   )}
                 >
@@ -582,8 +599,8 @@ export function Header() {
                   aria-current={pathname === "/agent/chats" ? "page" : undefined}
                   className={cn(
                     "mt-2 hidden min-h-11 place-items-center rounded-md border border-transparent border-t-border pt-2 text-soft md:grid",
-                    "hover:bg-raised hover:text-fg",
-                    pathname === "/agent/chats" && "bg-raised text-fg",
+                    "hover:bg-panel hover:text-fg",
+                    pathname === "/agent/chats" && "bg-panel text-fg",
                   )}
                 >
                   <MessagesSquare aria-hidden className="size-[18px] stroke-[1.8]" />
@@ -596,18 +613,20 @@ export function Header() {
           )}
         </nav>
 
-        {setup.length > 0 && work && !onSetup && !q ? (
-          <div className="border-t border-border px-2 pt-2 md:pb-0 max-md:pb-2">
+        {setup.length > 0 && work && !q ? (
+          <div className="border-t border-border px-2 pt-2">
             <button
               ref={setupRef}
               type="button"
               data-testid="nav-setup"
               aria-label="Setup"
               title="Setup: assistants, access, compute and the organization"
-              onClick={() => swapPanel("setup")}
+              aria-pressed={onSetup}
+              onClick={() => swapPanel(onSetup ? "work" : "setup")}
               className={cn(
                 "group/setup flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-left text-base font-normal text-soft",
-                "hover:border-border hover:bg-raised hover:text-fg",
+                "hover:border-border hover:bg-panel hover:text-fg",
+                onSetup && "border-border bg-panel text-fg",
                 collapsed && "md:justify-center md:px-0",
               )}
             >
@@ -616,7 +635,7 @@ export function Header() {
               <ChevronRight
                 aria-hidden
                 className={cn(
-                  "size-4 shrink-0 stroke-[1.8] text-muted transition-transform duration-150 group-hover/setup:translate-x-0.5 motion-reduce:transition-none",
+                  "size-3.5 shrink-0 stroke-2 text-muted transition-transform duration-150 group-hover/setup:translate-x-0.5 motion-reduce:transition-none",
                   collapsed && "md:hidden",
                 )}
               />
@@ -626,37 +645,15 @@ export function Header() {
 
         <div
           className={cn(
-            "hidden p-2 md:block",
-            setup.length > 0 && work && !onSetup && !q ? "pt-0.5" : "border-t border-border",
+            "flex items-center gap-0.5 p-2",
+            setup.length > 0 && work && !q ? "pt-0.5" : "border-t border-border",
+            collapsed && "md:flex-col-reverse",
           )}
         >
-          <button
-            type="button"
-            aria-pressed={collapsed}
-            aria-controls="app-nav"
-            aria-label={collapseLabel}
-            title={collapseLabel}
-            onClick={() => {
-              setQuery("");
-              toggleCollapsed();
-            }}
-            className={cn(
-              "flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent px-3 text-base font-normal text-soft",
-              "hover:border-border hover:bg-raised hover:text-fg",
-              collapsed && "justify-center px-0",
-            )}
-          >
-            <CollapseIcon className={cn(collapsed && "rotate-180")} />
-            <span className={cn(collapsed && "hidden")}>{collapseLabel}</span>
-          </button>
-        </div>
-
-        <div className="mt-auto flex items-center gap-2 border-t border-border p-2">
           <div className="min-w-0 flex-1">
             <AccountMenu who={who} collapsed={collapsed} />
           </div>
-          {/* A phone's top bar has no room for the theme switch, so the drawer carries it. */}
-          <ThemeToggle className="md:hidden" />
+          <ThemeToggle />
         </div>
       </aside>
     </>
@@ -665,7 +662,11 @@ export function Header() {
 
 function accountSubtitle(who: Viewer | undefined, label: string) {
   if (!who) return __PODIUM_VERSION__;
-  if (who.kind === IdentityKind.USER) return who.login || label;
+  // What they may do here; the address is in the menu. Roles are empty until somebody owns the
+  // instance, and then it is the address.
+  if (who.kind === IdentityKind.USER) {
+    return who.roles.length > 0 ? roleLabel(canonicalRole(who.roles)) : who.login || label;
+  }
   return __PODIUM_VERSION__;
 }
 
@@ -684,11 +685,11 @@ function AccountMenu({ who, collapsed }: { who: Viewer | undefined; collapsed: b
       <Avatar
         src={picture}
         label={label.text}
-        className="border-line-strong bg-raised text-fg"
+        className="size-7 rounded-md border-0 bg-fg text-xs text-background"
       />
       <span className={cn("min-w-0 flex-1 text-left", collapsed && "md:hidden")}>
-        <span className="block truncate text-base font-bold text-fg">{label.text}</span>
-        <span className="block truncate text-sm font-normal text-muted">{subtitle}</span>
+        <span className="block truncate text-sm leading-[18px] text-fg">{label.text}</span>
+        <span className="block truncate text-xs leading-[14px] text-muted">{subtitle}</span>
       </span>
     </>
   );
@@ -696,7 +697,7 @@ function AccountMenu({ who, collapsed }: { who: Viewer | undefined; collapsed: b
   if (!canSignOut) {
     return (
       <div
-        className={cn("flex w-full items-center gap-3 rounded-md px-2 py-2", collapsed && "md:justify-center md:px-0")}
+        className={cn("flex min-h-11 w-full items-center gap-2.5 rounded-md px-2", collapsed && "md:justify-center md:px-0")}
         title={label.title}
       >
         {identity}
@@ -708,22 +709,22 @@ function AccountMenu({ who, collapsed }: { who: Viewer | undefined; collapsed: b
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          "flex min-h-[52px] w-full items-center gap-3 rounded-md border border-transparent px-2 py-2 text-left",
-          "hover:border-border hover:bg-raised",
-          "data-[state=open]:border-border data-[state=open]:bg-raised",
+          "flex min-h-11 w-full items-center gap-2.5 rounded-md border border-transparent pr-3 pl-2 text-left",
+          "hover:border-border hover:bg-panel",
+          "data-[state=open]:border-border data-[state=open]:bg-panel",
           collapsed && "md:justify-center md:px-0",
         )}
         aria-label={label.text}
         title={label.title}
       >
         {identity}
-        <ChevronDown className={cn("size-4 shrink-0 text-muted", collapsed && "md:hidden")} />
+        <ChevronDown className={cn("size-3.5 shrink-0 stroke-2 text-muted", collapsed && "md:hidden")} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-[min(300px,calc(100vw-2rem))]">
         <div className="px-3 py-2">
           <div className="text-base font-semibold text-fg">Account</div>
           <div className="mt-1 truncate text-sm text-soft">{label.text}</div>
-          <div className="truncate text-xs text-muted">{subtitle}</div>
+          <div className="truncate text-xs text-muted">{who?.login || subtitle}</div>
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>

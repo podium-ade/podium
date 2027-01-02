@@ -238,13 +238,52 @@ export function openChatAt(pathname: string): string {
   return parts[0] === "a" ? (parts[2] ?? "") : (parts[0] ?? "");
 }
 
-/** SIDEBAR_CHATS is how many chats the sidebar lists before it leaves the rest to All chats. */
-export const SIDEBAR_CHATS = 12;
+/** SIDEBAR_CHATS is how many web chats the sidebar lists before it leaves the rest to All chats. */
+export const SIDEBAR_CHATS = 6;
+
+/** SIDEBAR_APPS is how many conversations from other apps and routines it lists under them. */
+export const SIDEBAR_APPS = 6;
 
 /**
- * sidebarChats is the head of the viewer's chats, newest first, for the app sidebar: the first
- * `limit`, and always the open one, so following a link to an old chat still shows where you
- * are. A chat the workspace shares that the viewer never opened is not theirs yet and is left
+ * fromApps is whether a conversation began somewhere other than Podium's own chat box: a Slack
+ * thread, a pull request, a ticket, or a routine's run. The sidebar lists those apart from the
+ * chats somebody sat down to have, because they arrive by themselves and in numbers.
+ */
+export function fromApps(c: Pick<Chat, "routineId" | "origin">): boolean {
+  return sourceOf(c) !== "web";
+}
+
+/**
+ * rowLead is what a sidebar row says before its title: the channel, the repository and number,
+ * or the ticket. Empty for a chat whose title says it all.
+ */
+export function rowLead(
+  c: Pick<Chat, "origin" | "channel" | "title"> & Partial<Pick<Chat, "linearIssue" | "surfaces">>,
+): string {
+  if (c.linearIssue) return c.linearIssue.identifier;
+  if (c.origin === "slack") return c.channel ? `#${c.channel.replace(/^#/, "")}` : "";
+  if (c.origin === "github") {
+    const number = /^#\d+/.exec(c.title)?.[0] ?? "";
+    const label = c.surfaces?.find((s) => s.kind === "github")?.label ?? "";
+    const repo = /([^/#]+)#\d+$/.exec(label)?.[1] ?? "";
+    return [repo, number].filter(Boolean).join(" ");
+  }
+  return "";
+}
+
+/** rowTitle is the rest of the row: the title without what rowLead already said. */
+export function rowTitle(
+  c: Pick<Chat, "origin" | "title"> & Partial<Pick<Chat, "linearIssue">>,
+): string {
+  if (c.linearIssue) return c.linearIssue.title || c.title;
+  if (c.origin === "github") return c.title.replace(/^#\d+(?::\s*)?/, "");
+  return c.title || "Untitled chat";
+}
+
+/**
+ * sidebarChats is the head of a list of the viewer's chats, newest first, for the app sidebar:
+ * the first `limit`, and always the open one, so following a link to an old chat still shows
+ * where you are. A chat the workspace shares that the viewer never opened is not theirs yet and is left
  * to All chats.
  */
 export function sidebarChats<T extends Pick<Chat, "id" | "accessReason" | "lastMessageAt" | "createdAt">>(
