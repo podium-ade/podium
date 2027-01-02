@@ -36,10 +36,20 @@ import { MENTION_ATTR, remarkMentions } from "../../../lib/remarkMentions";
  *
  * A person the text mentions, `@[Name](mention:login)`, is drawn as `@Name` in a highlighted
  * span (remarkMentions) instead of as the link syntax it is stored as.
+ *
+ * smooth types out text that is still being written. Off, which it is unless asked for, the text
+ * is drawn as it stands: the library would otherwise type a running message from its first letter.
  */
-export const MarkdownText = memo(function MarkdownText({ className }: { className?: string }) {
+export const MarkdownText = memo(function MarkdownText({
+  className,
+  smooth = false,
+}: {
+  className?: string;
+  smooth?: boolean;
+}) {
   return (
     <MarkdownTextPrimitive
+      smooth={smooth}
       remarkPlugins={[remarkGfm, remarkMentions]}
       rehypePlugins={rehypePlugins}
       className={cn("min-w-0 text-base leading-7 text-fg break-words", className)}

@@ -135,3 +135,29 @@ describe("ChatThread Jump to latest", () => {
     expect(jumpButton()).toBeNull();
   });
 });
+
+describe("ChatThread opening while the assistant works", () => {
+  const long = "word ".repeat(400).trim();
+  const reply = (id: string, text: string): ThreadMessageLike => ({
+    id, role: "assistant", status: { type: "running" }, content: [{ type: "text", text }],
+  });
+  const tree = (list: ThreadMessageLike[]) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ChatThread botName="Podium" busy messages={list} onSend={() => {}} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const said = () => screen.getAllByTestId("chat-message").map((m) => m.textContent ?? "");
+
+  it("draws what was already said whole, and types out only what comes in after", async () => {
+    const view = render(tree([messages[0]!, reply("a1", long)]));
+    expect(said()[1]).toContain(long);
+
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    const next = long.replaceAll("word", "next");
+    view.rerender(tree([messages[0]!, reply("a1", long), reply("a2", next)]));
+    expect(said()[1]).toContain(long);
+    expect(said()[2]).not.toContain(next);
+  });
+});
