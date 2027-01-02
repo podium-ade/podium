@@ -252,6 +252,8 @@ describe("alertsFromInbox", () => {
     expect(at("web")).toMatchObject({
       title: "Podium asks you in “Ship it”", reply: { chatId: "chat_w", notificationId: "14", issue: false },
     });
+    expect(alertsFromInbox([create(NotificationSchema, { id: 15n, kind: "question", chatId: "c", chatTitle: "Ship it" })], "", "AI Buddy")[0]?.title)
+      .toBe("AI Buddy asks you in “Ship it”");
     expect(at("linear")?.reply?.issue).toBe(true);
     expect(at("slack")).toMatchObject({ title: "Podium asks you in Slack, in “Ship it”", dismissId: "14" });
     expect(at("slack")?.reply).toBeUndefined();

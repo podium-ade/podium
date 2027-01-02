@@ -149,7 +149,11 @@ export function alertsFromChats(
  * every browser the person uses agrees; an unread one is an open alert, and it resolves when
  * it is marked read — which opening the chat does. The chat on screen is not announced.
  */
-export function alertsFromInbox(rows: readonly Notification[], openChatId: string): AlertDraft[] {
+export function alertsFromInbox(
+  rows: readonly Notification[],
+  openChatId: string,
+  brand: string = brandName(),
+): AlertDraft[] {
   const drafts: AlertDraft[] = [];
   for (const n of rows) {
     // A question or a review request stays while its chat is on screen: it is open until acted
@@ -167,7 +171,7 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
       drafts.push({
         key: `inbox:${n.id}`,
         level: "alert",
-        title: questionTitle(n),
+        title: questionTitle(n, brand),
         body: n.detail || "Open the conversation to see the question.",
         href: `/agent/chat/${n.chatId}`,
         action: "Open conversation",

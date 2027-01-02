@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { agent } from "../lib/client";
 import { useViewer } from "../lib/identity";
+import { useBrand } from "../lib/brand";
 import { readChatSeen, writeChatSeen } from "../lib/chatSeen";
 import { useToast } from "../components/Toast";
 import { away, showDesktop, useDesktopNotifications } from "../lib/desktopNotify";
@@ -40,6 +41,7 @@ export function useNotificationList(): AppNotification[] {
  */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const viewer = useViewer();
+  const brand = useBrand();
   const settings = useQuery({
     queryKey: ["agent", "settings"],
     queryFn: () => agent.getSettings({}),
@@ -80,7 +82,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     const rows = inbox.data?.notifications;
     if (!rows) return;
     const open = openChatId(window.location.pathname);
-    const drafts = alertsFromInbox(rows, open);
+    const drafts = alertsFromInbox(rows, open, brand);
     if (toasted.current === null) {
       toasted.current = new Set(rows.map((n) => n.id));
     } else {
@@ -114,7 +116,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         marking.current = false;
       });
-  }, [inbox.data, refetchInbox, toast, navigate]);
+  }, [inbox.data, refetchInbox, toast, navigate, brand]);
 
   useEffect(() => {
     if (!viewer?.agentEnabled || !settings.data) return;
@@ -129,12 +131,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       ...alertsFromProviders(settings.data.providers, now, "global"),
       ...alertsFromProviders(settings.data.personal, now, "personal"),
       ...alertsFromChats(list, seen, open, asking),
-      ...alertsFromInbox(rows, open),
+      ...alertsFromInbox(rows, open, brand),
     ];
     const stored = readNotifications();
     const merged = mergeNotifications(stored, current, Date.now());
     if (!sameNotifications(merged, stored)) writeNotifications(merged);
-  }, [viewer?.agentEnabled, settings.data, chats.data, inbox.data]);
+  }, [viewer?.agentEnabled, settings.data, chats.data, inbox.data, brand]);
 
   return children;
 }
