@@ -315,6 +315,24 @@ describe("HomePage", () => {
     expect(api.markNotificationsRead).toHaveBeenCalledWith({ ids: [41n] });
   });
 
+  it("opens a review asked of the viewer on GitHub, in a new tab", async () => {
+    writeNotifications([
+      need({
+        id: "n4", key: "inbox:44", kind: "review", title: "Review requested: Fix tax rounding",
+        body: "dana asked for your review of acme/shop#12.", href: "https://github.com/acme/shop/pull/12", dismissId: "44",
+      }),
+    ]);
+    api.markNotificationsRead.mockResolvedValue({});
+    mount();
+    const card = screen.getByRole("region", { name: "Needs you" });
+    const row = within(within(card).getByTestId("home-needs")).getByRole("link");
+    expect(row).toHaveAttribute("href", "https://github.com/acme/shop/pull/12");
+    expect(row).toHaveAttribute("target", "_blank");
+    expect(row).toHaveTextContent("dana asked for your review of acme/shop#12 · ");
+    await userEvent.click(within(card).getByRole("button", { name: "Dismiss the review request: Review requested: Fix tax rounding" }));
+    expect(api.markNotificationsRead).toHaveBeenCalledWith({ ids: [44n] });
+  });
+
   it("shows what is coming, led by the time, and what routines last did", async () => {
     api.listReminders.mockResolvedValue({ reminders: [reminder()] });
     api.listRoutines.mockResolvedValue({

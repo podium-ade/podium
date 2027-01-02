@@ -255,6 +255,8 @@ type Notification struct {
 	Detail        string
 	ReminderID    *string
 	ReminderDueAt *time.Time
+	PullRepo      *string
+	PullNumber    *int32
 }
 
 type Personality struct {

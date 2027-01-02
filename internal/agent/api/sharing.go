@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/podium-ade/podium/internal/agent/ghreview"
 	"github.com/podium-ade/podium/internal/agent/store"
 	agentv1 "github.com/podium-ade/podium/internal/proto/podium/agent/v1"
 )
@@ -577,10 +578,17 @@ func (s *AgentService) ListNotifications(
 	}
 	out := make([]*agentv1.Notification, 0, len(rows))
 	for _, n := range rows {
+		pullRef, pullURL := "", ""
+		if n.PullNumber > 0 {
+			owner, repo, _ := strings.Cut(n.PullRepo, "/")
+			pullRef = fmt.Sprintf("%s#%d", n.PullRepo, n.PullNumber)
+			pullURL = ghreview.PRURL(owner, repo, n.PullNumber)
+		}
 		out = append(out, &agentv1.Notification{
 			Id: n.ID, Kind: n.Kind, ChatId: n.ChatID, ChatTitle: n.ChatTitle, ChatOrigin: n.ChatOrigin, Seq: n.Seq,
 			Actor: n.Actor, Detail: n.Detail, CreatedAt: timestamppb.New(n.CreatedAt), Read: n.Read,
 			LinearIdentifier: n.LinearIdentifier, LinearTitle: n.LinearTitle, ReminderId: n.ReminderID,
+			PullRef: pullRef, PullUrl: pullURL,
 		})
 	}
 	return connect.NewResponse(&agentv1.ListNotificationsResponse{Notifications: out}), nil

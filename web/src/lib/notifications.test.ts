@@ -183,6 +183,28 @@ describe("alertsFromInbox", () => {
     });
   });
 
+  it("sends a review request to the pull request on GitHub, or to its chat when there is one", () => {
+    const row = create(NotificationSchema, {
+      id: 31n, kind: "review", actor: "dana", detail: "Fix tax rounding",
+      pullRef: "acme/shop#12", pullUrl: "https://github.com/acme/shop/pull/12",
+    });
+    expect(alertsFromInbox([row], "")[0]).toMatchObject({
+      level: "alert",
+      kind: "review",
+      title: "Review requested: Fix tax rounding",
+      body: "dana asked for your review of acme/shop#12.",
+      href: "https://github.com/acme/shop/pull/12",
+      action: "Review on GitHub",
+      dismissId: "31",
+    });
+    const withChat = { ...row, chatId: "chat_pr" };
+    // Reading the conversation is not the review: the row stays while it is open.
+    for (const open of ["", "chat_pr"]) {
+      expect(alertsFromInbox([withChat], open)[0]).toMatchObject({ href: "/agent/chat/chat_pr", action: "Open conversation" });
+    }
+    expect(alertsFromInbox([{ ...row, read: true }], "")).toEqual([]);
+  });
+
   it("says a reminder that came due, opens its conversation, and is dismissed from the inbox", () => {
     const row = create(NotificationSchema, {
       id: 21n, kind: "reminder", chatId: "chat_r", chatTitle: "Release", detail: "check #42's CI", reminderId: "rmd_1",

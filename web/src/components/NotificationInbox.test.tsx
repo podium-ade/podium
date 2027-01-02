@@ -126,6 +126,20 @@ describe("NotificationInbox, a question", () => {
     await waitFor(() => expect(markNotificationsRead).toHaveBeenCalledWith({ ids: [22n] }));
   });
 
+  it("opens a review on GitHub in a new tab, and can be dismissed", async () => {
+    mount([
+      question({
+        reply: undefined, key: "inbox:31", id: "inbox:31:1", title: "Review requested: Fix tax rounding",
+        href: "https://github.com/acme/shop/pull/12", action: "Review on GitHub", dismissId: "31",
+      }),
+    ]);
+    const link = screen.getByRole("link", { name: /Review on GitHub/ });
+    expect(link).toHaveAttribute("href", "https://github.com/acme/shop/pull/12");
+    expect(link).toHaveAttribute("target", "_blank");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(markNotificationsRead).toHaveBeenCalledWith({ ids: [31n] }));
+  });
+
   it("keeps an ordinary notice's single action", () => {
     mount([question({ reply: undefined, action: "Open", key: "inbox:3", id: "inbox:3:1" })]);
     expect(screen.queryByTestId("question-reply")).not.toBeInTheDocument();

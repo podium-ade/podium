@@ -112,6 +112,42 @@ with put as (
 )
 select count(*)::int from put;
 
+-- NotifyReview puts a pull request that asks for a person's review in their inbox (0064). Asked
+-- again while it is open, it is the same item with the newest title.
+-- name: NotifyReview :exec
+insert into notifications (login, kind, pull_repo, pull_number, actor, detail)
+values (@login, 'review', @repo::text, @number::int, @actor, @detail)
+on conflict (pull_repo, pull_number, login) where kind = 'review' and read_at is null do update
+  set detail = excluded.detail,
+      actor = case when excluded.actor = '' then notifications.actor else excluded.actor end;
+
+-- NotifyReviewFound is NotifyReview for a request found by asking GitHub, not heard of as it was
+-- made. One this person has had an item for before is left alone: they dismissed it.
+-- name: NotifyReviewFound :execrows
+insert into notifications (login, kind, pull_repo, pull_number, detail)
+select @login, 'review', @repo::text, @number::int, @detail
+ where not exists (select 1 from notifications
+                    where kind = 'review' and login = @login
+                      and pull_repo = @repo::text and pull_number = @number::int)
+on conflict do nothing;
+
+-- ResolveReviews closes a pull request's open review request: one person's, or everybody's with
+-- an empty login.
+-- name: ResolveReviews :execrows
+update notifications set read_at = now()
+ where kind = 'review' and read_at is null
+   and pull_repo = @repo::text and pull_number = @number::int
+   and (@login::text = '' or login = @login::text);
+
+-- ResolveReviewsExcept closes a person's open review requests in @owner's repositories that are
+-- not among @still ("<owner>/<name>#<n>"), the ones GitHub says still wait. One newer than
+-- @before is left: GitHub's search lags what the webhook already said.
+-- name: ResolveReviewsExcept :execrows
+update notifications set read_at = now()
+ where kind = 'review' and read_at is null and login = @login and created_at < @before
+   and lower(split_part(pull_repo, '/', 1)) = lower(@owner::text)
+   and not (pull_repo || '#' || pull_number = any(@still::text[]));
+
 -- HasOpenQuestion is whether a question in a chat still waits on a person.
 -- name: HasOpenQuestion :one
 select exists (select 1 from notifications
@@ -130,17 +166,23 @@ update notifications set read_at = now()
 -- for a Linear ticket's conversation, the ticket's identifier and title.
 -- A notification for a chat they can no longer open is left out rather than deleted: access
 -- can come back, and the row is harmless. A reminder set on the Reminders page has no chat
--- (0061), and is always its owner's.
+-- (0061), and is always its owner's. A review request names its pull request's conversation when
+-- there is one this person may open (0064).
 -- name: ListNotifications :many
-select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n.actor,
+select n.id, n.login, n.kind, coalesce(n.chat_id, c.id, '')::text as chat_id, n.seq, n.actor,
        n.created_at, n.read_at, n.detail,
        coalesce(c.title, '')::text as chat_title,
        coalesce(c.origin, '')::text as chat_origin,
        coalesce(n.reminder_id, '')::text as reminder_id,
+       coalesce(n.pull_repo, '')::text as pull_repo,
+       coalesce(n.pull_number, 0)::int as pull_number,
        coalesce(li.identifier, '')::text as linear_identifier,
        coalesce(li.title, '')::text as linear_title
   from notifications n
-  left join chats c on c.id = n.chat_id
+  left join chats c on c.id = coalesce(n.chat_id, (
+    select p.id from chats p
+     where n.kind = 'review' and p.source_key = 'github:' || n.pull_repo || '#' || n.pull_number
+       and chat_role(p.id, @login::text) <> ''))
   left join linear_issues li on li.source_key = c.source_key
  where n.login = @login
    and (not @unread_only::bool or n.read_at is null)
@@ -149,12 +191,12 @@ select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n
  limit @page_limit::int;
 
 -- MarkNotificationsRead marks some, or with all set every one, of a person's notifications.
--- "Every one" leaves an open question alone: it waits for an answer, and only being answered
--- or being dismissed by its id closes it (0051).
+-- "Every one" leaves an open question and a review request alone: they wait for the person to
+-- act, and only that or being dismissed by its id closes one (0051, 0064).
 -- name: MarkNotificationsRead :execrows
 update notifications set read_at = now()
  where login = @login and read_at is null
-   and ((@mark_all::bool and kind <> 'question') or id = any(@ids::bigint[]));
+   and ((@mark_all::bool and kind not in ('question', 'review')) or id = any(@ids::bigint[]));
 
 -- MemberProfile is one Podium person's name and picture, from whichever of their accounts
 -- says so — the share dialog's owner row.

@@ -668,6 +668,10 @@ know before you write one.
   was said before they were. A public channel's thread is given into any channel of the workspace,
   including one with a guest in it who could not open that public channel themselves. A link that
   is not read is counted, never named. Nothing is ever posted in a linked thread.
+- **A review request names the pull request to the person GitHub asked, and to nobody else** (0064).
+  They are matched by the numeric id of the GitHub account they proved, never by a login, which can
+  change hands. The item has the pull request's title, number and who asked, which GitHub shows them
+  too; it links Podium's conversation only when `chat_role` lets them open it.
 - **A question in a conversation goes to the inbox of whoever it is asked of** (0051), whichever
   surface it lives on: the person whose turn asked it, or a routine's owner for its run — never
   anybody else in it, and nobody for a system routine's. The item quotes the question; it shows nothing the

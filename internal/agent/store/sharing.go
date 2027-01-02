@@ -263,6 +263,10 @@ const (
 	// NotifyReminder is a reminder of the person's that came due (reminders.go). It is the
 	// one kind that may have no chat: a reminder set on the Reminders page.
 	NotifyReminder = "reminder"
+	// NotifyReviewRequest is a pull request that asks for the person's review by name
+	// (reviews.go). It has a chat only when Podium has the pull request's conversation and the
+	// person may open it.
+	NotifyReviewRequest = "review"
 )
 
 // Notification is one entry in a person's in-app inbox.
@@ -275,7 +279,8 @@ type Notification struct {
 	ChatOrigin string
 	Seq        uint64
 	Actor      string
-	// Detail is what a routine notice says happened, a question's text, or a reminder's note.
+	// Detail is what a routine notice says happened, a question's text, a reminder's note, or a
+	// pull request's title.
 	Detail string
 	// ReminderID is the reminder a reminder notice is of; empty for every other kind.
 	ReminderID string
@@ -285,6 +290,9 @@ type Notification struct {
 	// webhooks described it; empty for any other chat.
 	LinearIdentifier string
 	LinearTitle      string
+	// PullRepo ("owner/name") and PullNumber are the pull request a review notice is of.
+	PullRepo   string
+	PullNumber int
 }
 
 // ListNotifications is login's inbox, newest first. A notification for a chat they can no
@@ -302,6 +310,7 @@ func (s *Store) ListNotifications(ctx context.Context, login string, unreadOnly 
 			ID: r.ID, Kind: r.Kind, ChatID: r.ChatID, ChatTitle: r.ChatTitle, ChatOrigin: r.ChatOrigin, Seq: uint64(r.Seq),
 			Actor: r.Actor, Detail: r.Detail, ReminderID: r.ReminderID, CreatedAt: r.CreatedAt.UTC(), Read: r.ReadAt != nil,
 			LinearIdentifier: r.LinearIdentifier, LinearTitle: r.LinearTitle,
+			PullRepo: r.PullRepo, PullNumber: int(r.PullNumber),
 		})
 	}
 	return out, nil
@@ -352,7 +361,8 @@ func (s *Store) ResolveQuestions(ctx context.Context, sourceKey string) (int64, 
 }
 
 // MarkNotificationsRead marks the listed notifications of login read, or every unread one when
-// all is set. All leaves an open question alone: only an answer, or its own id, closes one. Ids that are somebody else's are ignored. It returns how many changed.
+// all is set. All leaves an open question and a
+// review request alone: only acting on it, or its own id, closes one. Ids that are somebody else's are ignored. It returns how many changed.
 func (s *Store) MarkNotificationsRead(ctx context.Context, login string, ids []int64, all bool) (int64, error) {
 	if ids == nil {
 		ids = []int64{}

@@ -114,6 +114,9 @@ type SourceOptions struct {
 	// ConflictSince is asked before a moved branch's pull requests are read from GitHub for
 	// routines on "has conflicts" (conflicts.go), and from when. Nil looks for no conflicts.
 	ConflictSince ConflictSince
+	// Reviews keeps the reviews asked of people in Podium in their inbox (reviews.go). Nil
+	// keeps none.
+	Reviews ReviewInbox
 	// Serve, when set, serves the webhook handler on a listener the caller owns: the
 	// conductor's, which puts another app's webhooks on the same address when the two are
 	// configured alike. It blocks until ctx ends, like Run. Nil binds Listen here.
@@ -154,6 +157,11 @@ type Source struct {
 	conflictSince  ConflictSince
 	conflictSettle time.Duration
 	conflictRetry  time.Duration
+
+	// reviews keeps who is asked to review what; nil keeps nothing. reviewPause is how long the
+	// catch-up waits between searches (reviews.go).
+	reviews     ReviewInbox
+	reviewPause time.Duration
 
 	slug      string
 	mentionRE *regexp.Regexp
@@ -233,6 +241,8 @@ func NewSource(opts SourceOptions) (*Source, error) {
 		conflictSince:  opts.ConflictSince,
 		conflictSettle: conflictSettle,
 		conflictRetry:  conflictRetry,
+		reviews:        opts.Reviews,
+		reviewPause:    reviewPause,
 		seen:           map[string]time.Time{},
 		turns:          map[string]*turnState{},
 		threadBots:     map[int64]bool{},
@@ -254,6 +264,10 @@ func (s *Source) Run(ctx context.Context) error {
 
 	if err := s.identify(ctx); err != nil {
 		return err
+	}
+
+	if s.reviews != nil {
+		go s.catchUpOnReviews(ctx)
 	}
 
 	if s.serve != nil {

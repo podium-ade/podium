@@ -77,6 +77,7 @@ func (s *Source) serveWebhook(w http.ResponseWriter, r *http.Request) {
 	routed := s.keepForRoutines(r.Context(), event, delivery, body) > 0
 	s.watchCommitChecks(r.Context(), event, body)
 	s.watchConflicts(r.Context(), event, body)
+	s.watchReviews(r.Context(), event, body)
 	s.handleDelivery(r.Context(), event, delivery, body, routed)
 	w.WriteHeader(http.StatusOK)
 }

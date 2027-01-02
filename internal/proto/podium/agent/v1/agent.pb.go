@@ -13991,20 +13991,22 @@ type Notification struct {
 	// kind is "share", "mention", "routine" (a routine of yours was paused), "question" (the
 	// assistant asked you something in a conversation; it stays unread until the conversation hears
 	// from somebody or the task that asked ends, and is answered by sending to chat_id, or in
-	// Slack or on GitHub when chat_origin is one of those) or "reminder" (a
-	// reminder of yours came due; detail is its note).
+	// Slack or on GitHub when chat_origin is one of those), "reminder" (a reminder of yours came
+	// due; detail is its note) or "review" (a pull request asks for your review by name; it stays
+	// unread until you review it, the request is taken back or the pull request closes).
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	// chat_id is empty only on a reminder set on the Reminders page, which has no conversation.
+	// chat_id is empty on a reminder set on the Reminders page, which has no conversation, and on a
+	// review whose pull request has no conversation here that you may open.
 	ChatId    string `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
 	ChatTitle string `protobuf:"bytes,4,opt,name=chat_title,json=chatTitle,proto3" json:"chat_title,omitempty"`
 	// seq is the message a mention is in. 0 for a share.
 	Seq uint64 `protobuf:"varint,5,opt,name=seq,proto3" json:"seq,omitempty"`
-	// actor is who shared, or who mentioned.
+	// actor is who shared, who mentioned, or the GitHub login that asked for a review.
 	Actor     string                 `protobuf:"bytes,6,opt,name=actor,proto3" json:"actor,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Read      bool                   `protobuf:"varint,8,opt,name=read,proto3" json:"read,omitempty"`
 	// detail is what a routine notice says happened ("5 runs failed within an hour"), a
-	// question's text, or a reminder's note.
+	// question's text, a reminder's note, or a pull request's title.
 	Detail string `protobuf:"bytes,9,opt,name=detail,proto3" json:"detail,omitempty"`
 	// linear_identifier and linear_title are the ticket a Linear conversation is about ("ENG-12",
 	// its title), as the webhooks described it; empty for any other chat.
@@ -14014,7 +14016,10 @@ type Notification struct {
 	ReminderId string `protobuf:"bytes,12,opt,name=reminder_id,json=reminderId,proto3" json:"reminder_id,omitempty"`
 	// chat_origin is where the conversation lives: "web", "slack", "github" or "linear". Empty
 	// with no chat_id.
-	ChatOrigin    string `protobuf:"bytes,13,opt,name=chat_origin,json=chatOrigin,proto3" json:"chat_origin,omitempty"`
+	ChatOrigin string `protobuf:"bytes,13,opt,name=chat_origin,json=chatOrigin,proto3" json:"chat_origin,omitempty"`
+	// pull_ref ("acme/repo#12") and pull_url are the pull request a "review" is of.
+	PullRef       string `protobuf:"bytes,14,opt,name=pull_ref,json=pullRef,proto3" json:"pull_ref,omitempty"`
+	PullUrl       string `protobuf:"bytes,15,opt,name=pull_url,json=pullUrl,proto3" json:"pull_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -14140,6 +14145,20 @@ func (x *Notification) GetChatOrigin() string {
 	return ""
 }
 
+func (x *Notification) GetPullRef() string {
+	if x != nil {
+		return x.PullRef
+	}
+	return ""
+}
+
+func (x *Notification) GetPullUrl() string {
+	if x != nil {
+		return x.PullUrl
+	}
+	return ""
+}
+
 type ListNotificationsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UnreadOnly    bool                   `protobuf:"varint,1,opt,name=unread_only,json=unreadOnly,proto3" json:"unread_only,omitempty"`
@@ -14239,8 +14258,8 @@ func (x *ListNotificationsResponse) GetNotifications() []*Notification {
 type MarkNotificationsReadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Ids   []int64                `protobuf:"varint,1,rep,packed,name=ids,proto3" json:"ids,omitempty"`
-	// all marks every unread notification read except an open question, which only an answer,
-	// or naming it in ids, closes.
+	// all marks every unread notification read except an open question and a review request, which
+	// only acting on it, or naming it in ids, closes.
 	All           bool `protobuf:"varint,2,opt,name=all,proto3" json:"all,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -21021,7 +21040,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x13MarkChatReadRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\"\x16\n" +
-	"\x14MarkChatReadResponse\"\x8b\x03\n" +
+	"\x14MarkChatReadResponse\"\xc1\x03\n" +
 	"\fNotification\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x17\n" +
@@ -21040,7 +21059,9 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\vreminder_id\x18\f \x01(\tR\n" +
 	"reminderId\x12\x1f\n" +
 	"\vchat_origin\x18\r \x01(\tR\n" +
-	"chatOrigin\"Q\n" +
+	"chatOrigin\x12\x19\n" +
+	"\bpull_ref\x18\x0e \x01(\tR\apullRef\x12\x19\n" +
+	"\bpull_url\x18\x0f \x01(\tR\apullUrl\"Q\n" +
 	"\x18ListNotificationsRequest\x12\x1f\n" +
 	"\vunread_only\x18\x01 \x01(\bR\n" +
 	"unreadOnly\x12\x14\n" +
