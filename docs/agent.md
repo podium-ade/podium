@@ -3927,7 +3927,7 @@ its channel, repository and number, or ticket. They are apart so that a busy rep
 push the viewer's own chats out of sight. A row carries only what sets its chat apart: the mark of
 the app it lives in, the assistant it is with, that it is shared, that it is running, and that
 something in it is unread. Each list has its latest six, and always the open one. **All chats**
-(`/agent/chats`), at the head of both, is
+(`/agent/chats`), after both, is
 every conversation the viewer can open in one table, with a search, a filter for whose it is
 (*Your chats*, *Shared with you*, *Workspace*), one for the source and one for the assistant;
 its filters are in the address, so a filtered view can be linked. The sidebar's search looks

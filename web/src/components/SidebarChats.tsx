@@ -104,7 +104,7 @@ function SectionHead({ children, action }: { children: ReactNode; action?: React
  * SidebarChats is the viewer's conversations in the app sidebar, in two lists, each newest
  * first. **Chats** are the ones had here, in Podium's own box. **Apps and routines** are the ones
  * that arrive by themselves: Slack threads, pull requests, tickets and routines' runs. Together
- * they would be one list of whichever app is busiest. All chats, above both, has every one.
+ * they would be one list of whichever app is busiest. All chats, after both, has every one.
  *
  * It is every chat of theirs across every assistant, because the sidebar is the same on every
  * page. A row says what sets its chat apart and nothing else: where it lives when that is not
@@ -143,8 +143,8 @@ export function SidebarChats({
       void navigate("/");
       return;
     }
-    // The row goes, and the keyboard was on it: it moves to the head of the list, not to the top
-    // of the page.
+    // The row goes, and the keyboard was on it: it moves to All chats, after the lists, not to the
+    // top of the page.
     const at = document.activeElement;
     if (!at || at === document.body || at.closest("[data-chat]")?.getAttribute("data-chat") === chat.id) {
       allRef.current?.focus();
@@ -276,32 +276,6 @@ export function SidebarChats({
         Chats
       </SectionHead>
 
-      <Link
-        ref={allRef}
-        to={all}
-        data-nav-item=""
-        data-testid="chat-all"
-        aria-current={!searching && pathname === "/agent/chats" ? "page" : undefined}
-        onClick={onNavigate}
-        className={cn(
-          "group/all flex min-h-11 items-center gap-2 rounded-md border border-transparent px-3 text-sm font-semibold text-soft md:min-h-9",
-          "hover:border-border hover:bg-raised hover:text-fg",
-          !searching && pathname === "/agent/chats" && "border-line-strong bg-raised text-fg hover:border-line-strong",
-        )}
-      >
-        <span className="min-w-0 truncate">{searching ? "Search all chats" : "All chats"}</span>
-        <ChevronRight
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted transition-transform duration-150 group-hover/all:translate-x-0.5 motion-reduce:transition-none"
-        />
-        {more > 0 ? (
-          <span className="ml-auto text-xs font-normal text-muted tabular-nums">
-            <span className="sr-only">, </span>
-            {more} more
-          </span>
-        ) : null}
-      </Link>
-
       <ul data-testid="chat-list" className="flex flex-col gap-0.5">
         {chats.isPending
           ? Array.from({ length: 5 }, (_, i) => (
@@ -331,6 +305,35 @@ export function SidebarChats({
         </ul>
       </section>
     ) : null}
+
+    {/* After both lists, since it has every chat of either. */}
+    <div className="mt-2">
+      <Link
+        ref={allRef}
+        to={all}
+        data-nav-item=""
+        data-testid="chat-all"
+        aria-current={!searching && pathname === "/agent/chats" ? "page" : undefined}
+        onClick={onNavigate}
+        className={cn(
+          "group/all flex min-h-11 items-center gap-2 rounded-md border border-transparent px-3 text-sm font-semibold text-soft md:min-h-9",
+          "hover:border-border hover:bg-raised hover:text-fg",
+          !searching && pathname === "/agent/chats" && "border-line-strong bg-raised text-fg hover:border-line-strong",
+        )}
+      >
+        <span className="min-w-0 truncate">{searching ? "Search all chats" : "All chats"}</span>
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 shrink-0 text-muted transition-transform duration-150 group-hover/all:translate-x-0.5 motion-reduce:transition-none"
+        />
+        {more > 0 ? (
+          <span className="ml-auto text-xs font-normal text-muted tabular-nums">
+            <span className="sr-only">, </span>
+            {more} more
+          </span>
+        ) : null}
+      </Link>
+    </div>
 
       <Dialog
         open={deleteOpen}

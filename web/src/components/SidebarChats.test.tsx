@@ -233,15 +233,16 @@ describe("SidebarChats", () => {
       expect(rows()).toHaveLength(1);
     });
 
-    it("links to All chats first, and a new chat starts on Home", async () => {
-      lists(august);
+    it("links to All chats last, and a new chat starts on Home", async () => {
+      lists(august, row("c_gh", 5, { title: "#42: Fix login", origin: "github" }));
       mount();
       await screen.findByText("August numbers");
       const all = screen.getByRole("link", { name: /All chats/ });
       expect(all).toHaveAttribute("href", "/agent/chats");
       expect(all).not.toHaveAttribute("aria-current");
-      // It sits above the chats themselves.
-      expect(all.compareDocumentPosition(screen.getByTestId("chat-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // It comes after both lists.
+      expect(all.compareDocumentPosition(screen.getByTestId("chat-list")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+      expect(all.compareDocumentPosition(screen.getByTestId("chat-list-apps")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
       expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute("href", "/");
       expect(screen.getByTestId("chat-new")).toHaveAttribute("href", "/");
     });
