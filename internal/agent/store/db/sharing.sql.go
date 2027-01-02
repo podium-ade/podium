@@ -59,6 +59,25 @@ func (q *Queries) GrantChatEditor(ctx context.Context, arg GrantChatEditorParams
 	return result.RowsAffected(), nil
 }
 
+const hasOpenQuestion = `-- name: HasOpenQuestion :one
+select exists (select 1 from notifications
+                where chat_id = $1::text and login = $2
+                  and kind = 'question' and read_at is null)::bool
+`
+
+type HasOpenQuestionParams struct {
+	ChatID string
+	Login  string
+}
+
+// HasOpenQuestion is whether a question in a chat still waits on a person.
+func (q *Queries) HasOpenQuestion(ctx context.Context, arg HasOpenQuestionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOpenQuestion, arg.ChatID, arg.Login)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const joinChatAccess = `-- name: JoinChatAccess :execrows
 insert into chat_access (chat_id, login, role, granted_by, granted_at)
 values ($1, $2, $3, $4, $5)
@@ -171,6 +190,7 @@ const listNotifications = `-- name: ListNotifications :many
 select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n.actor,
        n.created_at, n.read_at, n.detail,
        coalesce(c.title, '')::text as chat_title,
+       coalesce(c.origin, '')::text as chat_origin,
        coalesce(n.reminder_id, '')::text as reminder_id,
        coalesce(li.identifier, '')::text as linear_identifier,
        coalesce(li.title, '')::text as linear_title
@@ -201,6 +221,7 @@ type ListNotificationsRow struct {
 	ReadAt           *time.Time
 	Detail           string
 	ChatTitle        string
+	ChatOrigin       string
 	ReminderID       string
 	LinearIdentifier string
 	LinearTitle      string
@@ -231,6 +252,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.ReadAt,
 			&i.Detail,
 			&i.ChatTitle,
+			&i.ChatOrigin,
 			&i.ReminderID,
 			&i.LinearIdentifier,
 			&i.LinearTitle,
@@ -328,7 +350,7 @@ type NotifyQuestionParams struct {
 	Detail string
 }
 
-// NotifyQuestion puts a question the assistant asked in a Linear ticket's conversation in the
+// NotifyQuestion puts a question the assistant asked in a conversation in the
 // inbox of the person it is asked of (0051). While one is open in that conversation for them, a
 // new question replaces its text and seq: one item per person and conversation, never two.
 func (q *Queries) NotifyQuestion(ctx context.Context, arg NotifyQuestionParams) error {
@@ -363,8 +385,6 @@ type NotifyReminderParams struct {
 	Detail     string
 }
 
-// ResolveQuestions closes every open question in a conversation: it heard from somebody, in
-// Linear, in the chat or from the inbox. It returns how many it closed.
 // NotifyReminder puts a reminder that came due in its owner's inbox, once: a delivery made
 // again after a conductor died is not a second item. One that repeats is a new item each time it
 // comes due, in place of the last: a week away is one reminder to close, not seven. It reports
@@ -428,6 +448,9 @@ update notifications set read_at = now()
    and chat_id in (select id from chats where source_key = $1)
 `
 
+// ResolveQuestions closes every open question in a conversation: it heard from somebody, where
+// it lives, in the chat or from the inbox, or the task that asked ended. It returns how many it
+// closed.
 func (q *Queries) ResolveQuestions(ctx context.Context, sourceKey *string) (int64, error) {
 	result, err := q.db.Exec(ctx, resolveQuestions, sourceKey)
 	if err != nil {

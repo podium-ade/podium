@@ -48,6 +48,8 @@ export type NotificationReply = {
   chatId: string;
   /** notificationId is the conductor's inbox row, which Dismiss marks read. */
   notificationId: string;
+  /** issue is a Linear ticket's conversation, where the answer is also posted as a comment. */
+  issue?: boolean;
 };
 
 export type AlertDraft = Omit<AppNotification, "id" | "createdAt" | "readAt" | "resolvedAt">;
@@ -113,12 +115,17 @@ export function chatSeenBaseline(chats: readonly Chat[], seen: ChatSeen): ChatSe
  * alertsFromChats is a notice per chat with a message newer than this browser has seen — an
  * answer, or a delegated task's report, that arrived while the person was elsewhere. The chat
  * open on screen and one still answering are left out: the first is being read, the second is
- * not finished.
+ * not finished. So is one in `asking`, whose newest message is a question the inbox already has.
  */
-export function alertsFromChats(chats: readonly Chat[], seen: ChatSeen, openChatId: string): AlertDraft[] {
+export function alertsFromChats(
+  chats: readonly Chat[],
+  seen: ChatSeen,
+  openChatId: string,
+  asking: ReadonlySet<string> = new Set(),
+): AlertDraft[] {
   const drafts: AlertDraft[] = [];
   for (const chat of chats) {
-    if (!chat.lastMessageAt || chat.turnRunning || chat.id === openChatId) continue;
+    if (!chat.lastMessageAt || chat.turnRunning || chat.id === openChatId || asking.has(chat.id)) continue;
     const at = Number(chat.lastMessageAt.seconds) * 1000 + Math.floor(chat.lastMessageAt.nanos / 1e6);
     const was = seen[chat.id];
     if (was === undefined || at <= was) continue;
@@ -137,8 +144,8 @@ export function alertsFromChats(chats: readonly Chat[], seen: ChatSeen, openChat
 
 /**
  * alertsFromInbox is the conductor's own inbox (phase 5): a chat shared with this person, a
- * message that mentioned them, a routine of theirs that was paused, or a reminder of theirs
- * that came due. Unlike everything else here these are the SERVER's rows, so
+ * message that mentioned them, a question an assistant asked them, a routine of theirs that
+ * was paused, or a reminder of theirs that came due. Unlike everything else here these are the SERVER's rows, so
  * every browser the person uses agrees; an unread one is an open alert, and it resolves when
  * it is marked read — which opening the chat does. The chat on screen is not announced.
  */
@@ -151,9 +158,11 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
     const chat = `“${n.chatTitle || "a chat"}”`;
     const who = n.actor || "Somebody";
     if (n.kind === "question") {
-      // The assistant asked them something in a Linear ticket's conversation. It needs them,
-      // and it is answered right here: the reply goes to the conversation as theirs, and the
-      // row closes when the conversation hears from anybody — here, in the chat, or in Linear.
+      // The assistant asked them something and waits. It is answered right here: the reply goes
+      // to the conversation as theirs, and the row closes when the conversation hears from
+      // anybody. A Slack thread's or a pull request's task hears only its own surface, so those
+      // are answered there and can only be closed from here.
+      const elsewhere = ELSEWHERE[n.chatOrigin] !== undefined;
       drafts.push({
         key: `inbox:${n.id}`,
         level: "alert",
@@ -161,7 +170,9 @@ export function alertsFromInbox(rows: readonly Notification[], openChatId: strin
         body: n.detail || "Open the conversation to see the question.",
         href: `/agent/chat/${n.chatId}`,
         action: "Open conversation",
-        reply: { chatId: n.chatId, notificationId: n.id.toString() },
+        ...(elsewhere
+          ? { dismissId: n.id.toString() }
+          : { reply: { chatId: n.chatId, notificationId: n.id.toString(), issue: n.chatOrigin === "linear" } }),
         kind: "question",
       });
       continue;
@@ -216,13 +227,19 @@ export function onScreen(n: Pick<Notification, "chatId">, openChatId: string): b
   return n.chatId !== "" && n.chatId === openChatId;
 }
 
-/** questionTitle names the ticket a question is about: "ENG-12 · Export is slow". */
+/** ELSEWHERE is the surfaces whose questions are answered there, as a person says them. */
+const ELSEWHERE: Record<string, string> = { slack: "in Slack", github: "on GitHub" };
+
+/** questionTitle says who asks and where: the ticket a question is about ("ENG-12 · Export is
+ * slow"), or the chat it was asked in. */
 export function questionTitle(
-  n: Pick<Notification, "linearIdentifier" | "linearTitle" | "chatTitle">,
+  n: Pick<Notification, "linearIdentifier" | "linearTitle" | "chatTitle"> & { chatOrigin?: string },
   brand: string = brandName(),
 ): string {
   const ticket = [n.linearIdentifier, n.linearTitle].filter(Boolean).join(" · ");
-  return `${brand} asks you about ${ticket || `“${n.chatTitle || "a ticket"}”`}`;
+  if (ticket) return `${brand} asks you about ${ticket}`;
+  const where = ELSEWHERE[n.chatOrigin ?? ""];
+  return `${brand} asks you${where ? ` ${where},` : ""} in “${n.chatTitle || "a chat"}”`;
 }
 
 /**

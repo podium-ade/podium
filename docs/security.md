@@ -668,12 +668,12 @@ know before you write one.
   was said before they were. A public channel's thread is given into any channel of the workspace,
   including one with a guest in it who could not open that public channel themselves. A link that
   is not read is counted, never named. Nothing is ever posted in a linked thread.
-- **A question in a Linear issue's conversation goes to the inbox of whoever it is asked of**
-  (0051): the person whose turn asked it, or a routine's owner for its run — never anybody else on
-  the issue, and nobody for a system routine's. The item quotes the question; it shows nothing the
+- **A question in a conversation goes to the inbox of whoever it is asked of** (0051), whichever
+  surface it lives on: the person whose turn asked it, or a routine's owner for its run — never
+  anybody else in it, and nobody for a system routine's. The item quotes the question; it shows nothing the
   person could not already read in the conversation, where they ran the turn. Answering it from
-  the inbox is sending to the conversation: the same `chat_role` check, the same comment on the
-  issue under their name. In the chat, while the issue waits on them, what they send is put to
+  the inbox is sending to the conversation: the same `chat_role` check, and for a Linear issue
+  the same comment under their name. In a shared web chat or an issue's, while it waits on them, what they send is put to
   Podium without naming it, and goes into the task that asked whichever surface it began on
   (a Linear agent session, their routine's run) — their own words to a task already running as
   them. Somebody else's message is still a turn of its own.

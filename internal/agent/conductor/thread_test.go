@@ -78,10 +78,10 @@ func TestARoutineRunNeverRunsAsTheChatsOwner(t *testing.T) {
 	assert.Equal(t, "ana@acme.com", c.turnLogin(context.Background(), &hearer{}, store.Session{}, run))
 }
 
-// A question in a Linear ticket's conversation is answered from the web chat — or the inbox,
+// A question in a web chat or a Linear ticket's conversation is answered from the web chat — or the inbox,
 // which sends there — by the person whose turn asked it, whichever surface the turn began on: a
 // Linear agent session, or their routine's run. Not by anybody else, not by a routine, and not
-// in a conversation that is no ticket's.
+// in a Slack thread or a pull request, whose question is answered there.
 func TestTheAskedPersonAnswersFromTheWebWhicheverSurfaceAsked(t *testing.T) {
 	linear := &threaded{}
 	web := chatSource{}
@@ -98,7 +98,10 @@ func TestTheAskedPersonAnswersFromTheWebWhicheverSurfaceAsked(t *testing.T) {
 	assert.False(t, c.answersQuestion(st, web, bo), "somebody else's message is a turn of its own")
 	slack := answer
 	slack.SourceKey = "slack:C1/1.1"
-	assert.False(t, c.answersQuestion(st, web, slack), "only a ticket's conversation")
+	assert.False(t, c.answersQuestion(st, web, slack), "a Slack thread's is answered in Slack")
+	own := answer
+	own.SourceKey = store.ChatSourceKey("chat_1")
+	assert.True(t, c.answersQuestion(st, web, own), "a web chat's own question")
 	assert.False(t, c.answersQuestion(st, linear, answer), "from the web chat only")
 	run := answer
 	run.Routine = &RoutineRef{RoutineID: "rtn_1", RunID: "rrun_2"}

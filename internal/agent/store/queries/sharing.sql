@@ -87,7 +87,7 @@ on conflict (login, chat_id) where kind = 'share' do nothing;
 insert into notifications (login, kind, chat_id, actor, detail)
 values (@login, 'routine', @chat_id::text, @actor, @detail);
 
--- NotifyQuestion puts a question the assistant asked in a Linear ticket's conversation in the
+-- NotifyQuestion puts a question the assistant asked in a conversation in the
 -- inbox of the person it is asked of (0051). While one is open in that conversation for them, a
 -- new question replaces its text and seq: one item per person and conversation, never two.
 -- name: NotifyQuestion :exec
@@ -96,8 +96,6 @@ values (@login, 'question', @chat_id::text, @seq, @actor, @detail)
 on conflict (chat_id, login) where kind = 'question' and read_at is null do update
   set detail = excluded.detail, seq = excluded.seq, actor = excluded.actor;
 
--- ResolveQuestions closes every open question in a conversation: it heard from somebody, in
--- Linear, in the chat or from the inbox. It returns how many it closed.
 -- NotifyReminder puts a reminder that came due in its owner's inbox, once: a delivery made
 -- again after a conductor died is not a second item. One that repeats is a new item each time it
 -- comes due, in place of the last: a week away is one reminder to close, not seven. It reports
@@ -114,6 +112,15 @@ with put as (
 )
 select count(*)::int from put;
 
+-- HasOpenQuestion is whether a question in a chat still waits on a person.
+-- name: HasOpenQuestion :one
+select exists (select 1 from notifications
+                where chat_id = @chat_id::text and login = @login
+                  and kind = 'question' and read_at is null)::bool;
+
+-- ResolveQuestions closes every open question in a conversation: it heard from somebody, where
+-- it lives, in the chat or from the inbox, or the task that asked ended. It returns how many it
+-- closed.
 -- name: ResolveQuestions :execrows
 update notifications set read_at = now()
  where kind = 'question' and read_at is null
@@ -128,6 +135,7 @@ update notifications set read_at = now()
 select n.id, n.login, n.kind, coalesce(n.chat_id, '')::text as chat_id, n.seq, n.actor,
        n.created_at, n.read_at, n.detail,
        coalesce(c.title, '')::text as chat_title,
+       coalesce(c.origin, '')::text as chat_origin,
        coalesce(n.reminder_id, '')::text as reminder_id,
        coalesce(li.identifier, '')::text as linear_identifier,
        coalesce(li.title, '')::text as linear_title

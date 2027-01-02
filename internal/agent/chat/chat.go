@@ -80,11 +80,13 @@ type Store interface {
 	ListQueuedTurnsForChat(ctx context.Context, chatID string) ([]store.QueuedTurn, error)
 }
 
-// QuestionStore is the optional half of Store that says whether a Linear ticket's conversation
-// waits on a question, and whom it was asked of (answersQuestion). A store without it never
-// takes a message as an answer.
+// QuestionStore is the optional half of Store that says whether a conversation waits on a
+// question, and whom it was asked of: for a Linear ticket's its issue says (answersQuestion), for
+// a web chat the open question in that person's inbox (asked). A store without it never takes a
+// message as an answer.
 type QuestionStore interface {
 	GetLinearIssue(ctx context.Context, sourceKey string) (store.LinearIssue, error)
+	HasOpenQuestion(ctx context.Context, chatID, login string) (bool, error)
 }
 
 // Options is what a Source needs.
@@ -354,9 +356,10 @@ func (s *Source) SendMessage(ctx context.Context, req SendRequest) (SendResult, 
 	//
 	// In a Linear ticket's conversation that waits on a question, the person it was asked of
 	// answers it without naming anybody: what they send is put to Podium (answersQuestion). The
-	// inbox's reply box sends here, so answering there is the same as answering in the chat.
+	// inbox's reply box sends here, so answering there is the same as answering in the chat. A
+	// web chat with several people in it takes the asked person's answer the same way.
 	answering := s.answersQuestion(ctx, chat, req.Login)
-	addressed := !chat.Multiplayer || answering || MentionsPodium(req.Text, personalityName) ||
+	addressed := !chat.Multiplayer || answering || s.asked(ctx, chat, req.Login) || MentionsPodium(req.Text, personalityName) ||
 		(chat.PersonalityDisplay != "" && MentionsPodium(req.Text, chat.PersonalityDisplay)) ||
 		s.mentionsBrand(ctx, req.Text)
 
@@ -522,6 +525,20 @@ func (s *Source) answersQuestion(ctx context.Context, chat store.Chat, login str
 		return false
 	}
 	return li.AskedAt != nil && li.AskedOf != "" && li.AskedOf == login
+}
+
+// asked reports whether a question is open for login in a web chat. Unlike answersQuestion it only
+// says the message is Podium's: whether a task is waiting for it now is awaiting's to say.
+func (s *Source) asked(ctx context.Context, chat store.Chat, login string) bool {
+	if login == "" || !strings.HasPrefix(chat.SourceKey, store.ChatSourceKeyPrefix) {
+		return false
+	}
+	qs, ok := s.store.(QuestionStore)
+	if !ok {
+		return false
+	}
+	open, err := qs.HasOpenQuestion(ctx, chat.ID, login)
+	return err == nil && open
 }
 
 // DefaultPlacedWait is how long Send waits to hear where its message went before it answers

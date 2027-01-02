@@ -632,8 +632,8 @@ func (c *Conductor) accept(ctx context.Context, src Source, ev InboundEvent) {
 			"source", src.Kind(), "source_key", ev.SourceKey, "external_id", ev.ExternalID)
 		return
 	}
-	// A Linear conversation that waited on a person has heard from one.
-	c.clearLinearQuestion(ctx, src, ev)
+	// A conversation that waited on a person has heard from one.
+	c.clearQuestion(ctx, src, ev)
 	// A message the web chat held back (ev.Held) is in nobody's record until a turn takes it.
 	// Whatever path this event leaves by without one — refused, a failed start — the message
 	// is recorded on the way out, so what a person said is never simply gone. A path that
@@ -2747,7 +2747,7 @@ func (c *Conductor) post(ctx context.Context, src Source, ref string, out Outbou
 		answer = out.Text
 	}
 	if out.Type == OutQuestion {
-		c.noteLinearQuestion(ctx, src, ref, out)
+		c.noteQuestion(ctx, src, ref, out)
 	}
 	if (out.Type == OutFinal || out.Type == OutFailure) && c.releaseRoutine(ctx, src, ref, answer) && out.Type == OutFinal {
 		return ""

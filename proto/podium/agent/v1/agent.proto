@@ -2400,8 +2400,9 @@ message MarkChatReadResponse {}
 message Notification {
   int64 id = 1;
   // kind is "share", "mention", "routine" (a routine of yours was paused), "question" (the
-  // assistant asked you something in a Linear ticket's conversation; it stays unread until the
-  // conversation hears from somebody, and is answered by sending to chat_id) or "reminder" (a
+  // assistant asked you something in a conversation; it stays unread until the conversation hears
+  // from somebody or the task that asked ends, and is answered by sending to chat_id, or in
+  // Slack or on GitHub when chat_origin is one of those) or "reminder" (a
   // reminder of yours came due; detail is its note).
   string kind = 2;
   // chat_id is empty only on a reminder set on the Reminders page, which has no conversation.
@@ -2422,6 +2423,9 @@ message Notification {
   string linear_title = 11;
   // reminder_id is the reminder a "reminder" notification is of; empty for every other kind.
   string reminder_id = 12;
+  // chat_origin is where the conversation lives: "web", "slack", "github" or "linear". Empty
+  // with no chat_id.
+  string chat_origin = 13;
 }
 
 message ListNotificationsRequest {

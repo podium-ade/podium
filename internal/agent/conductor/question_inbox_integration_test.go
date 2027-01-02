@@ -128,3 +128,45 @@ func TestALinearQuestionIsClosedByAnAnswerFromTheWeb(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, li.AskedAt)
 }
+
+// A question in any other conversation is in the asked person's inbox too, and says where the
+// conversation lives. The answer closes it, and so does the end of the task that asked.
+func TestASlackThreadsQuestionIsInTheInboxUntilAnsweredOrItsTaskEnds(t *testing.T) {
+	for _, how := range []string{"answered", "ended"} {
+		t.Run(how, func(t *testing.T) {
+			st := newStore(t)
+			fake := newFakePodium(t)
+			release := fake.HoldTasks()
+			t.Cleanup(release)
+			fake.events = func(taskID string) []*podiumv1.TaskEvent {
+				return []*podiumv1.TaskEvent{messageEvent(taskID, 1, conductor.MsgQuestion, "Which branch?")}
+			}
+			src := fakesource.New(conductor.SourceSlack)
+			src.Mirrors()
+			t.Cleanup(src.Close)
+			start(t, st, fake, src)
+			ctx := context.Background()
+			say := func(id, text string) {
+				ev := threadInbound("C7/7.7", text)
+				ev.Login, ev.Author, ev.ExternalID = testSpeaker, testSpeaker, id
+				require.NoError(t, src.Send(ctx, ev))
+			}
+
+			say("7.7", "ship it")
+			var got []store.Notification
+			waitFor(t, 30*time.Second, "the inbox item", func() bool {
+				got = openQuestionsOf(t, st, testSpeaker)
+				return len(got) == 1
+			})
+			assert.Equal(t, "Which branch?", got[0].Detail)
+			assert.Equal(t, store.OriginSlack, got[0].ChatOrigin)
+
+			if how == "answered" {
+				say("7.8", "main")
+			} else {
+				release()
+			}
+			waitFor(t, 30*time.Second, "the item closed", func() bool { return len(openQuestionsOf(t, st, testSpeaker)) == 0 })
+		})
+	}
+}

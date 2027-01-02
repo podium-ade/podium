@@ -13989,8 +13989,9 @@ type Notification struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	// kind is "share", "mention", "routine" (a routine of yours was paused), "question" (the
-	// assistant asked you something in a Linear ticket's conversation; it stays unread until the
-	// conversation hears from somebody, and is answered by sending to chat_id) or "reminder" (a
+	// assistant asked you something in a conversation; it stays unread until the conversation hears
+	// from somebody or the task that asked ends, and is answered by sending to chat_id, or in
+	// Slack or on GitHub when chat_origin is one of those) or "reminder" (a
 	// reminder of yours came due; detail is its note).
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// chat_id is empty only on a reminder set on the Reminders page, which has no conversation.
@@ -14010,7 +14011,10 @@ type Notification struct {
 	LinearIdentifier string `protobuf:"bytes,10,opt,name=linear_identifier,json=linearIdentifier,proto3" json:"linear_identifier,omitempty"`
 	LinearTitle      string `protobuf:"bytes,11,opt,name=linear_title,json=linearTitle,proto3" json:"linear_title,omitempty"`
 	// reminder_id is the reminder a "reminder" notification is of; empty for every other kind.
-	ReminderId    string `protobuf:"bytes,12,opt,name=reminder_id,json=reminderId,proto3" json:"reminder_id,omitempty"`
+	ReminderId string `protobuf:"bytes,12,opt,name=reminder_id,json=reminderId,proto3" json:"reminder_id,omitempty"`
+	// chat_origin is where the conversation lives: "web", "slack", "github" or "linear". Empty
+	// with no chat_id.
+	ChatOrigin    string `protobuf:"bytes,13,opt,name=chat_origin,json=chatOrigin,proto3" json:"chat_origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -14125,6 +14129,13 @@ func (x *Notification) GetLinearTitle() string {
 func (x *Notification) GetReminderId() string {
 	if x != nil {
 		return x.ReminderId
+	}
+	return ""
+}
+
+func (x *Notification) GetChatOrigin() string {
+	if x != nil {
+		return x.ChatOrigin
 	}
 	return ""
 }
@@ -21010,7 +21021,7 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	"\x13MarkChatReadRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\"\x16\n" +
-	"\x14MarkChatReadResponse\"\xea\x02\n" +
+	"\x14MarkChatReadResponse\"\x8b\x03\n" +
 	"\fNotification\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x17\n" +
@@ -21027,7 +21038,9 @@ const file_podium_agent_v1_agent_proto_rawDesc = "" +
 	" \x01(\tR\x10linearIdentifier\x12!\n" +
 	"\flinear_title\x18\v \x01(\tR\vlinearTitle\x12\x1f\n" +
 	"\vreminder_id\x18\f \x01(\tR\n" +
-	"reminderId\"Q\n" +
+	"reminderId\x12\x1f\n" +
+	"\vchat_origin\x18\r \x01(\tR\n" +
+	"chatOrigin\"Q\n" +
 	"\x18ListNotificationsRequest\x12\x1f\n" +
 	"\vunread_only\x18\x01 \x01(\bR\n" +
 	"unreadOnly\x12\x14\n" +
