@@ -1,9 +1,9 @@
 import { Bell } from "lucide-react";
 import { NotificationInbox } from "./NotificationInbox";
+import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { useNotificationList } from "../hooks/useNotifications";
 import { readNotifications, writeNotifications } from "../lib/notifications";
-import { cn } from "../lib/utils";
 
 /** NotificationBell is the inbox. It is the last control on the page toolbar. The count is unread open rows. */
 export function NotificationBell() {
@@ -23,18 +23,20 @@ export function NotificationBell() {
         );
       }}
     >
-      <DropdownMenuTrigger
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-        className={cn(
-          "relative grid size-11 shrink-0 place-items-center rounded-md border border-border bg-panel text-fg",
-          "hover:bg-raised",
-          "data-[state=open]:bg-raised",
-        )}
-      >
-        <Bell className="size-[18px] stroke-[1.8]" />
-        {unread > 0 ? (
-          <span className="absolute top-1 right-1 size-1.5 rounded-full bg-warn" />
-        ) : null}
+      <DropdownMenuTrigger asChild>
+        {/* The size of the page's own actions beside it; a phone's is a full touch target. */}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+          className="relative shrink-0 data-[state=open]:bg-raised max-md:size-11"
+        >
+          <Bell />
+          {unread > 0 ? (
+            <span className="absolute top-1 right-1 size-1.5 rounded-full bg-warn" />
+          ) : null}
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-96 p-3">
         <p className="mb-3 text-sm font-medium text-fg">Notifications</p>
